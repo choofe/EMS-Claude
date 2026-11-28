@@ -1,5 +1,5 @@
 import { request } from "./http";
-import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, Setting, TokenResponse, User } from "./types";
+import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -23,6 +23,8 @@ export const usersApi = {
   dismissNoGroupAlert: () => request<NoGroupAlert>("/users/no-group-alert/dismiss", { method: "POST" }),
   create: (body: { username: string; full_name: string; role_code: string; password: string; group_ids: number[]; must_change_password: boolean }) =>
     request<User>("/users", { method: "POST", body }),
+  sameName: (first_name: string, last_name: string, signal?: AbortSignal) =>
+    request<SameNameCheck>("/users/same-name", { query: { first_name, last_name }, signal }),
   createPerson: (body: PersonCreateBody) => request<User>("/users/people", { method: "POST", body }),
   createProfile: (id: number, body: ProfileBody) => request<User>(`/users/${id}/profile`, { method: "POST", body }),
   update: (id: number, body: { full_name?: string; first_name?: string; last_name?: string; role_code?: string }) =>

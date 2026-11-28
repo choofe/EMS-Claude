@@ -63,7 +63,7 @@ describe("session bootstrap and route guards", () => {
     expect(screen.queryByRole("button", { name: "ثبت گزارش" })).not.toBeInTheDocument();  // the auditor can never report
     await userEvent.click(screen.getByRole("link", { name: "کاربران" }));
     expect(await screen.findByRole("heading", { name: "کاربران" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /کاربر جدید/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "فرد جدید" })).not.toBeInTheDocument();
   });
 
   it("every role lands on the reports list; USER gets no admin navigation", async () => {

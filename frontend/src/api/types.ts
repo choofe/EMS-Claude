@@ -358,3 +358,9 @@ export type PersonnelCorrection =
   | { row: number; op: "replace"; token: string; to: string }
   | { row: number; op: "remove"; token: string }
   | { row: number; op: "drop" };
+
+/** `GET /users/same-name` (the «new person» form): never blocks; absent or null personnel code = an old person without one. */
+export interface SameNameCheck {
+  matches_total: number;
+  matches: { full_name: string; personnel_code: number | null; group_codes: string[]; is_active: boolean; has_profile: boolean; mobile: string | null }[];
+}

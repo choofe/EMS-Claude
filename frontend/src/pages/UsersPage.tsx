@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
-  Button, Chip, FormControl, FormControlLabel, IconButton, InputLabel, Menu, MenuItem, Paper, Select, Stack, Switch, Table, TableBody,
+  Button, Chip, FormControl, IconButton, InputLabel, Menu, MenuItem, Paper, Select, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, TextField, Typography, useMediaQuery, useTheme, alpha,
 } from "@mui/material";
 import MoreIcon from "@mui/icons-material/MoreVert";
@@ -21,7 +21,7 @@ import { isManagement } from "../lib/access";
 import { useLoad } from "../lib/useLoad";
 
 type Dlg =
-  | null | { kind: "create" } | { kind: "edit"; user: User } | { kind: "groups"; user: User } | { kind: "reset"; user: User }
+  | null | { kind: "edit"; user: User } | { kind: "groups"; user: User } | { kind: "reset"; user: User }
   | { kind: "toggle"; user: User } | { kind: "force"; user: User } | { kind: "forceAll" } | { kind: "newPerson" } | { kind: "profile"; user: User };
 
 /** Faded tag colours (soft background, dark text): blue = has an account, yellow = no account, orange = needs a group. */
@@ -91,12 +91,6 @@ export function UsersPage() {
       </Select>
     </FormControl>
   );
-  const passwordField = (
-    <TextField label="رمز عبور موقت" type="text" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="off" slotProps={{ htmlInput: { dir: "ltr" } }} />
-  );
-  const mustChange = (
-    <FormControlLabel control={<Switch checked={form.must_change} onChange={(e) => setForm({ ...form, must_change: e.target.checked })} />} label="کاربر در اولین ورود باید رمز را تغییر دهد" />
-  );
 
   return (
     <>
@@ -104,7 +98,6 @@ export function UsersPage() {
         <>
           <Button color="warning" variant="outlined" onClick={() => open({ kind: "forceAll" })}>اجبار تغییر رمز همه</Button>
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => open({ kind: "newPerson" })}>فرد جدید</Button>
-          <Button variant="outlined" onClick={() => open({ kind: "create" })}>کاربر جدید</Button>
         </>
       )} />
       <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} sx={{ mb: 2 }}>
@@ -176,16 +169,6 @@ export function UsersPage() {
           ...(menu.user.id !== me?.id ? [<MenuItem key="toggle" onClick={() => open({ kind: "toggle", user: menu.user }, menu.user)}>{menu.user.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</MenuItem>] : []),
         ]}
       </Menu>
-
-      <FormDialog open={dlg?.kind === "create"} title="کاربر جدید" onClose={close}
-        onSubmit={async () => { await usersApi.create({ username: form.username, full_name: form.full_name, role_code: form.role_code, password: form.password, group_ids: form.group_ids, must_change_password: form.must_change }); list.reload(); }}>
-        <TextField label="نام کاربری (انگلیسی)" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} helperText="حروف بزرگ و کوچک یکسان‌اند؛ مثل ali.rezaei" slotProps={{ htmlInput: { dir: "ltr", autoCapitalize: "none" } }} />
-        <TextField label="نام کامل" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
-        {roleSelect}
-        <GroupPicker groups={groupList} value={form.group_ids} onChange={(v) => setForm({ ...form, group_ids: v })} />
-        {passwordField}
-        {mustChange}
-      </FormDialog>
 
       <FormDialog open={dlg?.kind === "edit"} title={`ویرایش ${form.username || form.full_name}`} onClose={close}
         onSubmit={async () => {

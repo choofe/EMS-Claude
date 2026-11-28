@@ -10,6 +10,8 @@ Privacy: only name, personnel code, group codes, active flag and «has a profile
 returned, plus the mobile numbers (the file row's and the existing person's) ONLY when the caller may view them;
 never a username or role.
 """
+from types import SimpleNamespace
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,3 +66,16 @@ async def find_same_names(db: AsyncSession, rows: list, *, include_mobile: bool 
         return d
 
     return {"same_name_count": len(hits), "same_names": [entry(r, found) for r, found in listed]}
+
+
+async def same_name_check(db: AsyncSession, first_name: str, last_name: str, *, include_mobile: bool) -> dict:
+    """The users panel's «new person» form (Pk): existing people with the same folded full name as the one being typed.
+    Same matching, ordering, cap (5) and privacy rules as the import notice; never blocks anything. Invalid names raise
+    the usual 422 (`invalid_first_name`, `invalid_last_name`, `invalid_full_name`)."""
+    compose_full_name(first_name, last_name)
+    row = SimpleNamespace(row=1, first_name=first_name, last_name=last_name, personnel_code=None, mobile=None)
+    found = await find_same_names(db, [row], include_mobile=include_mobile)
+    if not found["same_names"]:
+        return {"matches_total": 0, "matches": []}
+    entry = found["same_names"][0]
+    return {"matches_total": entry["matches_total"], "matches": entry["matches"]}

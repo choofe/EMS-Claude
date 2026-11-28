@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
@@ -22,7 +22,8 @@ const ROLES = [
 ];
 const routes = (users: User[], extra: Record<string, () => Response | Promise<Response>> = {}) => ({
   "POST /auth/refresh": () => json(200, tokenBody(makeUser())), "GET /roles": () => json(200, ROLES), "GET /groups": () => page([group]),
-  "GET /users": () => page(users), "GET /users/no-group-alert": () => json(200, { count: 0, show: false }), ...extra,
+  "GET /users": () => page(users), "GET /users/no-group-alert": () => json(200, { count: 0, show: false }),
+  "GET /users/same-name": () => json(200, { matches_total: 0, matches: [] }), ...extra,
 });
 const bodyOf = (m: ReturnType<typeof mockFetch>, method: string, path: string) => m.calls.find((c) => c.method === method && c.path === path)!.body;
 
@@ -130,6 +131,76 @@ describe("creating a person (Pk)", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("warns, without blocking, when a person with the same name exists (different code and mobile)", async () => {
+    const m = mockFetch(routes([user()], {
+      "GET /users/same-name": () => json(200, { matches_total: 7, matches: [
+        { full_name: "رضا کریمی", personnel_code: 41, group_codes: ["ELV"], is_active: true, has_profile: false, mobile: "09123214587" },
+        { full_name: "رضا کریمی", personnel_code: null, group_codes: [], is_active: false, has_profile: true, mobile: null },
+      ] }),
+      "POST /users/people": () => json(201, person({ id: 9 })),
+    }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog, "09143214587", "132");
+    expect(await within(dialog).findByText(/نفر با همین نام از قبل ثبت شده است/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/۷ نفر با همین نام/)).toBeInTheDocument();
+    expect(within(dialog).getByText("09123214587")).toBeInTheDocument();   // the existing person's number, to compare with the typed one
+    expect(within(dialog).getByText(/و ۵ نفر دیگر/)).toBeInTheDocument();
+    const q = m.calls.filter((c) => c.path === "/users/same-name").at(-1)!.query;
+    expect(q.get("first_name")).toBe("رضا");
+    expect(q.get("last_name")).toBe("کریمی");
+    await userEvent.click(within(dialog).getByRole("button", { name: "ثبت" }));          // never blocks
+    await waitFor(() => expect(m.count("POST /users/people")).toBe(1));
+  });
+
+  it("shows no notice when nobody has the name, and drops it when the name changes", async () => {
+    let hit = true;
+    mockFetch(routes([user()], { "GET /users/same-name": () => json(200, hit ? { matches_total: 1, matches: [{ full_name: "رضا کریمی", personnel_code: 41, group_codes: [], is_active: true, has_profile: false, mobile: null }] } : { matches_total: 0, matches: [] }) }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog);
+    expect(await within(dialog).findByText(/نفر با همین نام/)).toBeInTheDocument();
+    hit = false;
+    await userEvent.type(within(dialog).getByLabelText("نام خانوادگی"), "ی");
+    await waitFor(() => expect(within(dialog).queryByText(/نفر با همین نام/)).not.toBeInTheDocument());
+  });
+
+  it("the old notice disappears at once when the name is edited, and nothing is asked for an empty name", async () => {
+    const m = mockFetch(routes([user()], { "GET /users/same-name": () => json(200, { matches_total: 1, matches: [{ full_name: "رضا کریمی", personnel_code: 41, group_codes: [], is_active: true, has_profile: false, mobile: null }] }) }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog);
+    expect(await within(dialog).findByText(/نفر با همین نام/)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("نام خانوادگی"), "ی");
+    expect(within(dialog).queryByText(/نفر با همین نام/)).not.toBeInTheDocument();      // not kept until the next answer arrives
+    await userEvent.clear(within(dialog).getByLabelText("نام خانوادگی"));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(within(dialog).queryByText(/نفر با همین نام/)).not.toBeInTheDocument();
+    expect(m.calls.filter((c) => c.path === "/users/same-name").every((c) => c.query.get("last_name"))).toBe(true);
+  });
+
+  it("a failed name check shows nothing and does not stop the form", async () => {
+    mockFetch(routes([user()], { "GET /users/same-name": () => json(500, { detail: "boom" }) }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog);
+    await new Promise((r) => setTimeout(r, 700));
+    expect(within(dialog).queryByText(/نفر با همین نام/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "ثبت" })).toBeEnabled();
+  });
+
+  it("shows the server's reason for a taken username", async () => {
+    mockFetch(routes([user()], { "POST /users/people": () => json(409, { detail: "username_taken" }) }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog);
+    await userEvent.click(within(dialog).getByLabelText("ساخت حساب ورود"));
+    await userEvent.type(within(dialog).getByLabelText(/نام کاربری/), "ali");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "تصادفی" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "ثبت" }));
+    expect(await within(dialog).findByText("این نام کاربری قبلاً ثبت شده است.")).toBeInTheDocument();
+  });
+
   it("opens clean the second time", async () => {
     mockFetch(routes([user()]));
     renderApp("/users");
@@ -139,6 +210,48 @@ describe("creating a person (Pk)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     dialog = await openNewPerson();
     expect((within(dialog).getByLabelText("نام", { exact: true }) as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("copy button of the random password (Pk)", () => {
+  async function randomDialog() {
+    mockFetch(routes([user()]));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await userEvent.click(within(dialog).getByLabelText("ساخت حساب ورود"));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "تصادفی" }));
+    return dialog;
+  }
+  const clipboard = (value: unknown) => Object.defineProperty(navigator, "clipboard", { value, configurable: true });
+  afterEach(() => { clipboard(undefined); vi.restoreAllMocks(); });
+
+  it("uses the clipboard API when it exists", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    clipboard({ writeText });
+    const dialog = await randomDialog();
+    const shown = (within(dialog).getByLabelText("رمز تولیدشده") as HTMLInputElement).value;
+    await userEvent.click(within(dialog).getByRole("button", { name: "کپی" }));
+    expect(writeText).toHaveBeenCalledWith(shown);
+    expect(await within(dialog).findByRole("button", { name: "کپی شد" })).toBeInTheDocument();
+  });
+
+  it("falls back to selecting the field and the old copy command where the clipboard API is missing (plain HTTP)", async () => {
+    clipboard(undefined);
+    const exec = vi.fn().mockReturnValue(true);
+    (document as unknown as { execCommand: unknown }).execCommand = exec;
+    const dialog = await randomDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "کپی" }));
+    expect(exec).toHaveBeenCalledWith("copy");
+    expect(await within(dialog).findByRole("button", { name: "کپی شد" })).toBeInTheDocument();
+  });
+
+  it("says so when no way of copying works, and leaves the text selected", async () => {
+    clipboard({ writeText: vi.fn().mockRejectedValue(new Error("denied")) });
+    (document as unknown as { execCommand: unknown }).execCommand = vi.fn().mockReturnValue(false);
+    const dialog = await randomDialog();
+    await userEvent.click(within(dialog).getByRole("button", { name: "کپی" }));
+    expect(await within(dialog).findByText(/کپی خودکار در این مرورگر ممکن نیست/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "کپی" })).toBeInTheDocument();
   });
 });
 

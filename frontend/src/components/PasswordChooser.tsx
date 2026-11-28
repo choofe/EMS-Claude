@@ -31,7 +31,8 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
   const [method, setMethod] = useState<PasswordMethod>("none");
   const [random, setRandom] = useState("");
   const [manual, setManual] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"" | "yes" | "no">("");
+  const shown = useRef<HTMLInputElement>(null);
   const emit = useRef(onPassword);
   emit.current = onPassword;
 
@@ -46,11 +47,22 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
 
   function choose(next: PasswordMethod) {
     setMethod(next);
-    setCopied(false);
+    setCopied("");
     if (next === "random") setRandom(generateRandomPassword());
   }
+  /** The clipboard API exists only on HTTPS or localhost (not on a phone that opens the dev server by IP); the fallback selects the visible field and uses the old command. */
   async function copy() {
-    try { await navigator.clipboard.writeText(random); setCopied(true); } catch { setCopied(false); }
+    try {
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(random); setCopied("yes"); return; }
+    } catch { /* fall through to the old command */ }
+    const input = shown.current;
+    let ok = false;
+    if (input) {
+      input.focus();
+      input.select();
+      try { ok = document.execCommand("copy"); } catch { ok = false; }
+    }
+    setCopied(ok ? "yes" : "no");  // on failure the text stays selected, so a manual copy works
   }
 
   return (
@@ -72,11 +84,12 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
       </FormControl>
       {method === "random" && (
         <Stack direction="row" gap={1} alignItems="center">
-          <TextField label="رمز تولیدشده" value={random} slotProps={{ htmlInput: { readOnly: true, dir: "ltr" } }} sx={{ flex: 1 }} />
-          <Button onClick={copy}>{copied ? "کپی شد" : "کپی"}</Button>
-          <Button onClick={() => { setRandom(generateRandomPassword()); setCopied(false); }}>رمز دیگر</Button>
+          <TextField label="رمز تولیدشده" value={random} slotProps={{ htmlInput: { readOnly: true, dir: "ltr", ref: shown } }} sx={{ flex: 1 }} />
+          <Button onClick={copy}>{copied === "yes" ? "کپی شد" : "کپی"}</Button>
+          <Button onClick={() => { setRandom(generateRandomPassword()); setCopied(""); }}>رمز دیگر</Button>
         </Stack>
       )}
+      {method === "random" && copied === "no" && <Typography variant="caption" color="error">کپی خودکار در این مرورگر ممکن نیست؛ رمز انتخاب شده است، خودتان کپی کنید.</Typography>}
       {method === "manual" && (
         <TextField label="رمز عبور موقت" type="text" value={manual} onChange={(e) => setManual(e.target.value)} autoComplete="off" slotProps={{ htmlInput: { dir: "ltr" } }} />
       )}

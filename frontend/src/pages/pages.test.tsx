@@ -239,34 +239,6 @@ describe("users page", () => {
     expect(m.calls.find((c) => c.method === "PATCH")!.body).toEqual({ first_name: "سارا", last_name: "کریمی‌زاده" });
   });
 
-  it("creates a user: sends exactly what was typed plus groups and the forced-change flag", async () => {
-    const m = mockFetch({ ...routes(), "POST /users": () => json(201, user({ id: 9, username: "newbie" })) });
-    renderApp("/users");
-    await userEvent.click(await screen.findByRole("button", { name: /کاربر جدید/ }));
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText(/نام کاربری/), "NewBie");
-    await userEvent.type(within(dialog).getByLabelText("نام کامل"), "کاربر جدید");
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "گروه‌ها" }));
-    await userEvent.click(await screen.findByRole("option", { name: "آسانسور (ELV)" }));
-    await userEvent.keyboard("{Escape}");
-    await userEvent.type(within(dialog).getByLabelText("رمز عبور موقت"), "temporary-pass-9");
-    await userEvent.click(within(dialog).getByRole("button", { name: "ذخیره" }));
-    await waitFor(() => expect(m.count("POST /users")).toBe(1));
-    expect(m.calls.find((c) => c.method === "POST" && c.path === "/users")!.body).toEqual({
-      username: "NewBie", full_name: "کاربر جدید", role_code: "USER", password: "temporary-pass-9", group_ids: [1], must_change_password: true,
-    });
-  });
-
-  it("shows the server's reason (username taken) without closing the dialog", async () => {
-    mockFetch({ ...routes(), "POST /users": () => json(409, { detail: "username_taken" }) });
-    renderApp("/users");
-    await userEvent.click(await screen.findByRole("button", { name: /کاربر جدید/ }));
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText(/نام کاربری/), "ali");
-    await userEvent.click(within(dialog).getByRole("button", { name: "ذخیره" }));
-    expect(await within(dialog).findByText("این نام کاربری قبلاً ثبت شده است.")).toBeInTheDocument();
-  });
-
   it("'force change for everyone' needs an explicit confirmation", async () => {
     const m = mockFetch({ ...routes(), "POST /users/force-password-change-all": () => json(200, { users_affected: 2 }) });
     renderApp("/users");
