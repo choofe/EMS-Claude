@@ -234,3 +234,8 @@ Backend only, no migration. The frontend part is `Pj`.
   permission are unchanged; no role is added.
 - AUDITOR reads the list and the people but never receives a mobile number (users views, import-history people list);
   `GET /users/no-group-alert` stays MANAGEMENT-only (`403` for the others).
+
+## Same-name check of the «new person» form (sub-phase Pk)
+
+`GET /users/same-name?first_name=&last_name=` (MANAGEMENT only, `Cache-Control: no-store`): `{matches_total, matches[]}` with the same matching, ordering (ascending code, people without a code last), cap (5) and privacy rules as the import's same-name notice (`app/services/personnel_same_names.py: same_name_check`): folded exact full-name match against every existing person; name, code, group codes, active, has-profile, and the mobile only for holders of `personnel.mobile.view`; never a username or role. It never blocks anything: name plus personnel code is the identity, a taken code or mobile is refused by `POST /users/people`. Invalid names answer the usual `422`.
+
