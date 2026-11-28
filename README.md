@@ -79,7 +79,7 @@ Batch list, people of a batch and the two-step cancel dialog: `docs/frontend.md`
 
 ### Creating people and accounts (phase-personnel, Pk)
 
-A new-person form with an optional login account, an account for an existing person without one, and one password chooser (random, mobile, derived, manual) shared with the temporary-password dialog: `docs/frontend.md` («Creating people and accounts»). Frontend only; no migration.
+A new-person form with an optional login account, an account for an existing person without one, and one password chooser (random, mobile, derived, manual) shared with the temporary-password dialog: `docs/frontend.md` («Creating people and accounts»). Mostly frontend, plus one small read endpoint for the same-name notice (`GET /users/same-name`, so the backend must be updated too); no migration.
 
 ### Users list (phase-personnel, Pf)
 

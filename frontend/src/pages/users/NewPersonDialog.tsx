@@ -31,14 +31,15 @@ const EMPTY = { first_name: "", last_name: "", personnel_code: "", mobile: "", g
 function useSameName(first: string, last: string, active: boolean): SameNameCheck | null {
   const f = useDebounced(first.trim(), 400);
   const l = useDebounced(last.trim(), 400);
-  const [found, setFound] = useState<SameNameCheck | null>(null);
+  // every answer remembers the name it was asked for: it is shown only while the typed name is still that name
+  const [found, setFound] = useState<{ first: string; last: string; result: SameNameCheck } | null>(null);
   useEffect(() => {
     if (!active || !f || !l) { setFound(null); return; }
     const ctl = new AbortController();
-    usersApi.sameName(f, l, ctl.signal).then((r) => { if (!ctl.signal.aborted) setFound(r); }, () => { if (!ctl.signal.aborted) setFound(null); });
+    usersApi.sameName(f, l, ctl.signal).then((r) => { if (!ctl.signal.aborted) setFound({ first: f, last: l, result: r }); }, () => { if (!ctl.signal.aborted) setFound(null); });
     return () => ctl.abort();
   }, [f, l, active]);
-  return active && first.trim() === f && last.trim() === l ? found : null;  // an answer for older text is never shown
+  return active && found && found.first === first.trim() && found.last === last.trim() ? found.result : null;
 }
 
 function SameNameNotice({ found }: { found: SameNameCheck }) {
@@ -65,7 +66,7 @@ function SameNameNotice({ found }: { found: SameNameCheck }) {
 }
 
 /** One form for a new person; the optional switch «ساخت حساب ورود» adds username, type and password (one request, one transaction). */
-export function NewPersonDialog({ open, groups, roles, onClose, onDone }: { open: boolean; groups: Group[]; roles: Role[]; onClose: () => void; onDone: () => void }) {
+export function NewPersonDialog({ open, groups, roles, minLength, onClose, onDone }: { open: boolean; groups: Group[]; roles: Role[]; minLength: number; onClose: () => void; onDone: () => void }) {
   const [f, setF] = useState(EMPTY);
   // the form starts clean every time the dialog is opened (the dialog content is unmounted while closed)
   const set = (patch: Partial<typeof EMPTY>) => setF((prev) => ({ ...prev, ...patch }));
@@ -98,7 +99,7 @@ export function NewPersonDialog({ open, groups, roles, onClose, onDone }: { open
           <TextField label="نام کاربری (انگلیسی)" value={f.username} onChange={(e) => set({ username: e.target.value })} helperText="حروف بزرگ و کوچک یکسان‌اند؛ مثل ali.rezaei" slotProps={{ htmlInput: { dir: "ltr", autoCapitalize: "none" } }} />
           <RoleChoice roles={roles} value={f.role_code} onChange={(v) => set({ role_code: v })} />
           <PasswordChooser mobile={f.mobile} personnelCode={f.personnel_code} privileged={false} mustChange={f.must_change}
-            onMustChange={(v) => set({ must_change: v })} onPassword={(p) => set({ password: p })} />
+            onMustChange={(v) => set({ must_change: v })} onPassword={(p) => set({ password: p })} minLength={minLength} />
         </>
       ) : <Typography variant="caption" color="text.secondary">بدون حساب، فرد فقط می‌تواند در گزارش‌ها نام‌برده شود؛ حساب را بعداً هم می‌توان ساخت.</Typography>}
     </FormDialog>

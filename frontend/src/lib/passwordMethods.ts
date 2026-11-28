@@ -56,10 +56,13 @@ function randomBelow(n: number): number {
   return buf[0] % n;
 }
 
-/** 8–10 characters from the alphabet above; drawn again if the result is a certain refusal. */
-export function generateRandomPassword(): string {
+/** The default `PASSWORD_MIN_LENGTH`; a manager may raise it (up to 64) in the settings. */
+export const DEFAULT_MIN_LENGTH = 8;
+
+/** 8–10 characters from the alphabet above (never fewer than the active minimum); drawn again if the result is a certain refusal. */
+export function generateRandomPassword(minLength = DEFAULT_MIN_LENGTH): string {
   for (;;) {
-    const length = 8 + randomBelow(3);
+    const length = Math.max(8 + randomBelow(3), minLength);
     let out = "";
     for (let i = 0; i < length; i++) out += RANDOM_ALPHABET[randomBelow(RANDOM_ALPHABET.length)];
     if (!isTooSimple(out)) return out;
@@ -67,18 +70,18 @@ export function generateRandomPassword(): string {
 }
 
 /** The mobile number itself as the password; null when there is no valid mobile or the number is a certain refusal. */
-export function mobilePassword(mobile: string | null | undefined): string | null {
+export function mobilePassword(mobile: string | null | undefined, minLength = DEFAULT_MIN_LENGTH): string | null {
   const m = normalizeMobile(mobile);
-  return m && !isTooSimple(m) ? m : null;
+  return m && m.length >= minLength && !isTooSimple(m) ? m : null;
 }
 
 /** The mobile number with its last four digits replaced by the personnel code padded to four digits. */
-export function derivedPassword(mobile: string | null | undefined, code: string | number | null | undefined): string | null {
+export function derivedPassword(mobile: string | null | undefined, code: string | number | null | undefined, minLength = DEFAULT_MIN_LENGTH): string | null {
   const m = normalizeMobile(mobile);
   const c = normalizeCode(code);
   if (!m || c === null) return null;
   const out = m.slice(0, 7) + String(c).padStart(4, "0");
-  return isTooSimple(out) ? null : out;
+  return out.length >= minLength && !isTooSimple(out) ? out : null;
 }
 
 /** Roles whose accounts need the stricter handling: a guessable temporary password must be changed at the first sign-in. */

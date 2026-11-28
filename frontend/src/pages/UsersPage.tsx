@@ -5,14 +5,14 @@ import {
 } from "@mui/material";
 import MoreIcon from "@mui/icons-material/MoreVert";
 import AddIcon from "@mui/icons-material/Add";
-import { groupsApi, usersApi } from "../api/resources";
-import type { Group, User } from "../api/types";
+import { groupsApi, settingsApi, usersApi } from "../api/resources";
+import type { Group, Setting, User } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { ConfirmDialog, Empty, ErrorAlert, FormDialog, Loading, Ltr, PageHeader, Pager, StatusChip } from "../components/common";
 import { HelpHint } from "../components/HelpHint";
 import { toPersianDigits } from "../lib/dates";
 import { PasswordChooser } from "../components/PasswordChooser";
-import { PRIVILEGED_ROLES } from "../lib/passwordMethods";
+import { DEFAULT_MIN_LENGTH, PRIVILEGED_ROLES } from "../lib/passwordMethods";
 import { NoGroupBanner } from "./users/NoGroupBanner";
 import { GroupPicker } from "./users/GroupPicker";
 import { NewPersonDialog } from "./users/NewPersonDialog";
@@ -74,6 +74,9 @@ export function UsersPage() {
     () => usersApi.list({ limit: rows, offset: page * rows, q: q.trim() || undefined, role_code: role || undefined, is_active: active === "" ? undefined : active === "true", has_login: account === "" ? undefined : account === "true" }),
     [page, rows, q, role, active, account]);
   const mobileColumn = manage && (!phone || showMobile);  // a phone adds the column with «نمایش شماره‌ها»; AUDITOR never gets numbers
+  // the active minimum password length (a manager may raise it in the settings); the default when the settings cannot be read
+  const settings = useLoad(() => (manage ? settingsApi.list() : Promise.resolve([] as Setting[])), [manage]);
+  const minLength = settings.data?.find((x) => x.key === "PASSWORD_MIN_LENGTH")?.value ?? DEFAULT_MIN_LENGTH;
   const groupList = groups.data?.items ?? [];
   const roleList = roles.data ?? [];
 
@@ -201,13 +204,13 @@ export function UsersPage() {
         onSubmit={async () => { if (dlg?.kind === "reset") { await usersApi.resetPassword(dlg.user.id, form.password, form.must_change); list.reload(); } }}>
         {dlg?.kind === "reset" && (
           <PasswordChooser mobile={dlg.user.mobile} personnelCode={dlg.user.personnel_code} privileged={PRIVILEGED_ROLES.includes(dlg.user.role_code ?? "")}
-            mustChange={form.must_change} onMustChange={(v) => setForm((f) => ({ ...f, must_change: v }))} onPassword={(p) => setForm((f) => ({ ...f, password: p }))} />
+            mustChange={form.must_change} onMustChange={(v) => setForm((f) => ({ ...f, must_change: v }))} onPassword={(p) => setForm((f) => ({ ...f, password: p }))} minLength={minLength} />
         )}
         <Typography variant="caption" color="text.secondary">همهٔ نشست‌های فعال این کاربر بسته می‌شود. رمز را به‌صورت امن به کاربر اطلاع دهید.</Typography>
       </FormDialog>
 
-      <NewPersonDialog open={dlg?.kind === "newPerson"} groups={groupList} roles={roleList} onClose={close} onDone={() => { list.reload(); }} />
-      <CreateProfileDialog person={dlg?.kind === "profile" ? dlg.user : null} roles={roleList} onClose={close} onDone={() => { list.reload(); }} />
+      <NewPersonDialog open={dlg?.kind === "newPerson"} groups={groupList} roles={roleList} minLength={minLength} onClose={close} onDone={() => { list.reload(); }} />
+      <CreateProfileDialog person={dlg?.kind === "profile" ? dlg.user : null} roles={roleList} minLength={minLength} onClose={close} onDone={() => { list.reload(); }} />
 
       <ConfirmDialog open={dlg?.kind === "toggle"} onClose={close} danger={dlg?.kind === "toggle" && dlg.user.is_active}
         title={dlg?.kind === "toggle" && dlg.user.is_active ? "غیرفعال‌سازی کاربر" : "فعال‌سازی کاربر"}

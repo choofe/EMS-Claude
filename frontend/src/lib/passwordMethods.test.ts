@@ -47,6 +47,13 @@ describe("password methods (Pk)", () => {
     expect(mobilePassword(null)).toBeNull();
   });
 
+  it("respects a raised minimum length", () => {
+    expect(mobilePassword("09121234567", 11)).toBe("09121234567");
+    expect(mobilePassword("09121234567", 12)).toBeNull();
+    expect(derivedPassword("09121234567", 7, 12)).toBeNull();
+    for (let i = 0; i < 50; i++) expect(generateRandomPassword(20)).toHaveLength(20);
+  });
+
   it("generates 8–10 characters from the alphabet without look-alikes", () => {
     for (let i = 0; i < 300; i++) {
       const p = generateRandomPassword();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, Switch, TextField, Typography } from "@mui/material";
-import { derivedPassword, generateRandomPassword, mobilePassword, type PasswordMethod } from "../lib/passwordMethods";
+import { DEFAULT_MIN_LENGTH, derivedPassword, generateRandomPassword, mobilePassword, type PasswordMethod } from "../lib/passwordMethods";
 import { HelpHint } from "./HelpHint";
 
 interface Props {
@@ -13,6 +13,8 @@ interface Props {
   onMustChange: (v: boolean) => void;
   /** the password for the form; an empty string means «no method chosen yet» (the caller keeps its save button disabled) */
   onPassword: (password: string) => void;
+  /** the active `PASSWORD_MIN_LENGTH` (default 8): the random password is never shorter, the fixed-length methods are disabled below it */
+  minLength?: number;
 }
 
 const HELP = (
@@ -27,17 +29,18 @@ const HELP = (
  * One chooser for every place a manager sets a temporary password (new person with an account, account for an existing
  * person, password reset). NO method is preselected; until one is chosen the password stays empty.
  */
-export function PasswordChooser({ mobile, personnelCode, privileged, mustChange, onMustChange, onPassword }: Props) {
+export function PasswordChooser({ mobile, personnelCode, privileged, mustChange, onMustChange, onPassword, minLength = DEFAULT_MIN_LENGTH }: Props) {
   const [method, setMethod] = useState<PasswordMethod>("none");
   const [random, setRandom] = useState("");
   const [manual, setManual] = useState("");
-  const [copied, setCopied] = useState<"" | "yes" | "no">("");
+  const [copiedFor, setCopiedFor] = useState("");   // the password that was really copied; the label shows only while it is the one on screen
+  const [copyFailed, setCopyFailed] = useState(false);
   const shown = useRef<HTMLInputElement>(null);
   const emit = useRef(onPassword);
   emit.current = onPassword;
 
-  const mobileValue = mobilePassword(mobile);
-  const derivedValue = derivedPassword(mobile, personnelCode);
+  const mobileValue = mobilePassword(mobile, minLength);
+  const derivedValue = derivedPassword(mobile, personnelCode, minLength);
   const password = method === "random" ? random : method === "mobile" ? mobileValue ?? "" : method === "derived" ? derivedValue ?? "" : method === "manual" ? manual : "";
   const guessable = method === "mobile" || method === "derived";
   const locked = privileged && guessable;
@@ -47,13 +50,15 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
 
   function choose(next: PasswordMethod) {
     setMethod(next);
-    setCopied("");
-    if (next === "random") setRandom(generateRandomPassword());
+    setCopyFailed(false);
+    if (next === "random") setRandom(generateRandomPassword(minLength));
   }
   /** The clipboard API exists only on HTTPS or localhost (not on a phone that opens the dev server by IP); the fallback selects the visible field and uses the old command. */
   async function copy() {
+    const text = random;  // a late answer must not mark a password that has since been replaced
+    setCopyFailed(false);
     try {
-      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(random); setCopied("yes"); return; }
+      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); setCopiedFor(text); return; }
     } catch { /* fall through to the old command */ }
     const input = shown.current;
     let ok = false;
@@ -62,7 +67,7 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
       input.select();
       try { ok = document.execCommand("copy"); } catch { ok = false; }
     }
-    setCopied(ok ? "yes" : "no");  // on failure the text stays selected, so a manual copy works
+    if (ok) setCopiedFor(text); else setCopyFailed(true);  // on failure the text stays selected, so a manual copy works
   }
 
   return (
@@ -85,11 +90,11 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
       {method === "random" && (
         <Stack direction="row" gap={1} alignItems="center">
           <TextField label="رمز تولیدشده" value={random} slotProps={{ htmlInput: { readOnly: true, dir: "ltr", ref: shown } }} sx={{ flex: 1 }} />
-          <Button onClick={copy}>{copied === "yes" ? "کپی شد" : "کپی"}</Button>
-          <Button onClick={() => { setRandom(generateRandomPassword()); setCopied(""); }}>رمز دیگر</Button>
+          <Button onClick={copy}>{copiedFor === random ? "کپی شد" : "کپی"}</Button>
+          <Button onClick={() => { setRandom(generateRandomPassword(minLength)); setCopyFailed(false); }}>رمز دیگر</Button>
         </Stack>
       )}
-      {method === "random" && copied === "no" && <Typography variant="caption" color="error">کپی خودکار در این مرورگر ممکن نیست؛ رمز انتخاب شده است، خودتان کپی کنید.</Typography>}
+      {method === "random" && copyFailed && <Typography variant="caption" color="error">کپی خودکار در این مرورگر ممکن نیست؛ رمز انتخاب شده است، خودتان کپی کنید.</Typography>}
       {method === "manual" && (
         <TextField label="رمز عبور موقت" type="text" value={manual} onChange={(e) => setManual(e.target.value)} autoComplete="off" slotProps={{ htmlInput: { dir: "ltr" } }} />
       )}

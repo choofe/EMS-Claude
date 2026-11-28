@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
 import type { Group, User } from "../../api/types";
@@ -20,10 +20,11 @@ const person = (o: Partial<User> = {}) => user({ id: 5, username: null, full_nam
 const ROLES = [
   { code: "USER", label_fa: "تکنسین کاربر" }, { code: "EXPERT", label_fa: "کارشناس" }, { code: "MANAGEMENT", label_fa: "مدیریت" }, { code: "AUDITOR", label_fa: "بازرس ارشد" },
 ];
+const setting = (value: number) => ({ key: "PASSWORD_MIN_LENGTH", label_fa: "حداقل طول رمز عبور", description: "", value, default: 8, minimum: 8, maximum: 64, special_values: [], is_default: value === 8, updated_at: null });
 const routes = (users: User[], extra: Record<string, () => Response | Promise<Response>> = {}) => ({
   "POST /auth/refresh": () => json(200, tokenBody(makeUser())), "GET /roles": () => json(200, ROLES), "GET /groups": () => page([group]),
   "GET /users": () => page(users), "GET /users/no-group-alert": () => json(200, { count: 0, show: false }),
-  "GET /users/same-name": () => json(200, { matches_total: 0, matches: [] }), ...extra,
+  "GET /users/same-name": () => json(200, { matches_total: 0, matches: [] }), "GET /settings": () => json(200, [setting(8)]), ...extra,
 });
 const bodyOf = (m: ReturnType<typeof mockFetch>, method: string, path: string) => m.calls.find((c) => c.method === method && c.path === path)!.body;
 
@@ -252,6 +253,77 @@ describe("copy button of the random password (Pk)", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "کپی" }));
     expect(await within(dialog).findByText(/کپی خودکار در این مرورگر ممکن نیست/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "کپی" })).toBeInTheDocument();
+  });
+});
+
+describe("review fixes (Pk)", () => {
+  it("a notice found for one name is never shown for another name while the next answer is on its way", async () => {
+    let release: (() => void) | undefined;
+    let calls = 0;
+    mockFetch(routes([user()], {
+      "GET /users/same-name": async () => {
+        calls += 1;
+        if (calls === 1) return json(200, { matches_total: 1, matches: [{ full_name: "رضا کریمی", personnel_code: 41, group_codes: [], is_active: true, has_profile: false, mobile: null }] });
+        await new Promise<void>((r) => { release = r; });  // the second answer stays pending
+        return json(200, { matches_total: 0, matches: [] });
+      },
+    }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog);
+    expect(await within(dialog).findByText(/نفر با همین نام/)).toBeInTheDocument();
+    await userEvent.clear(within(dialog).getByLabelText("نام خانوادگی"));
+    await userEvent.type(within(dialog).getByLabelText("نام خانوادگی"), "نظری");
+    await waitFor(() => expect(calls).toBe(2));                                // the debounce fired, the new request is pending
+    expect(within(dialog).queryByText(/نفر با همین نام/)).not.toBeInTheDocument();
+    release?.();
+  });
+
+  it("a copy that finishes after «رمز دیگر» does not mark the new password as copied", async () => {
+    let finish: (() => void) | undefined;
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => new Promise<void>((r) => { finish = r; }) }, configurable: true });
+    try {
+      mockFetch(routes([user()]));
+      renderApp("/users");
+      const dialog = await openNewPerson();
+      await userEvent.click(within(dialog).getByLabelText("ساخت حساب ورود"));
+      await userEvent.click(within(dialog).getByRole("radio", { name: "تصادفی" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "کپی" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "رمز دیگر" }));
+      await act(async () => { finish?.(); });
+      expect(within(dialog).getByRole("button", { name: "کپی" })).toBeInTheDocument();
+      expect(within(dialog).queryByRole("button", { name: "کپی شد" })).not.toBeInTheDocument();
+    } finally { Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }); }
+  });
+
+  it("with a raised minimum length the random password is long enough and the 11-digit methods are disabled", async () => {
+    mockFetch(routes([user()], { "GET /settings": () => json(200, [setting(14)]) }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await fillPerson(dialog);
+    await userEvent.click(within(dialog).getByLabelText("ساخت حساب ورود"));
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "شمارهٔ موبایل" })).toBeDisabled());
+    expect(within(dialog).getByRole("radio", { name: "مشتق از موبایل و کد پرسنلی" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "تصادفی" }));
+    expect((within(dialog).getByLabelText("رمز تولیدشده") as HTMLInputElement).value.length).toBeGreaterThanOrEqual(14);
+  });
+});
+
+describe("raised minimum length in the other two dialogs (Pk)", () => {
+  it("the account dialog of an existing person and the password-reset dialog both disable the 11-digit methods", async () => {
+    mockFetch(routes([person(), user({ id: 3, username: "reza" })], { "GET /settings": () => json(200, [setting(14)]) }));
+    renderApp("/users");
+    await userEvent.click(await screen.findByRole("button", { name: "عملیات سارا نظری" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "ساخت حساب ورود" }));
+    let dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "شمارهٔ موبایل" })).toBeDisabled());
+    await userEvent.click(within(dialog).getByRole("button", { name: "انصراف" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(await screen.findByRole("button", { name: "عملیات reza" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "تعیین رمز موقت" }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: "شمارهٔ موبایل" })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: "مشتق از موبایل و کد پرسنلی" })).toBeDisabled();
   });
 });
 
