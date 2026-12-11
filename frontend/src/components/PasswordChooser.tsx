@@ -46,6 +46,8 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
   const locked = privileged && guessable;
 
   useEffect(() => { emit.current(password); }, [password]);
+  // the minimum may rise after a password was drawn (the settings answer arrives late): a too-short one is never kept
+  useEffect(() => { if (method === "random" && random.length < minLength) setRandom(generateRandomPassword(minLength)); }, [method, random, minLength]);
   useEffect(() => { if (locked && !mustChange) onMustChange(true); }, [locked, mustChange, onMustChange]);
 
   function choose(next: PasswordMethod) {

@@ -309,6 +309,22 @@ describe("review fixes (Pk)", () => {
   });
 });
 
+describe("minimum length that arrives late (Pk)", () => {
+  it("a random password drawn before the settings answer is replaced when the minimum turns out to be higher", async () => {
+    let release: () => void = () => {};
+    const late = new Promise<Response>((res) => { release = () => res(json(200, [setting(14)])); });
+    mockFetch(routes([user()], { "GET /settings": () => late }));
+    renderApp("/users");
+    const dialog = await openNewPerson();
+    await userEvent.click(within(dialog).getByLabelText("ساخت حساب ورود"));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "تصادفی" }));
+    const field = () => (within(dialog).getByLabelText("رمز تولیدشده") as HTMLInputElement).value;
+    expect(field().length).toBeLessThanOrEqual(10);
+    release();
+    await waitFor(() => expect(field().length).toBeGreaterThanOrEqual(14));
+  });
+});
+
 describe("raised minimum length in the other two dialogs (Pk)", () => {
   it("the account dialog of an existing person and the password-reset dialog both disable the 11-digit methods", async () => {
     mockFetch(routes([person(), user({ id: 3, username: "reza" })], { "GET /settings": () => json(200, [setting(14)]) }));
