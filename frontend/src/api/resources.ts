@@ -31,6 +31,12 @@ export const usersApi = {
     request<User>(`/users/${id}`, { method: "PATCH", body }),
   setActive: (id: number, active: boolean) =>
     request<User>(`/users/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  setPersonnelCode: (id: number, personnel_code: string, why: { reason?: string; note?: string }) =>
+    request<User>(`/users/${id}/personnel-code`, { method: "PUT", body: { personnel_code, ...why } }),
+  setMobile: (id: number, mobile: string) => request<User>(`/users/${id}/mobile`, { method: "PUT", body: { mobile } }),
+  setUsername: (id: number, username: string, reason: string, note?: string) =>
+    request<User>(`/users/${id}/username`, { method: "PUT", body: { username, reason, note } }),
+  setLogin: (id: number, enabled: boolean) => request<User>(`/users/${id}/login/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   setGroups: (id: number, group_ids: number[]) =>
     request<User>(`/users/${id}/groups`, { method: "PUT", body: { group_ids } }),
   resetPassword: (id: number, password: string, must_change_password: boolean) =>
