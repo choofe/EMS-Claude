@@ -194,12 +194,14 @@ describe("users page", () => {
     mockFetch(routes());
     renderApp("/users");
     await userEvent.click(await screen.findByRole("button", { name: "عملیات boss" }));
-    expect(await screen.findByRole("menuitem", { name: "ویرایش نام و نقش" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "غیرفعال‌سازی" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "ویرایش نام" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "تغییر نقش" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "وضعیت و ورود" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "تعیین رمز موقت" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByRole("button", { name: "عملیات ali" }));
-    expect(await screen.findByRole("menuitem", { name: "غیرفعال‌سازی" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "وضعیت و ورود" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "تغییر نقش" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "تعیین رمز موقت" })).toBeInTheDocument();
   });
 

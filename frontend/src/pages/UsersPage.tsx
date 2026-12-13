@@ -17,12 +17,15 @@ import { NoGroupBanner } from "./users/NoGroupBanner";
 import { GroupPicker } from "./users/GroupPicker";
 import { NewPersonDialog } from "./users/NewPersonDialog";
 import { CreateProfileDialog } from "./users/CreateProfileDialog";
+import { FieldDialog, type PersonField } from "./users/FieldDialog";
+import { RoleChangeDialog } from "./users/RoleChangeDialog";
+import { StatusDialog } from "./users/StatusDialog";
 import { isManagement } from "../lib/access";
 import { useLoad } from "../lib/useLoad";
 
 type Dlg =
   | null | { kind: "edit"; user: User } | { kind: "groups"; user: User } | { kind: "reset"; user: User }
-  | { kind: "toggle"; user: User } | { kind: "force"; user: User } | { kind: "forceAll" } | { kind: "newPerson" } | { kind: "profile"; user: User };
+  | { kind: "field"; field: PersonField; user: User } | { kind: "role"; user: User } | { kind: "status"; user: User } | { kind: "force"; user: User } | { kind: "forceAll" } | { kind: "newPerson" } | { kind: "profile"; user: User };
 
 /** Faded tag colours (soft background, dark text): blue = has an account, yellow = no account, orange = needs a group. */
 const FADED = {
@@ -66,7 +69,7 @@ export function UsersPage() {
   const [rows, setRows] = useState(25);
   const [dlg, setDlg] = useState<Dlg>(null);
   const [menu, setMenu] = useState<{ el: HTMLElement; user: User } | null>(null);
-  const [form, setForm] = useState({ username: "", full_name: "", first_name: "", last_name: "", role_code: "USER", password: "", must_change: true, group_ids: [] as number[] });
+  const [form, setForm] = useState({ username: "", full_name: "", first_name: "", last_name: "", password: "", must_change: true, group_ids: [] as number[] });
 
   const roles = useLoad(() => usersApi.roles(), []);
   const groups = useLoad(() => groupsApi.list({ limit: 100, offset: 0 }), []);
@@ -81,19 +84,11 @@ export function UsersPage() {
   const roleList = roles.data ?? [];
 
   const open = (d: Dlg, u?: User) => {
-    setForm({ username: u?.username ?? "", full_name: u?.full_name ?? "", first_name: u?.first_name ?? "", last_name: u?.last_name ?? "", role_code: u?.role_code ?? "USER", password: "", must_change: true, group_ids: u?.group_ids ?? [] });
+    setForm({ username: u?.username ?? "", full_name: u?.full_name ?? "", first_name: u?.first_name ?? "", last_name: u?.last_name ?? "", password: "", must_change: true, group_ids: u?.group_ids ?? [] });
     setDlg(d);
     setMenu(null);
   };
   const close = () => setDlg(null);
-  const roleSelect = (
-    <FormControl fullWidth>
-      <InputLabel id="role-lbl">نقش</InputLabel>
-      <Select labelId="role-lbl" label="نقش" value={form.role_code} onChange={(e) => setForm({ ...form, role_code: e.target.value })}>
-        {roleList.map((r) => <MenuItem key={r.code} value={r.code}>{r.label_fa}</MenuItem>)}
-      </Select>
-    </FormControl>
-  );
 
   return (
     <>
@@ -164,23 +159,26 @@ export function UsersPage() {
 
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
         {menu && [
-          <MenuItem key="edit" onClick={() => open({ kind: "edit", user: menu.user }, menu.user)}>{menu.user.has_login ? "ویرایش نام و نقش" : "ویرایش نام"}</MenuItem>,
+          <MenuItem key="edit" onClick={() => open({ kind: "edit", user: menu.user }, menu.user)}>ویرایش نام</MenuItem>,
+          <MenuItem key="code" onClick={() => open({ kind: "field", field: "code", user: menu.user }, menu.user)}>تغییر کد پرسنلی</MenuItem>,
+          <MenuItem key="mobile" onClick={() => open({ kind: "field", field: "mobile", user: menu.user }, menu.user)}>تغییر شماره موبایل</MenuItem>,
+          ...(menu.user.has_login ? [<MenuItem key="username" onClick={() => open({ kind: "field", field: "username", user: menu.user }, menu.user)}>تغییر نام کاربری</MenuItem>] : []),
+          ...(menu.user.has_login && menu.user.id !== me?.id ? [<MenuItem key="role" onClick={() => open({ kind: "role", user: menu.user }, menu.user)}>تغییر نقش</MenuItem>] : []),
           <MenuItem key="groups" onClick={() => open({ kind: "groups", user: menu.user }, menu.user)}>گروه‌ها</MenuItem>,
           ...(!menu.user.has_login && menu.user.is_active ? [<MenuItem key="profile" onClick={() => open({ kind: "profile", user: menu.user }, menu.user)}>ساخت حساب ورود</MenuItem>] : []),
           ...(menu.user.has_login && menu.user.id !== me?.id ? [<MenuItem key="reset" onClick={() => open({ kind: "reset", user: menu.user }, menu.user)}>تعیین رمز موقت</MenuItem>] : []),
           ...(menu.user.has_login ? [<MenuItem key="force" onClick={() => open({ kind: "force", user: menu.user }, menu.user)}>اجبار تغییر رمز</MenuItem>] : []),
-          ...(menu.user.id !== me?.id ? [<MenuItem key="toggle" onClick={() => open({ kind: "toggle", user: menu.user }, menu.user)}>{menu.user.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</MenuItem>] : []),
+          ...(menu.user.id !== me?.id ? [<MenuItem key="status" onClick={() => open({ kind: "status", user: menu.user }, menu.user)}>وضعیت و ورود</MenuItem>] : []),
         ]}
       </Menu>
 
-      <FormDialog open={dlg?.kind === "edit"} title={`ویرایش ${form.username || form.full_name}`} onClose={close}
+      <FormDialog open={dlg?.kind === "edit"} title={`ویرایش نام ${form.username || form.full_name}`} onClose={close}
         onSubmit={async () => {
           if (dlg?.kind !== "edit") return;
           // a person whose name is stored as first + last name is edited through those two fields (full_name is composed by the server)
           const hasParts = dlg.user.first_name !== null || dlg.user.last_name !== null;
-          const body: { full_name?: string; first_name?: string; last_name?: string; role_code?: string } =
+          const body: { full_name?: string; first_name?: string; last_name?: string } =
             hasParts ? { first_name: form.first_name, last_name: form.last_name } : { full_name: form.full_name };
-          if (dlg.user.has_login && form.role_code !== dlg.user.role_code) body.role_code = form.role_code;  // a person without a profile has no role to change
           await usersApi.update(dlg.user.id, body);
           list.reload();
         }}>
@@ -192,7 +190,6 @@ export function UsersPage() {
         ) : (
           <TextField label="نام کامل" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
         )}
-        {dlg?.kind === "edit" && !dlg.user.has_login ? null : dlg?.kind === "edit" && dlg.user.id !== me?.id ? roleSelect : <Typography variant="caption" color="text.secondary">نقش خودتان را نمی‌توانید تغییر دهید.</Typography>}
       </FormDialog>
 
       <FormDialog open={dlg?.kind === "groups"} title={`گروه‌های ${form.username || form.full_name}`} onClose={close}
@@ -212,10 +209,9 @@ export function UsersPage() {
       <NewPersonDialog open={dlg?.kind === "newPerson"} groups={groupList} roles={roleList} minLength={minLength} onClose={close} onDone={() => { list.reload(); }} />
       <CreateProfileDialog person={dlg?.kind === "profile" ? dlg.user : null} roles={roleList} minLength={minLength} onClose={close} onDone={() => { list.reload(); }} />
 
-      <ConfirmDialog open={dlg?.kind === "toggle"} onClose={close} danger={dlg?.kind === "toggle" && dlg.user.is_active}
-        title={dlg?.kind === "toggle" && dlg.user.is_active ? "غیرفعال‌سازی کاربر" : "فعال‌سازی کاربر"}
-        text={dlg?.kind === "toggle" ? (dlg.user.is_active ? `«${dlg.user.full_name}» غیرفعال شود؟ نشست‌های او فوراً بسته می‌شود.` : `«${dlg.user.full_name}» فعال شود؟`) : ""}
-        onConfirm={async () => { if (dlg?.kind === "toggle") { await usersApi.setActive(dlg.user.id, !dlg.user.is_active); list.reload(); } }} />
+      {dlg?.kind === "field" && <FieldDialog key={`${dlg.field}-${dlg.user.id}`} field={dlg.field} person={dlg.user} onClose={close} onDone={list.reload} />}
+      {dlg?.kind === "role" && <RoleChangeDialog key={dlg.user.id} person={dlg.user} roles={roleList} onClose={close} onDone={list.reload} />}
+      <StatusDialog person={dlg?.kind === "status" ? dlg.user : null} onClose={close} onChanged={list.reload} />
 
       <ConfirmDialog open={dlg?.kind === "force"} onClose={close} title="اجبار تغییر رمز"
         text={dlg?.kind === "force" ? `«${dlg.user.full_name}» در ورود بعدی باید رمز را تغییر دهد و نشست‌هایش بسته می‌شود.` : ""}

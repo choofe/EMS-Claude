@@ -81,6 +81,10 @@ Batch list, people of a batch and the two-step cancel dialog: `docs/frontend.md`
 
 A new-person form with an optional login account, an account for an existing person without one, and one password chooser (random, mobile, derived, manual) shared with the temporary-password dialog: `docs/frontend.md` («Creating people and accounts»). Mostly frontend, plus one small read endpoint for the same-name notice (`GET /users/same-name`, so the backend must be updated too); no migration.
 
+### Editing people and accounts (phase-personnel, Pl)
+
+Row-menu actions of the users page: names, personnel code and username (with a recorded reason), mobile, role change, and two separate switches (person active, sign-in on/off): `docs/frontend.md` («Editing people and accounts»). Frontend only; no migration.
+
 ### Users list (phase-personnel, Pf)
 
 Users list with personnel-code column, group and state tags, «people without a group» first and banner, mobile numbers for MANAGEMENT only: `docs/frontend.md` («Users list») and `docs/personnel.md`. Run `alembic upgrade head` (migration `c5a1f7d3e902`, the `USER` role label becomes «تکنسین کاربر»).

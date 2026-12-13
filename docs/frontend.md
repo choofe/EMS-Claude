@@ -135,3 +135,16 @@ Page `/users`, MANAGEMENT only (the buttons and menu items are not rendered for 
 - **Same-name notice** (`NewPersonDialog.tsx`): once both names are typed (400 ms pause), `GET /users/same-name` lists people with the same folded name (count, up to 5 with code, groups, active, «دارای حساب» and mobile, so a wrong prefix is visible). It is a non-blocking warning: a failed or late answer shows nothing and the form is never blocked; a notice for older text is never shown. A taken code or mobile is still refused by the server.
 - **Copy button:** uses the clipboard API where it exists; on plain HTTP (a phone opening the dev server by IP) the API is missing, so the visible field is selected and the old copy command is used; if both fail the text stays selected and a message says to copy by hand.
 - Tests: `lib/passwordMethods.test.ts`, `pages/users/usersCreate.test.tsx`.
+
+## Editing people and accounts (sub-phase Pl)
+
+All of it is in the users page row menu (MANAGEMENT only; AUDITOR sees no menu). Frontend only: every endpoint already existed (`Pb`). Each action is a small dialog under `pages/users/`:
+
+- **«ویرایش نام»** — names only (first + last name, or the full name of an old person). The role is no longer edited here.
+- **«تغییر کد پرسنلی»** (`FieldDialog`) — the FIRST code of an old person needs no reason; CHANGING an existing code shows a warning (the code is the import's duplicate key) and needs a reason (`TYPO`, `UNIT_CHANGE`, `REHIRE`, `ORG_WIDE_CHANGE`, `OTHER`; `OTHER` also needs a note). A code cannot be cleared; the save button stays disabled for an empty or unchanged value.
+- **«تغییر شماره موبایل»** — no reason; unique; cannot be cleared; the audit never holds the number.
+- **«تغییر نام کاربری»** — only for people with an account; the reason (`TYPO`, `NAME_CHANGE`, `OTHER` + note) is always required. Reports and open sessions are untouched.
+- **«تغییر نقش»** (`RoleChangeDialog`) — only for another person's account (never for oneself). It states «from X to Y»; a manager or auditor role shows a warning («بهتر است تغییر رمز در اولین ورود فعال شود»), NOT a forced password change. The change applies at once (audited with the old and new role); `last_management` and `cannot_change_own_role` come from the server.
+- **«وضعیت و ورود»** (`StatusDialog`, never for oneself) — two separate switches, each acting at once and each with its own «؟»: «وضعیت فرد» (active/inactive) and «ورود به سامانه» (on/off; only for a person with an account; an inactive person shows the text «فرد غیرفعال است، ورود ندارد» instead). The old «غیرفعال‌سازی» menu item and its confirm dialog were replaced by it.
+
+Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser: `ReasonFields`. Persian messages added for `reason_required`, `reason_note_required`, `invalid_reason_note`, `user_has_no_profile`. Tests: `pages/users/usersEdit.test.tsx`.
