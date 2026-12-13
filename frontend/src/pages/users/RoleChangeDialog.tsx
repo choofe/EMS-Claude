@@ -11,12 +11,12 @@ export function RoleChangeDialog({ person, roles, onClose, onDone }: { person: U
   const label = (code: string) => roles.find((r) => r.code === code)?.label_fa ?? code;
   const changed = role !== "" && role !== person.role_code;
   return (
-    <FormDialog open title={`تغییر نقش — ${person.full_name}`} submitLabel="تغییر نقش" danger={changed && PRIVILEGED_ROLES.includes(role)} submitDisabled={!changed} onClose={onClose}
+    <FormDialog open title={`تغییر نقش — ${person.full_name}`} submitLabel="تغییر نقش" danger={changed && PRIVILEGED_ROLES.includes(role)} submitDisabled={!changed} resetKey={role} onClose={onClose}
       onSubmit={async () => { await usersApi.update(person.id, { role_code: role }); onDone(); }}>
       <Typography>نقش فعلی: {person.role_label_fa}</Typography>
       <FormControl fullWidth>
         <InputLabel id="role-change-lbl">نقش جدید</InputLabel>
-        <Select labelId="role-change-lbl" label="نقش جدید" value={role} onChange={(e) => setRole(e.target.value)}>
+        <Select labelId="role-change-lbl" label="نقش جدید" value={role} onChange={(e) => setRole(e.target.value)} SelectDisplayProps={{ "aria-required": true }}>
           {roles.map((r) => <MenuItem key={r.code} value={r.code}>{r.label_fa}</MenuItem>)}
         </Select>
       </FormControl>

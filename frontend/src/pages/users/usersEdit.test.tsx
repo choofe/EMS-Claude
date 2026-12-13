@@ -87,6 +87,31 @@ describe("editing people (Pl)", () => {
     expect(screen.getByRole("button", { name: "ذخیره" })).toBeInTheDocument();
   });
 
+  it("an old refusal disappears as soon as the form is edited again", async () => {
+    mockFetch(routes([user()], { "PUT /users/2/personnel-code": () => json(409, { detail: "personnel_code_taken" }) }));
+    renderApp("/users");
+    await openMenu("ali", "تغییر کد پرسنلی");
+    const field = screen.getByLabelText(/کد پرسنلی \(/);
+    await userEvent.clear(field);
+    await userEvent.type(field, "9");
+    await choose("دلیل تغییر", "اشتباه تایپی");
+    await userEvent.click(save());
+    expect(await screen.findByText(/قبلاً برای فرد دیگری ثبت شده/)).toBeInTheDocument();
+    await userEvent.type(field, "1");
+    await waitFor(() => expect(screen.queryByText(/قبلاً برای فرد دیگری ثبت شده/)).not.toBeInTheDocument());
+  });
+
+  it("mandatory inputs are exposed as required; the note only when the reason is «سایر»", async () => {
+    mockFetch(routes([user()]));
+    renderApp("/users");
+    await openMenu("ali", "تغییر کد پرسنلی");
+    expect(screen.getByLabelText(/کد پرسنلی \(/)).toHaveAttribute("aria-required", "true");
+    expect(screen.getByRole("combobox", { name: "دلیل تغییر" })).toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText("توضیح (اختیاری)")).toHaveAttribute("aria-required", "false");
+    await choose("دلیل تغییر", "سایر");
+    expect(screen.getByLabelText("توضیح (الزامی)")).toHaveAttribute("aria-required", "true");
+  });
+
   it("the mobile number changes without a reason and cannot be sent unchanged or empty", async () => {
     const m = mockFetch(routes([user()], { "PUT /users/2/mobile": () => json(200, user({ mobile: "09351112233" })) }));
     renderApp("/users");

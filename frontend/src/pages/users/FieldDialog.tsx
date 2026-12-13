@@ -27,7 +27,7 @@ export function FieldDialog({ field, person, onClose, onDone }: { field: PersonF
   const text = TEXT[field];
 
   return (
-    <FormDialog open title={`${text.title} — ${person.full_name}`} submitDisabled={!ready} onClose={onClose}
+    <FormDialog open title={`${text.title} — ${person.full_name}`} submitDisabled={!ready} resetKey={`${value}\u0000${reason}\u0000${note}`} onClose={onClose}
       onSubmit={async () => {
         const v = value.trim();
         const why = needsReason ? { reason, note: note.trim() || undefined } : {};
@@ -39,7 +39,7 @@ export function FieldDialog({ field, person, onClose, onDone }: { field: PersonF
       {field === "code" && needsReason && (
         <Alert severity="warning">کد پرسنلی کلید تشخیص تکراری در ورود گروهی از Excel است؛ آن را فقط برای اصلاح واقعی تغییر دهید.</Alert>
       )}
-      <TextField label={text.label} value={value} onChange={(e) => setValue(e.target.value)} helperText={text.help} slotProps={{ htmlInput: { dir: "ltr", autoCapitalize: "none" } }} />
+      <TextField label={text.label} value={value} onChange={(e) => setValue(e.target.value)} helperText={text.help} slotProps={{ htmlInput: { dir: "ltr", autoCapitalize: "none", "aria-required": true } }} />
       {needsReason && <ReasonFields options={field === "code" ? CODE_REASONS : USERNAME_REASONS} reason={reason} note={note} onReason={setReason} onNote={setNote} />}
     </FormDialog>
   );

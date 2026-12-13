@@ -9,11 +9,11 @@ export function ReasonFields({ options, reason, note, onReason, onNote }: {
     <>
       <FormControl fullWidth>
         <InputLabel id="change-reason-lbl">دلیل تغییر</InputLabel>
-        <Select labelId="change-reason-lbl" label="دلیل تغییر" value={reason} onChange={(e) => onReason(e.target.value)}>
+        <Select labelId="change-reason-lbl" label="دلیل تغییر" value={reason} onChange={(e) => onReason(e.target.value)} SelectDisplayProps={{ "aria-required": true }}>
           {options.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
         </Select>
       </FormControl>
-      <TextField label={reason === "OTHER" ? "توضیح (الزامی)" : "توضیح (اختیاری)"} value={note} onChange={(e) => onNote(e.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
+      <TextField label={reason === "OTHER" ? "توضیح (الزامی)" : "توضیح (اختیاری)"} value={note} onChange={(e) => onNote(e.target.value)} slotProps={{ htmlInput: { maxLength: 200, "aria-required": reason === "OTHER" } }} />
     </>
   );
 }
