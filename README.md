@@ -96,8 +96,10 @@ pulling — migration `c4a9d7e2b610` normalises existing usernames/codes (and st
 
 ### Authentication (Phase 3)
 
-See `docs/auth.md`. After `alembic upgrade head`, create the first administrator (no default
-accounts or passwords exist):
+See `docs/auth.md`. After `alembic upgrade head`, create the first administrator. On a host without a shell,
+set `DEFAULT_ADMIN_PASSWORD` (and optionally `DEFAULT_ADMIN_USERNAME`) instead: the application creates a manager only when
+the users table is empty and forces a password change at the first sign-in; remove the variables afterwards (see the
+bootstrap section of `docs/auth.md`, which also describes the emergency reset). From a shell:
 
 ```bash
 python -m app.cli create-user --username admin --full-name "Admin" --role MANAGEMENT

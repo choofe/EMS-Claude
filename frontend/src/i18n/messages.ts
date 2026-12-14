@@ -103,6 +103,11 @@ const PASSWORD_ERRORS: Record<string, string> = {
   too_simple: "رمز عبور خیلی ساده است (مثلاً اعداد پشت‌سرهم یا نویسهٔ تکراری).",
   same_as_username: "رمز عبور نباید با نام کاربری یکسان باشد.",
   same_as_current: "رمز جدید باید با رمز فعلی متفاوت باشد.",
+  // Stricter rule for MANAGEMENT and AUDITOR accounts (at least 10 characters plus these four classes).
+  needs_upper: "رمز عبور مدیران و بازرسان باید حداقل یک حرف بزرگ انگلیسی داشته باشد.",
+  needs_lower: "رمز عبور مدیران و بازرسان باید حداقل یک حرف کوچک انگلیسی داشته باشد.",
+  needs_digit: "رمز عبور مدیران و بازرسان باید حداقل یک رقم داشته باشد.",
+  needs_symbol: "رمز عبور مدیران و بازرسان باید حداقل یک نماد داشته باشد (مثل ! یا #).",
 };
 
 export function errorMessage(err: unknown): string {

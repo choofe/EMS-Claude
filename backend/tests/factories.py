@@ -6,7 +6,7 @@ from sqlalchemy import select
 import app.models as m
 from app.core.security import hash_password
 
-PASSWORD = "correct-horse-battery"
+PASSWORD = "Correct-Horse-Battery-9!"
 _HASH = hash_password(PASSWORD)  # hashed once; Argon2 is deliberately slow
 
 

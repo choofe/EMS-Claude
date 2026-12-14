@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.normalize import login_username
-from app.core.password_policy import validate_password
+from app.core.password_policy import requires_strict_password, validate_password
 from app.core.permissions import Principal
 from app.core.security import (
     ahash_password,
@@ -253,8 +253,12 @@ async def login(
         user.hashed_password = await ahash_password(password)
 
     forced = False
+    # MANAGEMENT/AUDITOR passwords must meet the stricter rule (Pm). Checked here too, so a person promoted to one of
+    # these roles, or a manager whose password predates the rule, is sent to the change-password screen at sign-in.
+    role_code = (await db.execute(select(Role.code).where(Role.id == user.role_id))).scalar_one_or_none()
     if not user.must_change_password and validate_password(
-        password, username=user.username, min_length=policy.password_min_length
+        password, username=user.username, min_length=policy.password_min_length,
+        strict=requires_strict_password(role_code),
     ):
         # Password no longer satisfies the CURRENT policy (e.g. minimum was raised).
         user.must_change_password = True
@@ -362,7 +366,10 @@ async def change_password(
     if not ok:
         raise InvalidCredentials()
 
-    errors = validate_password(new_password, username=user.username, min_length=policy.password_min_length)
+    errors = validate_password(
+        new_password, username=user.username, min_length=policy.password_min_length,
+        strict=requires_strict_password(principal.role_code),
+    )
     if new_password == current_password:
         errors.append("same_as_current")
     if errors:

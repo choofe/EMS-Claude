@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
 from app.core.normalize import canonical_personnel_code, canonical_username, clean_text, compose_full_name
-from app.core.password_policy import validate_password
+from app.core.password_policy import requires_strict_password, validate_password
 from app.core.permissions import Capability, Principal
 from app.core.security import ahash_password, utcnow
 from app.models.group import Group
@@ -161,9 +161,9 @@ def _require_profile(user: User) -> None:
         raise DomainError("user_has_no_profile", 409)
 
 
-async def _validated_password(db: AsyncSession, password: str, username: str) -> str:
+async def _validated_password(db: AsyncSession, password: str, username: str, *, strict: bool = False) -> str:
     policy = await get_auth_policy(db)
-    errors = validate_password(password, username=username, min_length=policy.password_min_length)
+    errors = validate_password(password, username=username, min_length=policy.password_min_length, strict=strict)
     if errors:
         raise PasswordPolicyError(errors)
     return await ahash_password(password)
@@ -184,7 +184,10 @@ async def create_user(
     await _check_groups_assignable(db, wanted)
     if (await db.execute(select(User.id).where(User.username == username))).first():
         raise DomainError("username_taken", 409)
-    hashed = await _validated_password(db, password, username)
+    # must_change_password=False means the person typed the FINAL password themselves (the CLI's first administrator):
+    # for MANAGEMENT/AUDITOR that is a password they set for their own account, so the stricter rule applies (Pm).
+    hashed = await _validated_password(
+        db, password, username, strict=not must_change_password and requires_strict_password(role_code))
 
     user = User(username=username, full_name=full_name, role_id=role.id, hashed_password=hashed,
                 must_change_password=must_change_password)
