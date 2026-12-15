@@ -1,8 +1,9 @@
 # EMS-Claude — Equipment Maintenance Reporting System
 
 Equipment/maintenance activity reporting system (not a full CMMS).
-**Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`); Phase 7
-(reports list/detail, editing, priority system) is next.
+**Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`). Phase 7 is in progress on
+`phase7`: `7a`/`7b` (reports read API and list/detail UI) and the personnel phase (`personnel-accepted`) are accepted;
+`7c` (delegate entry) is next, then editing, lock/soft delete and the priority system.
 
 Project documents (synced here at the end of every phase; the project files remain the source of truth):
 
@@ -62,7 +63,7 @@ List, detail and equipment history pages; every role lands on `/reports` (dashbo
 
 Read side of reports: list with filters and cursor, detail, column registry, equipment history: see `docs/report-views.md`. No migration.
 
-### Personnel phase (in progress)
+### Personnel phase (accepted, merged into `phase7`)
 
 Sub-phase `Pa` (data foundation: optional login profile, personnel code, mobile): see `docs/personnel.md`. Run
 `alembic upgrade head` (migration `e1c7b2d9f640`). Sub-phase `Pb` (management API: new people, login profiles, personnel

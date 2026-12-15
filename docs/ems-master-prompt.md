@@ -12,6 +12,7 @@ DOCUMENT AUTHORITY AND CONTINUATION RULES
 - The actual Git repository is the source of truth for code, branches, commits, tags, migrations, and PR state. Do not infer repository state from either document when it can be verified.
 - Do not restart from Phase 0 or repeat accepted work. Continue from the latest accepted state recorded in the Handoff and verified in Git.
 - If the documents conflict on a material requirement and the Handoff does not resolve it, stop and ask the Supervisor. Do not invent a resolution.
+- An independent design advisor (ChatGPT, read access to the repository and both documents) may produce preliminary design drafts to shorten design discussion. Such a draft is an input, not a decision: it must state the Handoff version and Git SHAs it is based on, the AI team verifies its assumptions against the code, security-sensitive areas are designed directly by the AI team, and the Supervisor keeps final authority. The rules are in the Handoff, Section 2.
 
 
 Your role is NOT simply to generate code.
@@ -73,6 +74,7 @@ The MVP must support:
 - Equipment groups
 - Equipment management
 - Large-scale Excel equipment import
+- Excel personnel import (named phase `phase-personnel`, approved 2026-11-11; see the Handoff)
 - Equipment search
 - Equipment history
 - Maintenance/activity reports
@@ -125,7 +127,7 @@ Do not expand MVP without Supervisor approval.
 
 The initial roles were USER, EXPERT, and MANAGEMENT. The current approved role set also includes AUDITOR ("بازرس ارشد").
 
-Current roles:
+Current roles (the role code `USER` is displayed «تکنسین کاربر» since `Pf`; the code and permissions are unchanged):
 
 USER
 EXPERT
@@ -133,6 +135,8 @@ MANAGEMENT
 AUDITOR
 
 AUDITOR has MANAGEMENT's organization-wide read, reporting, and export scope, but is strictly read-only: no writes, no settings changes, and no report creation. Do not treat AUDITOR as MANAGEMENT for mutation permissions.
+
+Persons without a login profile (approved 2026-11-11 as decision `P1`; data foundation ACCEPTED 2026-11-13; management API ACCEPTED 2026-11-14): the system stores one `users` row per PERSON and a login profile is optional. A person with no profile has no username, no password and no role, therefore no permission of any kind, and can never sign in; such a person may still be a report participant under the normal participant-eligibility rules. A profile (username, password, role USER or EXPERT) is created ONLY by MANAGEMENT from the users panel (backend API since `Pb`; the panel UI is planned in `Pk` and `Pl`, after the users list in `Pf`; the design was closed on 2026-11-23, see the Handoff, Section 3). The legacy user-creation endpoint and the command-line tool for the first administrator still accept any role. Decided in `Pk` (2026-12-11): the users panel creates only USER or EXPERT accounts; a MANAGEMENT or AUDITOR account comes from changing the role of an existing account (`Pl`), with a confirm dialog; the legacy create form was removed from the UI (the endpoint stays for the command-line tool and tests); a «same-name» warning (non-blocking) is shown in the new-person form. Signing in requires credentials AND an enabled profile AND an active person. Personnel code (integer 1–9999, unique when present) is the duplicate key of the personnel import; the mobile phone number (stored as `09xxxxxxxxx`, unique when present) is personal data: see Section 11.
 
 Role and group membership are separate concepts.
 
@@ -253,6 +257,8 @@ USER reporting/analytics:
 A USER may generate reports/statistics ONLY from reports CREATED BY
 THEMSELVES.
 
+(Amendment of 2026-11-06: a USER's OWN labor minutes, including minutes recorded for him in reports created by others, are his own data and may be aggregated for him in the labor panel; see Phase 7 decisions. Everything else below still holds.)
+
 Example:
 
 Ali and Saeed belong to Elevator.
@@ -365,6 +371,8 @@ Management can:
 - Edit any report
 
 Management editing is not restricted by the normal report editing window.
+
+A person's mobile phone number is visible only to MANAGEMENT (capability `personnel.mobile.view`; MANAGEMENT-only since sub-phase `Pf`, ACCEPTED 2026-11-27: AUDITOR gets no number from any endpoint); it is never included in exports or in audit metadata. (Exception added in sub-phase `Pi`: the personnel-import preview shows it, only to holders of that capability, beside same-name people and in-file duplicate pairs, so a wrong mobile prefix can be recognised; it is never in the commit answer, the `CSV` problem report or the audit.) Granting this view to other users or groups is a future item.
 
 All administrative modifications must be audited.
 
@@ -788,6 +796,8 @@ Historical reports must remain understandable even if:
 - Group is deactivated
 - Report type is deactivated
 
+Exception (approved 2026-11-17): cancelling a personnel import batch may hard-delete people created by that same batch, but only those that nothing refers to (no login profile, report, labor row or star); everybody else stays. The batch record itself is never deleted.
+
 ==================================================
 27. SECURITY
 ==================================================
@@ -807,6 +817,7 @@ Implement:
 - Excel upload validation
 - File size limits
 - Appropriate authentication protection
+- Stricter own-password rule for accounts whose role is MANAGEMENT or AUDITOR (sub-phase `Pm`, 2026-12-15): at least 10 characters with an upper-case letter, a lower-case letter, a digit and a symbol, keyed on the role and also enforced at sign-in; a temporary password a manager sets for someone else keeps the normal rule. A default administrator may be created from environment variables ONLY when the users table has no row (forced password change at first sign-in; the variables are removed afterwards), and an emergency reset by environment variables exists (once per different reset id). This replaces the Phase 3 rule that no default account exists.
 
 Never trust authorization information sent by the frontend.
 
@@ -1137,13 +1148,13 @@ Test concurrency of report numbering.
 
 Phase 6 is delivered through sub-phases targeting the `phase6` integration branch. Phase 6 consists of exactly three sub-phases (6a, 6c, 6d):
 
-- 6a — core report creation, drafts, labor/equipment modes, general reports, settings, type-first form, device-local working copy/restore, undo, and idempotent submission. ACCEPTED (tag `phase6a-accepted`; see the latest Handoff for verified merge/tag state).
-- 6c — quick-add people from the user's own reports. ACCEPTED (2026-10-31; tag `phase6c-accepted`; see the latest Handoff for details). Source = only active reports created by the current user, never reports where the user was merely a participant. One ranked suggestion list: people appearing in at least two of those reports in the last 30 days first, then the people of the user's most recent own report of any age; at most 15 returned, 5 shown at a time and refilled as people are picked; every candidate revalidated against the chosen report group's participant-eligibility rules. No new table or migration. Suggesting people from reports created by others is postponed to the final fine-tune review and needs an explicit supervisor decision.
-- 6d — favorite people (a private starred shortlist per user in the report person picker; it replaces the earlier «personal teams» plan, which is postponed to the future-development list). Rules: stars are global and private to their owner; starring requires the person to be active and eligible in at least one group the user may file in (one identical 404 for missing/inactive/ineligible targets); every use re-applies the participant-eligibility rule of the report's group; quota setting `FAVORITE_PEOPLE_MAX` (default 25) enforced under a per-owner lock; the picker's «starred only» switch is stored on the server per user; no audit entry (personal convenience, not history). ACCEPTED by the Supervisor on 2026-11-05 (tag `phase6d-accepted`; see the latest Handoff for SHAs; the last checks were hand-tested on 2026-11-06, with one minor phone-banner placement issue postponed). Review: CodeRabbit plus the Supervisor's own tests (no independent AI review, by the Supervisor's decision).
+- 6a — core report creation, drafts, labor/equipment modes, general reports, settings, idempotent submission. ACCEPTED (tag `phase6a-accepted`).
+- 6c — quick-add people from the user's own reports (ranked suggestions, max 15, 5 shown; every candidate revalidated against the report group's participant-eligibility rules). ACCEPTED (tag `phase6c-accepted`). Suggesting people from reports created by others is postponed and needs an explicit supervisor decision.
+- 6d — favorite people (private starred shortlist per user in the person picker; global stars, quota `FAVORITE_PEOPLE_MAX`, every use re-applies the report group's eligibility rule, no audit). ACCEPTED 2026-11-05 (tag `phase6d-accepted`). The earlier «personal teams» plan is on the future list.
 
 Sub-phase 6b (UX and development-tooling improvements) was MOVED by the Supervisor, on 2026-11-04, to the Phase 11 list and is NOT part of Phase 6; sub-phase 6e (Jalali calendar popup) was moved to the future-development list. Phase 6 was CLOSED on 2026-11-05 (6a, 6c and 6d accepted; `phase6` merged into `main`, tag `phase6-accepted`) without 6b. Do not look for 6b or 6e inside Phase 6.
 
-Branching rules for every phase (Supervisor, reaffirmed 2026-11-02): `main` → one integration branch per phase → FLAT sub-phases named with letters (6a, 7a, 7b, …). Never create a level below a sub-phase (no `7a-1`); sub-parts are only commits/checklist items inside one PR. If a sub-phase turns out heavy, add a new letter instead of a deeper level; the AI must propose such splits proactively (target roughly 300–1,000 changed lines per sub-phase including tests and docs; split above about 1,500). Sub-PRs branch from the CURRENT head of the phase branch, target it, are worked serially (never stacked), and are merged with merge commits, not squash; accepted sub-phases are tagged on the phase branch. After all sub-phases of a phase are accepted, the phase branch is merged into `main` (tag `phaseN-accepted`) and the next phase branches from `main`. Ask before pushing to new places or merging; verify and pin the exact head SHA.
+Branching rules for every phase (Supervisor, reaffirmed 2026-11-02): `main` → one integration branch per phase → FLAT sub-phases named with letters (6a, 7a, 7b, …). Never create a level below a sub-phase (no `7a-1`); sub-parts are only commits/checklist items inside one PR. If a sub-phase turns out heavy, add a new letter instead of a deeper level; the AI must propose such splits proactively (target about 800 changed lines per sub-phase including tests and docs, excluding lockfiles and generated files — the Supervisor's rule of 2026-11-06; announce the projection before building and add a new letter if it will be exceeded; refined by the Supervisor on 2026-11-23: the preference is 800 lines or fewer, the hard limit is 1,000 with prior notice, and a letter is NOT added for an overrun of 100–150 lines, only when a letter clearly would pass 1,000). Sub-PRs branch from the CURRENT head of the phase branch, target it, are worked serially (never stacked), and are merged with merge commits, not squash; accepted sub-phases are tagged on the phase branch. After all sub-phases of a phase are accepted, the phase branch is merged into `main` (tag `phaseN-accepted`) and the next phase branches from `main`. Ask before pushing to new places or merging; verify and pin the exact head SHA. Exception (Supervisor, 2026-11-11): the named personnel phase was branched from the then-current `phase7` head and merged back into `phase7` with a merge commit (a phase inside a phase); never `rebase` accepted branches. Direct fix commits (Supervisor, 2026-11-13): if the Supervisor's own later full test runs of an already accepted sub-phase reveal a problem, it is fixed with a separate commit directly on that phase branch without a new PR or letter; the AI states which tests it ran.
 
 STOP for approval.
 
@@ -1162,11 +1173,17 @@ Implement:
 - Editing-window rules
 - Audit trail
 
-Phase 7 sub-phases (flat; details and the OPEN questions that the Supervisor has not answered yet are in the latest Handoff, Section 6; no Phase 7 code exists yet): 7a reports list/detail/equipment history; 7b report editing; 7c lock/unlock and soft delete/restore; 7d–7f priority system. Do not start Phase 7 coding before the Supervisor has answered those questions.
+Phase 7 sub-phases (flat; details and the decisions closed on 2026-11-06 and 2026-11-10 are in the latest Handoff): 7a reports read API (list/detail/equipment history) with the JWT leeway `JWT_LEEWAY_SECONDS` (ACCEPTED 2026-11-07, tag `phase7a-accepted`); 7b list/detail/equipment-history UI (ACCEPTED 2026-11-10, tag `phase7b-accepted`); 7c delegate (helper) entry; 7d report editing; 7e lock/unlock and soft delete/restore; 7f–7h priority system. The former open questions are answered; do not ask them again.
 
-Phase 7 must support general reports with `reports.equipment_id IS NULL`, including a visible general-report marker in lists and details. The reports list is the landing page for EXPERT (authorized groups) and MANAGEMENT/AUDITOR (organization-wide visibility). Report equipment may be changed only within the report's existing group; for a general report, equipment may be added only from that same group. Wrong-group filing is handled by Management soft-deleting and recreating the report; there is no report-move operation.
+Personnel phase (named, unnumbered; `phase-personnel`, decided 2026-11-11; ACCEPTED and merged into `phase7` on 2026-12-15, merge commit `820f7aa`, tags `personnel-pa-accepted` … `personnel-pm-accepted`, `personnel-pe-accepted` (final acceptance of the import UI) and `personnel-accepted`). Delivered, in flat letters `Pa`–`Pm`: (a) decision `P1`: one `users` table where the login (username, password, role) is optional (a person without a profile has no permission and can never sign in, but can be a report participant under the normal eligibility rules); (b) Excel/CSV import of the personnel list (MANAGEMENT only; new persons only; duplicates by personnel code; at most 200 data rows; rows sharing a code or mobile must be decided by the manager; an invalid group code is never stored; Persian column headers; same-name notice; import history with partial, repeatable, two-step cancel; `CSV` problem report; Excel template); (c) the users panel: users list (personnel code, group tags, people without a group first, «users without a group» banner, mobile visible to MANAGEMENT only), creating people and accounts (USER or EXPERT only; temporary-password methods; same-name check), editing (code and username with recorded reasons, mobile, role change with a warning for manager/auditor, separate «person active» and «sign-in on/off» switches); (d) `Pm`: default administrator from environment variables only when the users table has no row (forced password change), emergency reset by environment variables (once per different reset id), stricter own-password rule for MANAGEMENT and AUDITOR (Section 27). Technical record: `docs/personnel.md`; per-letter history: the archived full Handoff. Items consciously carried to `7c`: the sign-in/disable race, a per-user access-token cutoff (an access token issued before a password reset or login-off stays valid for at most `ACCESS_TOKEN_EXPIRE_MINUTES`), the login-lockout ordering by `id`, and a specific «account blocked» message.
 
-Priority/follow-up system (sub-phases 7d–7f; formerly called «Phase 7b») — design recorded as closed in the Handoff, subject to the pending confirmations below:
+Phase 7 must support general reports with `reports.equipment_id IS NULL`, including a visible general-report marker in lists and details. The reports list is the landing page for EVERY signed-in role (Supervisor, 2026-11-10; the visible scope is decided by the backend: USER/EXPERT their authorized groups, MANAGEMENT/AUDITOR organization-wide); the dashboard is at `/dashboard`. Report equipment may be changed only within the report's existing group; for a general report, equipment may be added only from that same group. Wrong-group filing is handled by Management soft-deleting and recreating the report; there is no report-move operation.
+
+Delegate (helper) entry (approved in principle by the Supervisor on 2026-11-10; sub-phase 7c; design details in the latest Handoff, Section 3): a limited number of team members (at most two per foreman) may file reports on behalf of a foreman. The credential model is under re-decision (2026-11-11): either each helper signs in with his OWN username and password (the 2026-11-10 baseline), or two persistent restricted delegate accounts per foreman whose custodian (a person without a login profile) can change over time; see the Handoff, Section 3. In both cases the helper's permissions are reduced to report entry plus the minimum. The report stays created by the foreman (`created_by`, who remains responsible) and records the helper separately (working name `entered_by_user_id`), displayed as «by X on behalf of Y». No second password on the foreman's own username. Report visibility rules (Sections 9, 12 and 22 as amended on 2026-11-06) are NOT changed; profiles are created only for the people who need them. This does not add a role; it is a permission flag.
+
+Equipment analysis (future, Phase 8 area): a separate equipment report with charts and mean times between reports/failures; what a person may analyse equals what his permission allows him to see.
+
+Priority/follow-up system (sub-phases 7f–7h; formerly called «Phase 7b») — design recorded as closed in the Handoff, subject to the pending confirmations below:
 
 - Four levels: عادی، مهم، حساس، بحرانی. A report type may disable priority levels; periodic maintenance (PM) remains عادی and has no priority workflow. At creation, the selected level cannot exceed the creator's raise ceiling.
 - Raise ceilings: USER up to مهم; EXPERT up to بحرانی, with a mandatory note for حساس/بحرانی; MANAGEMENT up to بحرانی. Handling authority (review/lower/close): USER none; EXPERT up to مهم within authorized groups; MANAGEMENT up to بحرانی; selected users may receive the dashboard grant «رسیدگی به بحرانی» (which also grants حساس handling) within their visible groups. AUDITOR is read-only.
@@ -1174,10 +1191,15 @@ Priority/follow-up system (sub-phases 7d–7f; formerly called «Phase 7b») —
 - بحرانی items remain pinned in a compact critical strip (approximately five one-line rows, with an overflow link), with age indication and a soft-cap alert. Unreviewed critical items appear first and identify who raised them and when. Critical items do not become overdue or expire. Leaving بحرانی is a single «تغییر سطح از بحرانی» action to حساس/مهم/عادی. Before manager confirmation, lowering is a rejection and needs no comment; after manager confirmation, lowering requires a mandatory disposition comment. A fully solved item returns to عادی while retaining history. Only MANAGEMENT or users with the applicable grant may perform critical handling.
 - Unreviewed مهم items move to «تأخیردار» after 4 days; unreviewed حساس items after 7 days. Compute this in queries; no cron job. The delayed tab is easily reachable and the tab/menu badge counts only items the current viewer can act on. «بایگانی» is a filter of reviewed items, not physical storage. عادی has no unread state.
 - Keep an append-only event history (from/to, event kind RAISE/LOWER/REVIEW/CONFIRM/REJECT/DISPOSITION, actor, comment, timestamp) and peak priority on the report. Statistics should count critical reached, confirmed, rejected, and dispositioned/closed items.
-- Priority actions use one transaction, a row lock (`FOR UPDATE`), and expected-state/version validation; stale actions return a clear 409. Mutation and concurrency tests are required. The Handoff records priority actions as not blocked by `is_locked`, but explicitly marks this as pending Supervisor confirmation; do not implement that behavior until confirmed.
-- Build sequence: flat sub-phases on the `phase7` integration branch (created from `main` after Phase 6 is merged): 7a reports list, report detail and equipment history; 7b report editing; 7c manual lock/unlock and soft delete/restore; 7d priority data model, event history, actions, API and concurrency tests; 7e priority UI; 7f priority statistics/dashboard counter. The old names «7b-1/2/3» are retired. Independent review is proposed for 7b and 7d.
+- Priority actions use one transaction, a row lock (`FOR UPDATE`), and expected-state/version validation; stale actions return a clear 409. Mutation and concurrency tests are required. Priority actions are not blocked by `is_locked` (confirmed by the Supervisor on 2026-11-06); they are still audited.
+- Build sequence: flat sub-phases on the `phase7` integration branch (created from `main` after Phase 6 is merged): 7a reports read API (list/detail/equipment history) with the JWT leeway; 7b list/detail/equipment-history UI; 7c delegate (helper) entry; 7d report editing; 7e manual lock/unlock and soft delete/restore; 7f priority data model, event history, actions, API and concurrency tests; 7g priority UI; 7h priority statistics/dashboard counter. The old names «7b-1/2/3» are retired. Review policy (Supervisor, 2026-11-06): CodeRabbit reviews every sub-phase; in each PR the AI states whether the sub-phase is sensitive enough for a third, independent AI review and why (expected for 7d and 7f); the Supervisor decides. Before merging a PR, re-read its head sha and check commits pushed by bots.
 
-Pending Supervisor confirmations (belong to sub-phase 7d; do not assume): (a) whether the dashboard grant is assignable only to EXPERT users; (b) whether priority actions are allowed on edit-locked reports; and (c) whether the badge displays a numeric actionable-item count. Ask before implementing these points.
+Confirmed by the Supervisor on 2026-11-06 (sub-phase 7f): (a) the dashboard grant is assignable to EXPERT users only; (b) priority actions are allowed on edit-locked reports; (c) the badge displays the numeric count of items the viewer can act on.
+
+Phase 7 decisions closed on 2026-11-06 (full wording in the Handoff, Section 6):
+- Labor visibility (amends Sections 9, 12 and 22): a person's own labor minutes are his own data and are never hidden from him; other people's data is never shown to him. In reports of groups he belongs to he sees the report by the normal rules and, for reports created by others, only his own participant row. For reports of groups he does not belong to he cannot open or list them, but the labor panel (Phase 8) shows his own minutes with group name, equipment code and report type (never report numbers, other participants, their minutes, descriptions or people counts), as three figures: minutes in member groups, minutes in non-member groups, and the total; membership means current membership. USER's date window for this panel is capped at 60 days. Counts and types in USER analytics remain based on reports he created; only the minutes metric also uses his own participation rows. EXPERT additionally sees minutes per person on reports of his own groups only; MANAGEMENT sees everything; AUDITOR the same, read-only.
+- Editing: USER may change the equipment only within 60 minutes (setting) of `created_at`; other fields follow the normal edit window. Reports get `version`, `last_edited_by` and `last_edited_at` for optimistic concurrency (stale write = 409) and an «edited» marker with the last edit time visible to every viewer; full before/after history is visible only to MANAGEMENT and AUDITOR; `created_at` never changes.
+- Lists: the reports list is built on a column registry so that per-user column choice can be added later.
 
 Test every permission boundary.
 
@@ -1504,6 +1526,6 @@ At the beginning of a new session:
 4. Briefly summarize the verified current state and the next step.
 5. Continue from the latest accepted state; do not redo accepted phases or restart Phase 0.
 
-Current continuation point (also verify against the latest Handoff and Git): Phases 0 to 6 are ACCEPTED and merged into `main` (Phase 6 = 6a + 6c + 6d, closed 2026-11-05, tag `phase6-accepted`; 6b was moved to the Phase 11 list and 6e to the future-development list). Next is Phase 7 (flat sub-phases 7a–7f), to be started in a NEW chat on a `phase7` branch created from `main`. Do not begin Phase 7 coding before the Supervisor has answered the open questions recorded in the Handoff (Section 6). Separately, a non-numbered «Dry Run» trial deployment may be run by another AI under the rules in its own deployment prompt, from the separate branch `deploy-dry-run`; it must never change application code, and Claude must not work on that branch. Any later merge of it into the project is only at the Supervisor's discretion after consulting Claude.
+Current continuation point (also verify against the latest Handoff and Git): Phases 0 to 6 are ACCEPTED and merged into `main` (tag `phase6-accepted`). Phase 7 is IN PROGRESS on the `phase7` branch: 7a and 7b ACCEPTED, and the personnel phase (`phase-personnel`) ACCEPTED and merged into `phase7` on 2026-12-15 (tag `personnel-accepted`); neither is in `main` yet (only a whole phase is merged there). The next sub-phase is 7c (delegate entry, together with the items carried from the personnel phase; its design questions are settled in a separate discussion with the Supervisor before building), then 7d editing, 7e lock/unlock and soft delete, 7f–7h priority system; the order of 7c–7h against Phase 8 is the Supervisor's decision. Separately, a non-numbered «Dry Run» trial deployment (branch `deploy-dry-run`) exists; it must never change application code, and Claude works on that branch only on the Supervisor's explicit request.
 
 If a material requirement is absent from both this prompt and the latest Handoff, or remains unresolved in the Handoff, ask the Supervisor. Do not guess.
