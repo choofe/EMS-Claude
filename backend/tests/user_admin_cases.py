@@ -13,9 +13,9 @@ from tests import factories as f
 
 async def test_create_user_hashes_password_and_audits(db):
     u = await user_admin.create_user(db, username="admin", full_name="Admin", role_code="MANAGEMENT",
-                                     password="a-very-good-passphrase", must_change_password=False)
+                                     password="A-very-good-passphrase-1!", must_change_password=False)
     assert u.hashed_password.startswith("$argon2id$") and "passphrase" not in u.hashed_password
-    assert verify_password(u.hashed_password, "a-very-good-passphrase")
+    assert verify_password(u.hashed_password, "A-very-good-passphrase-1!")
     assert u.must_change_password is False
     row = (await db.execute(select(m.AuditLog).where(m.AuditLog.action == "user.create"))).scalar_one()
     assert row.entity_id == u.id and "passphrase" not in json.dumps(row.metadata_json)

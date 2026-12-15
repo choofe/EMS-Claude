@@ -3,6 +3,8 @@ import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } f
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { ErrorAlert } from "../components/common";
+import { passwordProblemMessage } from "../i18n/messages";
+import { needsStrictPassword, strictPasswordProblems } from "../lib/strictPassword";
 
 export function ChangePasswordPage() {
   const { user, changePassword, logout } = useAuth();
@@ -14,6 +16,8 @@ export function ChangePasswordPage() {
   const [busy, setBusy] = useState(false);
   const forced = !!user?.must_change_password;
   const mismatch = again !== "" && next !== again;
+  const strict = needsStrictPassword(user?.role_code);
+  const problems = strict && next !== "" ? strictPasswordProblems(next) : [];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -37,11 +41,18 @@ export function ChangePasswordPage() {
               <Typography variant="h5" component="h1" textAlign="center">تغییر رمز عبور</Typography>
               {forced && <Alert severity="warning">برای ادامه باید رمز عبور خود را تغییر دهید.</Alert>}
               <TextField label="رمز عبور فعلی" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" slotProps={{ htmlInput: { dir: "ltr" } }} />
-              <TextField label="رمز عبور جدید" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" slotProps={{ htmlInput: { dir: "ltr" } }} />
+              {strict && (
+                <Alert severity="info">
+                  رمز عبور مدیران و بازرسان باید حداقل ۱۰ نویسه باشد و یک حرف بزرگ و یک حرف کوچک انگلیسی، یک رقم و یک نماد (مثل ! یا #) داشته باشد.
+                </Alert>
+              )}
+              <TextField label="رمز عبور جدید" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password"
+                error={problems.length > 0} helperText={problems.length > 0 ? problems.map(passwordProblemMessage).join(" ") : undefined}
+                slotProps={{ htmlInput: { dir: "ltr" } }} />
               <TextField label="تکرار رمز عبور جدید" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password"
                 error={mismatch} helperText={mismatch ? "تکرار رمز با رمز جدید یکسان نیست." : undefined} slotProps={{ htmlInput: { dir: "ltr" } }} />
               <ErrorAlert error={error} />
-              <Button type="submit" variant="contained" size="large" disabled={busy || !current || !next || next !== again}>ذخیره رمز جدید</Button>
+              <Button type="submit" variant="contained" size="large" disabled={busy || !current || !next || next !== again || problems.length > 0}>ذخیره رمز جدید</Button>
               {forced ? (
                 <Button onClick={async () => { await logout(); navigate("/login"); }}>خروج</Button>
               ) : (

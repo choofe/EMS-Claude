@@ -12,6 +12,12 @@ describe("errorMessage", () => {
     expect(msg).toContain("کوتاه‌تر");
     expect(msg).toContain("رایج");
   });
+  it("maps the stricter manager password codes to Persian", () => {
+    const msg = errorMessage(new ApiError(422, "password_policy", {
+      code: "password_policy", errors: ["needs_upper", "needs_lower", "needs_digit", "needs_symbol"],
+    }));
+    for (const word of ["حرف بزرگ", "حرف کوچک", "رقم", "نماد"]) expect(msg).toContain(word);
+  });
   it("includes structured details with Persian digits", () => {
     expect(errorMessage(new ApiError(409, "group_has_active_equipment", { count: 3 }))).toContain("۳ تجهیز فعال");
     const range = errorMessage(new ApiError(422, "setting_out_of_range", { minimum: 0, maximum: 720, special: [-1] }));
