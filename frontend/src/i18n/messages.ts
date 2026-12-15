@@ -110,6 +110,8 @@ const PASSWORD_ERRORS: Record<string, string> = {
   needs_symbol: "رمز عبور مدیران و بازرسان باید حداقل یک نماد داشته باشد (مثل ! یا #).",
 };
 
+export const passwordProblemMessage = (code: string): string => PASSWORD_ERRORS[code] ?? code;
+
 export function errorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "خطای پیش‌بینی‌نشده رخ داد.";
   const d = err.detail;

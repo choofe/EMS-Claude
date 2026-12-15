@@ -144,7 +144,7 @@ describe("forced password change flow", () => {
   it("validates the confirmation, shows policy errors in Persian, then enters the app", async () => {
     let attempts = 0;
     mockFetch({
-      ...baseRoutes(makeUser({ must_change_password: true })),
+      ...baseRoutes(makeUser({ must_change_password: true, role_code: "USER" })),   // an ordinary account: the server's own rule
       "POST /auth/change-password": () => (++attempts === 1
         ? json(422, { detail: { code: "password_policy", errors: ["too_short"] } })
         : json(200, tokenBody(makeUser()))),
@@ -180,5 +180,39 @@ describe("forced password change flow", () => {
       await userEvent.click(btn);
       expect(btn).toHaveAttribute("aria-expanded", "false");
     } finally { window.matchMedia = original; }
+  });
+});
+
+describe("change-password page: stricter rule for managers and auditors", () => {
+  const open = async (user: ReturnType<typeof makeUser>) => {
+    mockFetch(baseRoutes(user));
+    renderApp("/change-password");
+    await screen.findByRole("heading", { name: "تغییر رمز عبور" });
+  };
+  const fill = async (current: string, next: string) => {
+    await userEvent.type(screen.getByLabelText("رمز عبور فعلی"), current);
+    await userEvent.type(screen.getByLabelText("رمز عبور جدید"), next);
+    await userEvent.type(screen.getByLabelText("تکرار رمز عبور جدید"), next);
+  };
+
+  it("a manager sees the requirements and cannot submit a password the server would refuse", async () => {
+    await open(makeUser({ role_code: "MANAGEMENT" }));
+    expect(screen.getByText(/حداقل ۱۰ نویسه/)).toBeInTheDocument();
+    await fill("old-password", "Aa1!aaaa");
+    expect(screen.getByRole("button", { name: "ذخیره رمز جدید" })).toBeDisabled();
+    expect(screen.getByText(/کوتاه‌تر از حد مجاز/)).toBeInTheDocument();
+  });
+
+  it("an auditor with a password that meets the rule can submit", async () => {
+    await open(makeUser({ username: "aud", role_code: "AUDITOR", role_label_fa: "بازرس ارشد" }));
+    await fill("old-password", "Aa1!aaaaaa");
+    expect(screen.getByRole("button", { name: "ذخیره رمز جدید" })).toBeEnabled();
+  });
+
+  it("an ordinary user sees no extra requirements and is not blocked by the stricter rule", async () => {
+    await open(makeUser({ role_code: "USER" }));
+    expect(screen.queryByText(/حداقل ۱۰ نویسه/)).not.toBeInTheDocument();
+    await fill("old-password", "correct-horse-battery");
+    expect(screen.getByRole("button", { name: "ذخیره رمز جدید" })).toBeEnabled();
   });
 });

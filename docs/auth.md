@@ -52,7 +52,7 @@ token lifetimes. In `production`/`staging` the app refuses to start with a weak/
 Ordinary accounts keep the length-and-deny-list policy (deliberately no composition rules). For accounts whose ROLE is
 `MANAGEMENT` or `AUDITOR` (keyed on the role, never on a username) a password a person sets for THEIR OWN account must have
 at least 10 characters (or `PASSWORD_MIN_LENGTH` when that is higher), an upper-case letter, a lower-case letter, a digit
-and a symbol (a space is not a symbol). It applies to: `POST /auth/change-password`; the CLI `create-user` and any
+and a symbol (a space is not a symbol). It applies to: `POST /auth/change-password` (the role is re-read under the row lock, not taken from the request's snapshot); the CLI `create-user` and any
 `create_user` call with `must_change_password=false` (the person typed the final password); and sign-in: a manager whose
 password is below the rule (an old account, or a person promoted from `USER`) gets `must_change_password` at the next
 sign-in, like a raised minimum length. It does NOT apply to a temporary password a manager sets for someone else
@@ -71,16 +71,23 @@ completely empty (any row, even an inactive person, counts as «not empty»).
   walks every route), and the new password must meet the stricter manager rule.
 * Once any user exists the variables are ignored, but REMOVE them after the first sign-in. Between start-up and the first
   sign-in the account is guessable by anyone who knows the variables' values: sign in right after the deploy.
+* A password longer than 128 characters (the sign-in limit) is refused and nothing is created (the error is logged).
 * Audit `auth.default_admin_created` (username only). Several instances starting together create exactly one (advisory lock
-  on PostgreSQL plus the unique username).
+  on PostgreSQL plus the unique username). The lock coordinates only bootstrap runs: through the application nobody can create a
+  user while the table is empty (it needs a signed-in manager), but do not run the CLI `create-user` while an instance is starting
+  with `DEFAULT_ADMIN_PASSWORD` on an empty database.
 
 **Emergency reset** (lost manager access): set all three of `EMERGENCY_RESET_USERNAME`, `EMERGENCY_RESET_PASSWORD`,
 `EMERGENCY_RESET_ID` and restart. It runs once per DIFFERENT reset id (the last applied id is stored in `system_settings`
 under `EMERGENCY_RESET_LAST_ID`; this key is not part of the editable settings). In one transaction: new password, forced
-change at next sign-in, person and sign-in switched on, every session revoked, the username's failed-attempt lockout cleared,
+change at next sign-in, person and sign-in switched on, every refresh token revoked (every session), the username's failed-attempt lockout cleared,
 audit `auth.emergency_reset` (username and reset id, never the password). An unknown username or a partial set of variables
-changes nothing and records nothing, so correcting the variable and restarting works. Afterwards REMOVE
-`EMERGENCY_RESET_PASSWORD` from the environment; to reset again use a new id. Who can use it: whoever can edit the host's
+changes nothing and records nothing, so correcting the variable and restarting works; a password longer than 128 characters is refused the same way. Afterwards REMOVE ALL THREE variables
+(`EMERGENCY_RESET_USERNAME`, `EMERGENCY_RESET_PASSWORD`, `EMERGENCY_RESET_ID`). Leaving them does no harm to the account (an already applied id is ignored at every start),
+but the password would stay readable in the host's settings; to reset again use a NEW id.
+**Known limit (access tokens):** an access token issued before the reset is stateless and stays technically valid until it expires (15 minutes by default,
+`ACCESS_TOKEN_EXPIRE_MINUTES`). While the forced change is pending it is refused with `403 password_change_required`; after the change is completed it works for the
+rest of its lifetime. The same holds for every password change and for switching a sign-in off and on. The per-user token cutoff that closes this is planned in `7c`. Who can use it: whoever can edit the host's
 environment variables (the host's own sign-in is the protection).
 
 **Other recovery routes** (documented only): keep at least two managers; update the stored hash directly in the database;

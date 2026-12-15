@@ -10,16 +10,24 @@ from app.api.router import API_ROUTERS
 from app.core.config import Settings
 from app.core.password_policy import STRICT_PASSWORD_ROLES, validate_password
 from app.core.security import hash_password, verify_password
-from app.services import bootstrap, user_admin
-from app.services.auth_service import PasswordPolicyError
+from app.services import auth_service, bootstrap, user_admin
+from app.services.auth_service import InvalidCredentials, PasswordPolicyError
 from tests import factories as f
 
 WEAK = "correct-horse-battery"          # fine for an ordinary account, too weak for a manager
 STRONG = "Str0ng-Manager-Pass!"
 
 
+# Every bootstrap setting is passed explicitly: `_env_file=None` stops only the .env file, so an exported
+# DEFAULT_ADMIN_PASSWORD (or a reset variable) in the process environment would otherwise leak into these tests.
+BOOTSTRAP_DEFAULTS = dict(
+    default_admin_username="admin", default_admin_password=None,
+    emergency_reset_username=None, emergency_reset_password=None, emergency_reset_id=None,
+)
+
+
 def cfg(**kw) -> Settings:
-    return Settings(_env_file=None, **kw)
+    return Settings(_env_file=None, **{**BOOTSTRAP_DEFAULTS, **kw})
 
 
 # ------------------------------------------------------------------ policy
@@ -308,3 +316,64 @@ async def test_the_application_lifespan_runs_the_startup_tasks(monkeypatch):
     monkeypatch.setattr(main_module, "run_startup_tasks", fake)
     async with main_module.app.router.lifespan_context(main_module.app):
         assert calls == ["ran"]          # before the first request is served
+
+
+def test_the_test_settings_ignore_bootstrap_variables_of_the_process_environment(monkeypatch):
+    monkeypatch.setenv("DEFAULT_ADMIN_PASSWORD", "from-the-environment")
+    monkeypatch.setenv("EMERGENCY_RESET_ID", "env-id")
+    c = cfg()
+    assert c.default_admin_password is None and c.emergency_reset_id is None
+    assert cfg(default_admin_password="explicit").default_admin_password.get_secret_value() == "explicit"
+
+
+# ------------------------------------------------------------------ review fixes: current role, length cap
+
+async def test_change_password_uses_the_current_role_not_the_stale_principal(world, db):
+    ali = world.ali
+    principal = await auth_service.load_principal(db, ali.id)
+    assert principal.role_code == "USER"
+    ali.role_id = (await f.role(db, "MANAGEMENT")).id            # promoted after the request authenticated
+    await db.commit()
+    with pytest.raises(PasswordPolicyError) as exc:
+        await auth_service.change_password(db, principal, f.PASSWORD, WEAK + "-xyz", None)
+    assert {"needs_upper", "needs_digit"} <= set(exc.value.errors)
+    # ...and the other direction: demoted after authenticating, the ordinary rule applies
+    ali.role_id = (await f.role(db, "USER")).id
+    await db.commit()
+    mgr = (await db.execute(select(m.User).where(m.User.username == "boss"))).scalar_one()
+    principal = await auth_service.load_principal(db, mgr.id)
+    mgr.role_id = (await f.role(db, "USER")).id
+    await db.commit()
+    await auth_service.change_password(db, principal, f.PASSWORD, WEAK + "-xyz", None)
+
+
+async def test_change_password_refuses_when_the_password_changed_after_it_was_verified(world, db, monkeypatch):
+    principal = await auth_service.load_principal(db, world.ali.id)
+    real = auth_service._record_attempt
+
+    async def record_then_race(*a, **kw):
+        await real(*a, **kw)
+        who = (await db.execute(select(m.User).where(m.User.id == world.ali.id))).scalar_one()
+        who.hashed_password = hash_password("Someone-Else-Changed-It-1")      # another session won the race
+        await db.commit()
+
+    monkeypatch.setattr(auth_service, "_record_attempt", record_then_race)
+    with pytest.raises(InvalidCredentials):
+        await auth_service.change_password(db, principal, f.PASSWORD, "Brand-New-Passphrase-1", None)
+    await db.refresh(world.ali)
+    assert verify_password(world.ali.hashed_password, "Someone-Else-Changed-It-1")
+
+
+async def test_default_admin_password_longer_than_the_sign_in_limit_is_refused(db):
+    assert await bootstrap.ensure_default_admin(db, cfg(default_admin_password="a" * 129)) is False
+    assert (await db.execute(select(func.count()).select_from(m.User))).scalar_one() == 0
+    assert await bootstrap.ensure_default_admin(db, cfg(default_admin_password="a" * 128)) is True
+
+
+async def test_reset_password_longer_than_the_limit_changes_nothing_and_keeps_the_id_unused(world, db):
+    before = (await db.execute(select(m.User.hashed_password).where(m.User.username == "boss"))).scalar_one()
+    assert await bootstrap.apply_emergency_reset(db, reset_cfg(emergency_reset_password="a" * 129)) is False
+    assert (await db.execute(select(m.User.hashed_password).where(m.User.username == "boss"))).scalar_one() == before
+    assert (await db.execute(select(func.count()).select_from(m.SystemSetting)
+                             .where(m.SystemSetting.key == bootstrap.RESET_ID_KEY))).scalar_one() == 0
+    assert await bootstrap.apply_emergency_reset(db, reset_cfg(emergency_reset_password="a" * 128)) is True

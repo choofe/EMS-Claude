@@ -26,6 +26,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import DomainError
 from app.core.logging import get_logger
 from app.core.normalize import canonical_username
+from app.core.password_policy import MAX_PASSWORD_LENGTH
 from app.core.security import ahash_password
 from app.models.login_attempt import LoginAttempt
 from app.models.role import Role
@@ -58,6 +59,12 @@ async def ensure_default_admin(db: AsyncSession, settings: Settings | None = Non
         username = canonical_username(settings.default_admin_username)
     except DomainError:
         logger.error("Default administrator NOT created: DEFAULT_ADMIN_USERNAME is not a valid username.")
+        return False
+
+    if len(settings.default_admin_password.get_secret_value()) > MAX_PASSWORD_LENGTH:
+        # No strength check (by design), but a password the sign-in form would refuse would lock everybody out.
+        logger.error("Default administrator NOT created: DEFAULT_ADMIN_PASSWORD is longer than %d characters.",
+                     MAX_PASSWORD_LENGTH)
         return False
 
     await _lock(db)
@@ -107,6 +114,11 @@ async def apply_emergency_reset(db: AsyncSession, settings: Settings | None = No
         username = canonical_username(username_raw)
     except DomainError:
         logger.error("Emergency reset skipped: EMERGENCY_RESET_USERNAME is not a valid username.")
+        return False
+
+    if len(password.get_secret_value()) > MAX_PASSWORD_LENGTH:
+        logger.error("Emergency reset skipped: EMERGENCY_RESET_PASSWORD is longer than %d characters. "
+                     "Nothing was changed or recorded.", MAX_PASSWORD_LENGTH)
         return False
 
     await _lock(db)
