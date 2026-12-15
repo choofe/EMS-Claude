@@ -50,6 +50,7 @@ class Capability(StrEnum):
     AUDIT_VIEW = "audit.view"
     REPORT_DELETE = "report.delete"      # soft delete
     REPORT_LOCK = "report.lock"          # lock / unlock
+    PERSONNEL_MOBILE_VIEW = "personnel.mobile.view"  # a person's mobile number (MANAGEMENT only; AUDITOR holds none, decided 2026-11-23)
 
 
 C = Capability

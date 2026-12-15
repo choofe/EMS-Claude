@@ -10,7 +10,7 @@ no secrets in source control, environment-based config).
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Placeholder used ONLY for local development / tests. Production refuses to
@@ -77,6 +77,29 @@ class Settings(BaseSettings):
     refresh_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     refresh_cookie_domain: str | None = None
 
+    # --- Bootstrap (Pm). Read ONLY at startup; see app/services/bootstrap.py and docs/auth.md. ---
+    # Default administrator: created only when the users table is completely empty. Remove both variables after
+    # the first sign-in (they are ignored once any user exists, but they should not stay in the environment).
+    default_admin_username: str = "admin"
+    default_admin_password: SecretStr | None = None
+    # Emergency reset: runs once per DIFFERENT reset id (the last applied id is kept in system_settings).
+    emergency_reset_username: str | None = None
+    emergency_reset_password: SecretStr | None = None
+    emergency_reset_id: str | None = Field(default=None, max_length=64)
+
+    @field_validator("default_admin_password", "emergency_reset_password", mode="before")
+    @classmethod
+    def _blank_secret_is_unset(cls, value):
+        # A host dashboard often leaves an emptied variable as "": treat it as not set.
+        return None if value is None or (isinstance(value, str) and not value.strip()) else value
+
+    @field_validator("emergency_reset_username", "emergency_reset_id", mode="before")
+    @classmethod
+    def _blank_text_is_unset(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+        return value or None
+
     # Client-IP source for login throttling/audit. When True, the LAST entry
     # of X-Forwarded-For is used (the one appended by our own reverse proxy;
     # earlier entries are client-controlled). Only enable behind exactly one
@@ -89,7 +112,8 @@ class Settings(BaseSettings):
 
     # --- Equipment import (Phase 5) — hard limits enforced before/while parsing an upload ---
     import_max_bytes: int = 2 * 1024 * 1024            # upload size
-    import_max_rows: int = 1000                         # data rows (non-empty) per file
+    import_max_rows: int = 1000                         # data rows (non-empty) per file (equipment import)
+    personnel_import_max_rows: int = 200                # data rows per file (personnel import: every row can be listed and decided)
     import_max_uncompressed_bytes: int = 20 * 1024 * 1024  # xlsx zip-bomb guard (sum of uncompressed members)
 
     # --- CORS ---

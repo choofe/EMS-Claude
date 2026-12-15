@@ -14,6 +14,7 @@ from app.api.errors import register_error_handlers
 from app.api.router import API_ROUTERS
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.services.bootstrap import run_startup_tasks
 
 configure_logging()
 logger = get_logger(__name__)
@@ -23,6 +24,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     logger.info("Starting %s [%s]", settings.app_name, settings.environment)
+    await run_startup_tasks()  # default administrator / emergency reset (Pm); never raises
     yield
     logger.info("Shutting down %s", settings.app_name)
 

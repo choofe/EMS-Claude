@@ -28,13 +28,20 @@ class Page(BaseModel, Generic[T]):
 # ---- users
 class UserOut(BaseModel):
     id: int
-    username: str
+    username: str | None  # None = a person without a login profile
     full_name: str
-    role_code: str
-    role_label_fa: str
+    first_name: str | None
+    last_name: str | None
+    personnel_code: int | None
+    mobile: str | None  # only for callers holding personnel.mobile.view, else None
+    role_code: str | None
+    role_label_fa: str | None
+    has_login: bool
+    login_enabled: bool
     is_active: bool
     must_change_password: bool
     group_ids: list[int]
+    needs_group: bool  # active person with no group who is not organisation-wide (MANAGEMENT/AUDITOR)
     created_at: datetime
     updated_at: datetime
 
@@ -50,7 +57,51 @@ class UserCreate(Request):
 
 class UserUpdate(Request):
     full_name: str | None = Field(default=None, max_length=128)
+    first_name: str | None = Field(default=None, max_length=64)
+    last_name: str | None = Field(default=None, max_length=64)
     role_code: str | None = Field(default=None, max_length=32)
+
+
+CodeReason = Literal["TYPO", "UNIT_CHANGE", "REHIRE", "ORG_WIDE_CHANGE", "OTHER"]
+UsernameReason = Literal["TYPO", "NAME_CHANGE", "OTHER"]
+
+
+class ProfileCreate(Request):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    role_code: str = Field(min_length=1, max_length=32)  # USER or EXPERT (checked by the service)
+    must_change_password: bool = True
+
+
+class PersonCreate(Request):
+    """A new person: all four identity fields are mandatory; `profile` (optional) also creates the login profile."""
+    first_name: str = Field(min_length=1, max_length=64)
+    last_name: str = Field(min_length=1, max_length=64)
+    personnel_code: str = Field(min_length=1, max_length=8)
+    mobile: str = Field(min_length=1, max_length=32)
+    group_ids: list[int] = Field(default_factory=list, max_length=200)
+    profile: ProfileCreate | None = None
+
+
+class PersonnelCodeSet(Request):
+    personnel_code: str = Field(min_length=1, max_length=8)
+    reason: CodeReason | None = None  # required when an existing code is CHANGED
+    note: str | None = Field(default=None, max_length=200)  # same limit as the service; required with reason OTHER
+
+
+class MobileSet(Request):
+    mobile: str = Field(min_length=1, max_length=32)
+
+
+class UsernameSet(Request):
+    username: str = Field(min_length=1, max_length=64)
+    reason: UsernameReason
+    note: str | None = Field(default=None, max_length=200)  # same limit as the service
+
+
+class NoGroupAlertOut(BaseModel):
+    count: int
+    show: bool
 
 
 class UserGroupsSet(Request):

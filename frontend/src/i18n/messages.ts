@@ -12,11 +12,27 @@ const MESSAGES: Record<string, string> = {
   validation_error: "اطلاعات واردشده معتبر نیست.",
   username_taken: "این نام کاربری قبلاً ثبت شده است.",
   invalid_username: "نام کاربری باید ۳ تا ۶۴ نویسه و فقط شامل حروف انگلیسی، عدد و . _ - باشد.",
+  personnel_code_taken: "این کد پرسنلی قبلاً برای فرد دیگری ثبت شده است.",
+  mobile_taken: "این شماره موبایل قبلاً برای فرد دیگری ثبت شده است.",
+  invalid_personnel_code: "کد پرسنلی باید عددی از ۱ تا ۹۹۹۹ و بدون صفر ابتدایی باشد.",
+  invalid_mobile: "شماره موبایل معتبر نیست (مثل ۰۹۱۲۱۲۳۴۵۶۷).",
+  user_has_profile: "این فرد از قبل حساب ورود دارد.",
+  person_inactive: "این فرد غیرفعال است؛ ابتدا او را فعال کنید.",
+  invalid_profile_role: "حساب ورود فقط با نوع «تکنسین کاربر» یا «کارشناس» ساخته می‌شود.",
   invalid_full_name: "نام کامل باید بین ۱ تا ۱۲۸ نویسه باشد.",
+  invalid_first_name: "نام باید بین ۱ تا ۶۴ نویسه باشد.",
+  invalid_last_name: "نام خانوادگی باید بین ۱ تا ۶۴ نویسه باشد.",
+  both_name_parts_required: "نام و نام خانوادگی هر دو لازم است.",
+  name_parts_required: "نام این فرد با نام و نام خانوادگی ذخیره شده است؛ آن دو را ویرایش کنید.",
+  full_name_conflicts_with_parts: "نام کامل با نام و نام خانوادگی هم‌خوان نیست.",
   invalid_name: "نام باید بین ۱ تا ۱۲۸ نویسه باشد.",
   invalid_description: "توضیحات حداکثر ۲۰۰۰ نویسه می‌تواند باشد.",
   unknown_role: "نقش انتخاب‌شده معتبر نیست.",
   user_not_found: "کاربر پیدا نشد.",
+  reason_required: "برای تغییر، انتخاب دلیل لازم است.",
+  reason_note_required: "برای دلیل «سایر» نوشتن توضیح لازم است.",
+  invalid_reason_note: "توضیح دلیل باید بین ۱ تا ۲۰۰ نویسه باشد.",
+  user_has_no_profile: "این فرد حساب ورود ندارد؛ ابتدا برای او حساب بسازید.",
   cannot_deactivate_self: "نمی‌توانید حساب خودتان را غیرفعال کنید.",
   cannot_change_own_role: "نمی‌توانید نقش خودتان را تغییر دهید.",
   use_change_password_endpoint: "رمز خودتان را از بخش «تغییر رمز عبور» عوض کنید.",
@@ -87,7 +103,14 @@ const PASSWORD_ERRORS: Record<string, string> = {
   too_simple: "رمز عبور خیلی ساده است (مثلاً اعداد پشت‌سرهم یا نویسهٔ تکراری).",
   same_as_username: "رمز عبور نباید با نام کاربری یکسان باشد.",
   same_as_current: "رمز جدید باید با رمز فعلی متفاوت باشد.",
+  // Stricter rule for MANAGEMENT and AUDITOR accounts (at least 10 characters plus these four classes).
+  needs_upper: "رمز عبور مدیران و بازرسان باید حداقل یک حرف بزرگ انگلیسی داشته باشد.",
+  needs_lower: "رمز عبور مدیران و بازرسان باید حداقل یک حرف کوچک انگلیسی داشته باشد.",
+  needs_digit: "رمز عبور مدیران و بازرسان باید حداقل یک رقم داشته باشد.",
+  needs_symbol: "رمز عبور مدیران و بازرسان باید حداقل یک نماد داشته باشد (مثل ! یا #).",
 };
+
+export const passwordProblemMessage = (code: string): string => PASSWORD_ERRORS[code] ?? code;
 
 export function errorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "خطای پیش‌بینی‌نشده رخ داد.";

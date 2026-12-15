@@ -6,7 +6,7 @@ from sqlalchemy import select
 import app.models as m
 from app.core.security import hash_password
 
-PASSWORD = "correct-horse-battery"
+PASSWORD = "Correct-Horse-Battery-9!"
 _HASH = hash_password(PASSWORD)  # hashed once; Argon2 is deliberately slow
 
 
@@ -25,6 +25,18 @@ async def user(db, username, role_code="USER", groups=(), active=True, must_chan
     r = await role(db, role_code)
     u = m.User(username=username, hashed_password=_HASH, full_name=username.title(),
                role_id=r.id, is_active=active, must_change_password=must_change)
+    db.add(u)
+    await db.flush()
+    for g in groups:
+        db.add(m.UserGroup(user_id=u.id, group_id=g.id))
+    await db.flush()
+    return u
+
+
+async def person(db, first, last, *, code=None, mobile=None, groups=(), active=True):
+    """A person WITHOUT a login profile: no username, no password, no role (personnel phase)."""
+    u = m.User(full_name=f"{first} {last}", first_name=first, last_name=last, personnel_code=code, mobile=mobile,
+               is_active=active, login_enabled=False)
     db.add(u)
     await db.flush()
     for g in groups:

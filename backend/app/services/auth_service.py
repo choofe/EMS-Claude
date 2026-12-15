@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.normalize import login_username
-from app.core.password_policy import validate_password
+from app.core.password_policy import requires_strict_password, validate_password
 from app.core.permissions import Principal
 from app.core.security import (
     ahash_password,
@@ -74,13 +74,16 @@ class Session:
 
 async def load_principal(db: AsyncSession, user_id: int) -> Principal | None:
     """Fresh from the DB every time. None if the user is missing or inactive.
+    Also None for a person without a login profile (no credentials, no role) or with login_enabled false:
+    the inner join on Role already drops role-less rows, the other guards are explicit.
     Group memberships are loaded regardless of groups.is_active so that history
     of a deactivated group stays visible to its members (spec section 26)."""
     row = (
         await db.execute(
             select(User, Role)
             .join(Role, Role.id == User.role_id)
-            .where(User.id == user_id, User.is_active.is_(True))
+            .where(User.id == user_id, User.is_active.is_(True), User.login_enabled.is_(True),
+                   User.username.is_not(None), User.hashed_password.is_not(None))
         )
     ).first()
     if row is None:
@@ -235,11 +238,11 @@ async def login(
     await _check_lockout(db, username, ip, policy, now)
 
     user = (await db.execute(select(User).where(User.username == username))).scalar_one_or_none()
-    if user is None:
+    if user is None or user.hashed_password is None:
         await averify_dummy(password)  # same cost as a real check -> no timing oracle
         ok = False
     else:
-        ok = await averify_password(user.hashed_password, password) and user.is_active
+        ok = await averify_password(user.hashed_password, password) and user.is_active and user.login_enabled
 
     await _record_attempt(db, username, ip, ok, now)
     if not ok:
@@ -250,8 +253,12 @@ async def login(
         user.hashed_password = await ahash_password(password)
 
     forced = False
+    # MANAGEMENT/AUDITOR passwords must meet the stricter rule (Pm). Checked here too, so a person promoted to one of
+    # these roles, or a manager whose password predates the rule, is sent to the change-password screen at sign-in.
+    role_code = (await db.execute(select(Role.code).where(Role.id == user.role_id))).scalar_one_or_none()
     if not user.must_change_password and validate_password(
-        password, username=user.username, min_length=policy.password_min_length
+        password, username=user.username, min_length=policy.password_min_length,
+        strict=requires_strict_password(role_code),
     ):
         # Password no longer satisfies the CURRENT policy (e.g. minimum was raised).
         user.must_change_password = True
@@ -351,15 +358,33 @@ async def change_password(
     user = (
         await db.execute(select(User).where(User.id == principal.user_id).with_for_update())
     ).scalar_one_or_none()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not user.login_enabled or user.hashed_password is None:
         await db.rollback()
         raise InvalidCredentials()
-    ok = await averify_password(user.hashed_password, current_password)
-    await _record_attempt(db, principal.username, ip, ok, now)
+    verified_hash = user.hashed_password
+    ok = await averify_password(verified_hash, current_password)
+    await _record_attempt(db, principal.username, ip, ok, now)  # COMMITS: the row lock above is gone from here on
     if not ok:
         raise InvalidCredentials()
 
-    errors = validate_password(new_password, username=user.username, min_length=policy.password_min_length)
+    # Lock again and read the CURRENT state: the `principal` is a snapshot from the start of the request and the role
+    # decides which password rule applies (Pm). A concurrent role change must either be visible here or wait until our
+    # transaction ends; the same lock also keeps the password we verified from being replaced under us.
+    row = (
+        await db.execute(
+            select(User, Role.code).join(Role, Role.id == User.role_id)
+            .where(User.id == principal.user_id).with_for_update(of=User)
+        )
+    ).first()
+    if row is None or not row[0].is_active or not row[0].login_enabled or row[0].hashed_password != verified_hash:
+        await db.rollback()
+        raise InvalidCredentials()
+    user, current_role_code = row
+
+    errors = validate_password(
+        new_password, username=user.username, min_length=policy.password_min_length,
+        strict=requires_strict_password(current_role_code),
+    )
     if new_password == current_password:
         errors.append("same_as_current")
     if errors:

@@ -1,5 +1,5 @@
 import { request } from "./http";
-import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, Page, ReportType, Role, Setting, TokenResponse, User } from "./types";
+import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -11,15 +11,32 @@ export const authApi = {
 
 export type Paging = { limit: number; offset: number };
 
+export interface ProfileBody { username: string; password: string; role_code: string; must_change_password: boolean }
+export interface PersonCreateBody {
+  first_name: string; last_name: string; personnel_code: string; mobile: string; group_ids: number[]; profile?: ProfileBody;
+}
+
 export const usersApi = {
-  list: (q: Paging & { q?: string; role_code?: string; is_active?: boolean; group_id?: number }) =>
+  list: (q: Paging & { q?: string; role_code?: string; is_active?: boolean; group_id?: number; has_login?: boolean }) =>
     request<Page<User>>("/users", { query: q }),
+  noGroupAlert: () => request<NoGroupAlert>("/users/no-group-alert"),
+  dismissNoGroupAlert: () => request<NoGroupAlert>("/users/no-group-alert/dismiss", { method: "POST" }),
   create: (body: { username: string; full_name: string; role_code: string; password: string; group_ids: number[]; must_change_password: boolean }) =>
     request<User>("/users", { method: "POST", body }),
-  update: (id: number, body: { full_name?: string; role_code?: string }) =>
+  sameName: (first_name: string, last_name: string, signal?: AbortSignal) =>
+    request<SameNameCheck>("/users/same-name", { query: { first_name, last_name }, signal }),
+  createPerson: (body: PersonCreateBody) => request<User>("/users/people", { method: "POST", body }),
+  createProfile: (id: number, body: ProfileBody) => request<User>(`/users/${id}/profile`, { method: "POST", body }),
+  update: (id: number, body: { full_name?: string; first_name?: string; last_name?: string; role_code?: string }) =>
     request<User>(`/users/${id}`, { method: "PATCH", body }),
   setActive: (id: number, active: boolean) =>
     request<User>(`/users/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  setPersonnelCode: (id: number, personnel_code: string, why: { reason?: string; note?: string }) =>
+    request<User>(`/users/${id}/personnel-code`, { method: "PUT", body: { personnel_code, ...why } }),
+  setMobile: (id: number, mobile: string) => request<User>(`/users/${id}/mobile`, { method: "PUT", body: { mobile } }),
+  setUsername: (id: number, username: string, reason: string, note?: string) =>
+    request<User>(`/users/${id}/username`, { method: "PUT", body: { username, reason, note } }),
+  setLogin: (id: number, enabled: boolean) => request<User>(`/users/${id}/login/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   setGroups: (id: number, group_ids: number[]) =>
     request<User>(`/users/${id}/groups`, { method: "PUT", body: { group_ids } }),
   resetPassword: (id: number, password: string, must_change_password: boolean) =>
@@ -86,6 +103,29 @@ export const importApi = {
   template: (format: "xlsx" | "csv") => request<Blob>("/equipment/import/template", { query: { format }, blob: true }),
   batches: (q: Paging) => request<Page<ImportBatch>>("/equipment/import/batches", { query: q }),
   undo: (id: number) => request<{ batch_id: number; deleted_count: number }>(`/equipment/import/batches/${id}/undo`, { method: "POST" }),
+};
+
+const personnelForm = (file: File, corrections: PersonnelCorrection[], extra: Record<string, string> = {}) => {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(extra)) form.append(k, v);
+  if (corrections.length) form.append("corrections", JSON.stringify(corrections));
+  form.append("file", file);
+  return form;
+};
+
+export const personnelImportApi = {
+  preview: (file: File, corrections: PersonnelCorrection[] = []) =>
+    request<PersonnelPreview>("/personnel/import/preview", { method: "POST", form: personnelForm(file, corrections) }),
+  commit: (file: File, previewSha256: string, corrections: PersonnelCorrection[]) =>
+    request<PersonnelCommit>("/personnel/import/commit", { method: "POST", form: personnelForm(file, corrections, { preview_sha256: previewSha256 }) }),
+  /** the preview keeps nothing, so the file is sent again (POST; the answer is a CSV blob). */
+  problemsCsv: (file: File, corrections: PersonnelCorrection[]) =>
+    request<Blob>("/personnel/import/problems.csv", { method: "POST", form: personnelForm(file, corrections), blob: true }),
+  batches: (q: Paging) => request<Page<PersonnelImportBatch>>("/personnel/import/batches", { query: q }),
+  batchPeople: (id: number, q: Paging) => request<Page<PersonnelBatchPerson>>(`/personnel/import/batches/${id}/people`, { query: q }),
+  cancelPreview: (id: number) => request<PersonnelCancelPreview>(`/personnel/import/batches/${id}/cancel-preview`, { method: "POST" }),
+  cancel: (id: number, fingerprint: string) =>
+    request<PersonnelCancelResult>(`/personnel/import/batches/${id}/cancel`, { method: "POST", body: { fingerprint } }),
 };
 
 export const reportsApi = {
