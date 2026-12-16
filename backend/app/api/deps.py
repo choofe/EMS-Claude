@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.permissions import Capability, Principal
-from app.core.security import decode_access_token
+from app.core.security import decode_access_claims
 from app.db.session import get_db
 from app.services.auth_service import load_principal
 
@@ -30,10 +30,13 @@ async def get_principal_allow_password_change(
     """Authenticated, even if a password change is pending (used by /auth/me and /auth/change-password)."""
     if credentials is None:
         raise _not_authenticated()
-    user_id = decode_access_token(credentials.credentials)
-    if user_id is None:
+    claims = decode_access_claims(credentials.credentials)
+    if claims is None:
         raise _not_authenticated()
-    principal = await load_principal(db, user_id)
+    user_id, token_version = claims
+    # The version is part of the same query: a token issued before the account's last "end all sessions" event is
+    # refused exactly like an unknown user, even if the account is switched back on in the meantime.
+    principal = await load_principal(db, user_id, token_version=token_version)
     if principal is None:
         raise _not_authenticated()
     return principal

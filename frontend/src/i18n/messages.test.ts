@@ -6,6 +6,7 @@ describe("errorMessage", () => {
   it("maps known codes to Persian", () => {
     expect(errorMessage(new ApiError(401, "invalid_credentials"))).toContain("نام کاربری یا رمز عبور");
     expect(errorMessage(new ApiError(409, "last_management"))).toContain("مدیر فعال");
+    expect(errorMessage(new ApiError(403, "login_disabled"))).toContain("غیرفعال شده");
   });
   it("joins password-policy errors", () => {
     const msg = errorMessage(new ApiError(422, "password_policy", { code: "password_policy", errors: ["too_short", "too_common"] }));

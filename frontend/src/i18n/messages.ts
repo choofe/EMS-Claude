@@ -5,6 +5,7 @@ import { toPersianDigits } from "../lib/dates";
 const MESSAGES: Record<string, string> = {
   network_error: "ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.",
   invalid_credentials: "نام کاربری یا رمز عبور نادرست است.",
+  login_disabled: "ورود این حساب غیرفعال شده است. با مدیر سیستم تماس بگیرید.",
   not_authenticated: "نشست شما پایان یافته است. دوباره وارد شوید.",
   forbidden: "شما اجازهٔ انجام این کار را ندارید.",
   password_change_required: "ابتدا باید رمز عبور خود را تغییر دهید.",

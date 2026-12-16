@@ -6,7 +6,8 @@ Auth endpoints. Frontend contract (see docs/auth.md):
   * call /auth/refresh single-flight (one request at a time) — rotation treats
     a second use of the same token as theft and ends the session.
 Every login failure (unknown user, wrong password, inactive account) returns
-the same 401 `invalid_credentials`.
+the same 401 `invalid_credentials`; the one exception is a switched-off sign-in after the correct
+password: 403 `login_disabled`.
 """
 from datetime import datetime
 
@@ -25,6 +26,7 @@ from app.db.session import get_db
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse, UserOut
 from app.services import auth_service
 from app.services.auth_service import (
+    AccountBlocked,
     InvalidCredentials,
     InvalidRefreshToken,
     PasswordPolicyError,
@@ -100,6 +102,9 @@ async def login(
         )
     except TooManyAttempts as exc:
         raise _too_many(exc)
+    except AccountBlocked:
+        # Only after the CORRECT password and only for a switched-off sign-in (7c).
+        raise HTTPException(status_code=403, detail="login_disabled")
     except InvalidCredentials:
         raise HTTPException(status_code=401, detail="invalid_credentials")
     return _token_response(response, principal, session)

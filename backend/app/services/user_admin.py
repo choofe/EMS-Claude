@@ -335,7 +335,7 @@ async def force_password_change_user(db: AsyncSession, *, actor: Principal, user
 async def force_password_change_all(db: AsyncSession, *, actor_id: int | None = None) -> int:
     """Every ACTIVE user (whatever their current password looks like) must set a new password at next
     login, and every existing session is ended. Returns the user count."""
-    result = await db.execute(update(User).where(User.is_active.is_(True), User.username.is_not(None)).values(must_change_password=True))
+    result = await db.execute(update(User).where(User.is_active.is_(True), User.username.is_not(None)).values(must_change_password=True, token_version=User.token_version + 1))
     await db.execute(update(RefreshToken).where(RefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
     count = result.rowcount or 0
     add_audit(db, actor_id=actor_id, action="auth.force_password_change_all", entity_type="system",

@@ -219,7 +219,9 @@ async def test_disabling_a_profile_ends_sessions_and_enabling_restores(api, worl
     r = await api.post(f"/users/{world.ali.id}/login/disable", "boss")
     assert r.status_code == 200 and r.json()["login_enabled"] is False and r.json()["is_active"] is True
     assert (await api._client.get("/reports", headers={"Authorization": f"Bearer {token}"})).status_code == 401
-    assert (await api.post("/auth/login", json={"username": "ali", "password": f.PASSWORD})).status_code == 401
+    blocked = await api.post("/auth/login", json={"username": "ali", "password": f.PASSWORD})
+    assert blocked.status_code == 403 and blocked.json() == {"detail": "login_disabled"}  # 7c: specific, after the right password
+    assert (await api.post("/auth/login", json={"username": "ali", "password": "wrong-password-x"})).status_code == 401
     live = (await db.execute(select(m.RefreshToken).where(m.RefreshToken.user_id == world.ali.id,
                                                           m.RefreshToken.revoked_at.is_(None)))).scalars().all()
     assert live == []

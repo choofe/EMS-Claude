@@ -1,7 +1,7 @@
 # Authentication & authorization (Phase 3)
 
 ## Design in one paragraph
-Argon2id password hashes. Short-lived (15 min) JWT **access token** that carries only the user id; the
+Argon2id password hashes. Short-lived (15 min) JWT **access token** that carries only the user id and the user's token version (`ver`); the
 caller's role, groups and flags are re-read from the database on every request (so deactivation and
 role changes apply immediately). Opaque **refresh token** (7 days) in an `HttpOnly` cookie, stored only as a
 SHA-256 hash, rotated on every use; reuse of an already-rotated token revokes the whole session family.
@@ -11,7 +11,7 @@ Authorization = a code-defined role→capability→scope matrix (`app/core/permi
 ## Endpoints
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | – | `{username, password}` → `{access_token, expires_in, must_change_password, user}` + refresh cookie. All failures: `401 invalid_credentials`. Lockout: `429 too_many_attempts` + `Retry-After`. |
+| POST | `/auth/login` | – | `{username, password}` → `{access_token, expires_in, must_change_password, user}` + refresh cookie. All failures: `401 invalid_credentials`, except a switched-off sign-in (`login_enabled` false, person active) after the CORRECT password: `403 login_disabled`. Lockout: `429 too_many_attempts` + `Retry-After`. |
 | POST | `/auth/refresh` | cookie + `X-Requested-With: ems-web` | Rotates the refresh token, returns a new access token. |
 | POST | `/auth/logout` | cookie + `X-Requested-With: ems-web` | Revokes the session family, clears the cookie (`204`). |
 | GET | `/auth/me` | Bearer | Works while a password change is pending. |
@@ -85,9 +85,7 @@ audit `auth.emergency_reset` (username and reset id, never the password). An unk
 changes nothing and records nothing, so correcting the variable and restarting works; a password longer than 128 characters is refused the same way. Afterwards REMOVE ALL THREE variables
 (`EMERGENCY_RESET_USERNAME`, `EMERGENCY_RESET_PASSWORD`, `EMERGENCY_RESET_ID`). Leaving them does no harm to the account (an already applied id is ignored at every start),
 but the password would stay readable in the host's settings; to reset again use a NEW id.
-**Known limit (access tokens):** an access token issued before the reset is stateless and stays technically valid until it expires (15 minutes by default,
-`ACCESS_TOKEN_EXPIRE_MINUTES`). While the forced change is pending it is refused with `403 password_change_required`; after the change is completed it works for the
-rest of its lifetime. The same holds for every password change and for switching a sign-in off and on. The per-user token cutoff that closes this is planned in `7c`. Who can use it: whoever can edit the host's
+**Access tokens after a reset (7c, closes the former known limit):** every event that ends all sessions of a user (sign-in switched off or on, person deactivated, admin password reset, forced change, own password change, emergency reset, «force change for everyone») bumps `users.token_version` in the same transaction that revokes the refresh tokens. An access token is accepted only if the `ver` inside it equals the stored version, so a token issued before the event is refused with `401` at once, even when the account is switched on again later. Tokens without `ver` (issued before 7c) are refused; the client refreshes. The version is per user, not per session: concurrent sessions of one user are still allowed and all end together. Sign-in locks the user row and re-checks `is_active`, `login_enabled` and the verified password hash before issuing a session, so a disable or reset that commits while the password is being verified wins. Lockout counts failures after the last success by attempt `id` (the window itself still uses timestamps), so a clock that jumps back cannot hide failures. Who can use it: whoever can edit the host's
 environment variables (the host's own sign-in is the protection).
 
 **Other recovery routes** (documented only): keep at least two managers; update the stored hash directly in the database;
