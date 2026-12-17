@@ -89,8 +89,10 @@ async def test_login_disabled_profile_cannot_sign_in_or_load_principal(db):
     u.login_enabled = False
     await db.commit()
     assert await auth_service.load_principal(db, u.id) is None
-    with pytest.raises(auth_service.InvalidCredentials):  # right password, still refused (same answer as wrong one)
+    with pytest.raises(auth_service.AccountBlocked):  # right password, refused with the specific answer (7c)
         await auth_service.login(db, "ali", f.PASSWORD, None)
+    with pytest.raises(auth_service.InvalidCredentials):  # a wrong password gets the generic answer
+        await auth_service.login(db, "ali", "wrong-password-x", None)
 
 
 async def test_login_disabled_after_login_kills_the_access_token(api, db, world):

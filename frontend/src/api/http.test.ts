@@ -177,3 +177,21 @@ describe("refreshSession()", () => {
     expect(m.count("POST /auth/refresh")).toBe(2);
   });
 });
+
+describe("401 invalid_credentials on an authenticated call", () => {
+  it("is a wrong typed password, not an expired token: no refresh, no resend, no sign-out, the error reaches the caller", async () => {
+    setAccessToken("good");
+    let expired = 0;
+    setSessionHandlers({ expired: () => { expired++; } });
+    const m = mockFetch({
+      "POST /auth/change-password": () => json(401, { detail: "invalid_credentials" }),
+      "POST /auth/refresh": () => json(200, tokenBody(makeUser())),
+    });
+    await expect(request("/auth/change-password", { method: "POST", body: { current_password: "x", new_password: "y" } }))
+      .rejects.toMatchObject({ status: 401, code: "invalid_credentials" });
+    expect(m.count("POST /auth/change-password")).toBe(1);   // one attempt = one failed attempt on the server
+    expect(m.count("POST /auth/refresh")).toBe(0);
+    expect(expired).toBe(0);
+    expect(getAccessToken()).toBe("good");
+  });
+});

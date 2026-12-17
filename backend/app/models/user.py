@@ -69,6 +69,9 @@ class User(TimestampMixin, SoftDeleteMixin, Base):
         nullable=True, index=True,
     )
     login_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    # Bumped by every "end all sessions" event (revoke_all_user_tokens); access tokens carry the version they were
+    # issued with and are refused when it differs (7c, PM-001).
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     must_change_password: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )

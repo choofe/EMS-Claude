@@ -82,7 +82,7 @@ async def test_migration_refuses_to_merge_case_clashes(pg_migrated, alembic_cfg)
     finally:
         await _exec(pg_migrated, *_WIPE)
         await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
-    assert await _scalar(pg_migrated, "SELECT version_num FROM alembic_version") == [("c5a1f7d3e902",)]
+    assert await _scalar(pg_migrated, "SELECT version_num FROM alembic_version") == [("d6b2a8c4e013",)]
 
 
 @pytest.mark.parametrize("round_", range(3))

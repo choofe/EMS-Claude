@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } f
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { ErrorAlert } from "../components/common";
+import { PasswordField } from "../components/PasswordField";
 
 export function LoginPage() {
   const { login, user, notice } = useAuth();
@@ -39,7 +40,7 @@ export function LoginPage() {
               {notice && <Alert severity="info">{notice}</Alert>}
               <TextField label="نام کاربری" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username"
                 slotProps={{ htmlInput: { dir: "ltr", autoCapitalize: "none", spellCheck: false } }} />
-              <TextField label="رمز عبور" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password"
+              <PasswordField label="رمز عبور" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password"
                 slotProps={{ htmlInput: { dir: "ltr" } }} />
               <ErrorAlert error={error} />
               <Button type="submit" variant="contained" size="large" disabled={busy || !username || !password}>ورود</Button>
