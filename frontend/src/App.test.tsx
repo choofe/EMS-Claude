@@ -167,6 +167,24 @@ describe("forced password change flow", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "گزارش‌ها" })).toBeInTheDocument());
   });
 
+  it("a wrong CURRENT password shows a clear message on the same page: one attempt, no refresh, no sign-out", async () => {
+    const m = mockFetch({
+      ...baseRoutes(makeUser({ must_change_password: true, role_code: "USER" })),
+      "POST /auth/change-password": () => json(401, { detail: "invalid_credentials" }),
+    });
+    renderApp("/");
+    await userEvent.type(await screen.findByLabelText("رمز عبور فعلی"), "wrong-keyboard");
+    await userEvent.type(screen.getByLabelText("رمز عبور جدید"), "a-much-longer-passphrase");
+    await userEvent.type(screen.getByLabelText("تکرار رمز عبور جدید"), "a-much-longer-passphrase");
+    const refreshesBefore = m.count("POST /auth/refresh");
+    await userEvent.click(screen.getByRole("button", { name: "ذخیره رمز جدید" }));
+    expect(await screen.findByText(/رمز عبور فعلی نادرست است/)).toBeInTheDocument();
+    expect(screen.getByLabelText("رمز عبور فعلی")).toBeInTheDocument();          // still on the change-password page
+    expect(screen.queryByRole("heading", { name: "ورود به سامانه" })).not.toBeInTheDocument();
+    expect(m.count("POST /auth/change-password")).toBe(1);
+    expect(m.count("POST /auth/refresh")).toBe(refreshesBefore);
+  });
+
   it("on a narrow screen the menu button TOGGLES the drawer (a second tap closes it)", async () => {
     const original = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;

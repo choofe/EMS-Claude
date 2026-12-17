@@ -117,6 +117,14 @@ function withQuery(path: string, query?: Query): string {
   return qs ? `${path}?${qs}` : path;
 }
 
+async function isWrongPassword(res: Response): Promise<boolean> {
+  try {
+    return (await res.clone().json())?.detail === "invalid_credentials";
+  } catch {
+    return false;
+  }
+}
+
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, form, blob = false, query, auth = true, csrf = false } = opts;
   const send = () =>
@@ -131,7 +139,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     }, form || blob ? TRANSFER_TIMEOUT_MS : REQUEST_TIMEOUT_MS, opts.signal);
 
   let res = await send();
-  if (res.status === 401 && auth) {
+  // A 401 `invalid_credentials` on an authenticated call (change-password with a wrong CURRENT password) is a verdict
+  // on the typed password, not on the token: no refresh, no resend (a resend would count a second failed attempt
+  // toward the lockout) and above all no sign-out.
+  if (res.status === 401 && auth && !(await isWrongPassword(res))) {
     try {
       await refreshSession();
     } catch {
