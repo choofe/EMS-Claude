@@ -588,3 +588,63 @@ async def test_failures_before_a_later_written_success_do_not_count_even_with_ne
     db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now - timedelta(minutes=1)))
     await db.commit()
     assert (await login(c)).status_code == 200
+
+
+# ---------- 7c review fixes: F-02 (latest success found by id alone) and F-03 (Retry-After in timestamp order) ----------
+
+async def test_success_older_than_the_window_still_ends_the_failure_streak(env):
+    """F-02: after a backward clock step the latest success (highest id) can carry a timestamp older than the window.
+    Failures written BEFORE it must not count, whatever the timestamps say."""
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    for i in range(5):
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=1, seconds=i)))
+        await db.flush()
+    db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now - timedelta(minutes=30)))  # outside the window
+    await db.commit()
+    assert (await login(c)).status_code == 200
+
+
+async def test_failures_after_an_old_success_still_lock(env):
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now - timedelta(minutes=30)))
+    await db.flush()
+    for i in range(5):
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=2, seconds=i)))
+        await db.flush()
+    await db.commit()
+    assert (await login(c)).status_code == 429
+
+
+async def _shift_attempts(db, seconds: int) -> None:
+    from app.core.security import as_utc
+    for row in (await db.execute(select(m.LoginAttempt))).scalars():
+        row.attempted_at = as_utc(row.attempted_at) - timedelta(seconds=seconds)
+    await db.commit()
+
+
+@pytest.mark.parametrize("ages_min", [
+    [1, 3, 3, 3, 3],           # id order disagrees with time order (the review's example): 12 min, not 14
+    [2, 14, 2, 2, 2, 2],       # six failures; the id-ordered pick would UNDERESTIMATE (1 min instead of 13)
+    [4, 3, 2, 1, 0.5],         # ordinary chronological order
+])
+async def test_retry_after_follows_timestamp_expiry_not_id_order(env, ages_min):
+    """F-03: the decision to lock counts failures by id; the advertised wait is when enough of them age out of the
+    window, which is a matter of timestamps. The advertised moment must be neither early nor late."""
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    for age in ages_min:                                   # id order = the order of the list
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=age)))
+        await db.flush()
+    await db.commit()
+    r = await login(c)
+    assert r.status_code == 429
+    retry = int(r.headers["Retry-After"])
+    ages = sorted(ages_min, reverse=True)                  # oldest first
+    expected = 15 * 60 - ages[len(ages) - 5] * 60          # the (len-5)-th oldest failure leaves the window
+    assert abs(retry - expected) <= 3, (retry, expected)
+    await _shift_attempts(db, retry - 10)                  # 10 s before the advertised end: still locked
+    assert (await login(c)).status_code == 429
+    await _shift_attempts(db, 20)                          # 10 s after it: the sign-in works
+    assert (await login(c)).status_code == 200

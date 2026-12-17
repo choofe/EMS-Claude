@@ -148,7 +148,6 @@ async def _check_lockout(
             select(func.max(LoginAttempt.id)).where(
                 LoginAttempt.username == username,
                 LoginAttempt.success.is_(True),
-                LoginAttempt.attempted_at > cutoff,
             )
         )
     ).scalar_one()
@@ -159,7 +158,10 @@ async def _check_lockout(
     )
     if last_success_id is not None:
         failure_query = failure_query.where(LoginAttempt.id > last_success_id)
-    failures = [as_utc(t) for t in (await db.execute(failure_query.order_by(LoginAttempt.id))).scalars()]
+    # The success is found by id ALONE (a success whose timestamp is older than the window is still the boundary, F-02).
+    # The failures that count are those after it by id and inside the window by time; to find when the lock ends they
+    # are sorted by TIMESTAMP, because expiry is a matter of time, not of insertion order (F-03).
+    failures = sorted(as_utc(t) for t in (await db.execute(failure_query)).scalars())
     if len(failures) >= policy.login_max_attempts:
         # Lock lifts when enough old failures age out of the window.
         unlock_at = failures[len(failures) - policy.login_max_attempts] + window
@@ -212,10 +214,37 @@ async def _issue_session(
     return Session(access, expires_in, raw, expires_at)
 
 
+async def _lock_user_then_token(db: AsyncSession, token_hash: str) -> RefreshToken | None:
+    """The ONE lock order for everything that touches a user's refresh tokens (7c, review F-01): the USER row first,
+    the refresh-token rows after. The token is looked up unlocked only to learn its owner, the owner row is locked,
+    and the token is then re-read with populate_existing, so the decision is made on committed, current state.
+
+    Why: an operation that ends all sessions updates the user row and then revokes the user's token rows with one
+    UPDATE. If a refresh held a token row without the user row, that UPDATE would wait for it and its snapshot would
+    not contain the replacement token the refresh inserts, so the new token survived the revocation; with the user
+    row taken in the opposite order the two transactions could also deadlock (the replacement's foreign key needs a
+    share lock on the user row). Taking the user row first makes the refresh and every session-ending operation
+    strictly sequential: one sees the other's committed result."""
+    owner = (await db.execute(select(RefreshToken.user_id).where(RefreshToken.token_hash == token_hash))).scalar_one_or_none()
+    if owner is None:
+        return None
+    await db.execute(select(User.id).where(User.id == owner).with_for_update())
+    return (
+        await db.execute(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+            .with_for_update().execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
 async def revoke_all_user_tokens(db: AsyncSession, user_id: int, now: datetime | None = None) -> None:
     """Ends every session of the user: refresh tokens are revoked and the token version is bumped, so access tokens
     issued before this call are refused too (they would otherwise live on until they expire, and come back to life if
-    the account is switched on again)."""
+    the account is switched on again).
+
+    Lock order contract (see _lock_user_then_token): the first statement UPDATEs the user row, which takes its row lock
+    BEFORE any refresh-token row is touched, and a refresh holds the user row for its whole rotation. The caller
+    commits; the version bump and the revocation always share that one transaction."""
     await db.execute(update(User).where(User.id == user_id).values(token_version=User.token_version + 1))
     await db.execute(
         update(RefreshToken)
@@ -311,16 +340,12 @@ async def rotate_refresh_token(db: AsyncSession, raw: str | None) -> tuple[Princ
     if not raw:
         raise InvalidRefreshToken()
     now = utcnow()
-    # FOR UPDATE serialises concurrent use of the same token on PostgreSQL: the
-    # second caller waits, then sees used_at set and is treated as a replay.
-    token = (
-        await db.execute(
-            select(RefreshToken)
-            .where(RefreshToken.token_hash == hash_refresh_token(raw))
-            .with_for_update()
-        )
-    ).scalar_one_or_none()
+    # The user row lock (taken first) serialises concurrent use of the same token on PostgreSQL: the second caller
+    # waits, then sees used_at set and is treated as a replay; it also serialises refresh against every
+    # session-ending operation (F-01).
+    token = await _lock_user_then_token(db, hash_refresh_token(raw))
     if token is None:
+        await db.rollback()
         raise InvalidRefreshToken()
 
     if token.revoked_at is not None:
@@ -361,12 +386,10 @@ async def rotate_refresh_token(db: AsyncSession, raw: str | None) -> tuple[Princ
 async def logout(db: AsyncSession, raw: str | None) -> None:
     if not raw:
         return
-    token = (
-        await db.execute(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw)))
-    ).scalar_one_or_none()
+    token = await _lock_user_then_token(db, hash_refresh_token(raw))  # same order: a refresh of this session cannot outrun us
     if token is not None:
         await _revoke_family(db, token.family_id, utcnow())
-        await db.commit()
+    await db.commit()
 
 
 # --- password change -----------------------------------------------------
