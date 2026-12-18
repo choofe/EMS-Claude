@@ -15,7 +15,7 @@ const cfg = (o: Partial<EntryConfig> = {}): EntryConfig => ({
   default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5,
   groups: [{ id: 1, code: "ELV", name: "آسانسور" }], ...o,
 });
-const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR", name_fa: "تعمیر خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_active: true, created_at: ts, updated_at: ts, ...o });
+const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR", name_fa: "تعمیر خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });
 const equip = { id: 9, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: "آسانسور شمالی", is_active: true, created_at: ts, updated_at: ts };
 const ali = makeUser({ id: 2, username: "ali", full_name: "علی رضایی", role_code: "USER", role_label_fa: "کاربر", group_ids: [1] });
 const draftOf = (o: Partial<Draft> = {}): Draft => ({ id: 1, payload: {}, version: 1, created_at: ts, updated_at: ts, ...o });

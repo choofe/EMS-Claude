@@ -39,7 +39,7 @@ Out-of-scope objects answer exactly like missing ones (`404`, same body) — no 
 * **Groups**: cannot be deactivated while they hold ACTIVE equipment (`group_has_active_equipment`, with `count`).
   Equipment cannot be created/moved/reactivated into an inactive group (`group_inactive`).
 * **Equipment move** is audited (`equipment.move`: from/to group). Existing reports keep their frozen `reports.group_id`.
-* **Report types**: `is_failure` cannot change once any report uses the type (`report_type_in_use`); create a new type instead.
+* **Report types**: built-in kinds (`is_system`) cannot be deactivated and only their `help_fa` can change (`system_report_type_locked`); `is_failure` cannot change once any report uses the type (`report_type_in_use`); create a new type instead.
 * **Null fields**: an explicit JSON `null` for a non-nullable field (group `name`, report-type `name_fa`/`is_failure`) is `422`; only `description` fields are nullable (null clears them).
 * **Settings**: writing the value a setting already has is a no-op (no audit row, `updated_by` unchanged); only registered keys; out-of-range values are rejected, never clamped. Reads clamp, so a damaged row can
   never weaken a policy.

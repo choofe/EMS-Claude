@@ -23,8 +23,8 @@ const COLUMNS = [
   col("my_minutes", "زمان من"), col("total_minutes", "جمع زمان کار", { default_visible: false }),
 ];
 const item = (o: Partial<ReportListItem> = {}): ReportListItem => ({
-  id: 1, report_number: "05-ELV-001", event_datetime: ts, created_at: ts, group: { id: 1, code: "ELV", name: "آسانسور" },
-  report_type: { id: 5, code: "MINOR", name_fa: "خرابی جزئی", is_failure: true }, equipment: { id: 10, code: "ELV-001" }, is_general: false,
+  id: 1, report_number: "05-ELV-001", event_datetime: ts, ended_at: null, time_unknown: false, created_at: ts, group: { id: 1, code: "ELV", name: "آسانسور" },
+  report_type: { id: 5, code: "MINOR", name_fa: "خرابی جزئی", is_failure: true, kind: null }, equipment: { id: 10, code: "ELV-001" }, is_general: false,
   creator: { id: 2, full_name: "علی رضایی" }, description_summary: "تعویض فیوز", is_locked: false, my_minutes: 90, total_minutes: null, people_count: null, ...o,
 });
 const detail = (o: Partial<ReportDetail> = {}): ReportDetail => ({
@@ -314,5 +314,15 @@ describe("useDebounced", () => {
       act(() => { vi.advanceTimersByTime(400); });
       expect(result.current.q).toBe("ab");
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("date-only reports", () => {
+  it("shows the date only, never the placeholder time, in the list and the detail", async () => {
+    const dateOnly = item({ time_unknown: true, event_datetime: "2026-03-21T04:30:00Z" });  // 08:00 Tehran placeholder
+    mockFetch({ ...routes(), "GET /reports": () => json(200, page([dateOnly])), "GET /reports/1": () => json(200, detail(dateOnly)) });
+    renderApp("/reports");
+    expect(await screen.findByText(/۱۴۰۵\/۰۱\/۰۱ \(ساعت نامشخص\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/۰۸:۰۰/)).not.toBeInTheDocument();
   });
 });

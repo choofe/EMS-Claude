@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Chip, FormControlLabel, MenuItem, IconButton, Paper, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
+import { Alert, Button, Chip, FormControlLabel, MenuItem, IconButton, Paper, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import PowerIcon from "@mui/icons-material/PowerSettingsNewOutlined";
 import AddIcon from "@mui/icons-material/Add";
@@ -23,6 +23,7 @@ export function ReportTypesPage() {
   const { data, error, loading, reload } = useLoad(() => reportTypesApi.list(manage), [manage]);
   const open = (d: Dlg, t?: ReportType) => { setForm({ code: t?.code ?? "", name: t?.name_fa ?? "", failure: t?.is_failure ?? false, labor: t?.labor_mode ?? "REQUIRED", equipment: t?.equipment_mode ?? "REQUIRED", help: t?.help_fa ?? "" }); setDlg(d); };
   const close = () => setDlg(null);
+  const locked = dlg?.kind === "edit" && dlg.item.is_system;
 
   return (
     <>
@@ -39,11 +40,11 @@ export function ReportTypesPage() {
                   <TableCell>{t.is_failure ? <Chip size="small" color="warning" label="خرابی" /> : <Chip size="small" variant="outlined" label="غیرخرابی" />}</TableCell>
                   <TableCell>{MODE_LABELS[t.labor_mode]}</TableCell>
                   <TableCell>{t.equipment_mode === "REQUIRED" ? "الزامی" : <Chip size="small" color="info" variant="outlined" label={t.equipment_mode === "OPTIONAL" ? "اختیاری (گزارش عمومی)" : "ندارد (گزارش عمومی)"} />}</TableCell>
-                  {manage && <TableCell><StatusChip active={t.is_active} /></TableCell>}
+                  {manage && <TableCell>{t.is_system ? <Chip size="small" color="primary" label="سیستمی" /> : <StatusChip active={t.is_active} />}</TableCell>}
                   {manage && (
                     <TableCell align="right">
                       <Tooltip title="ویرایش"><IconButton aria-label={`ویرایش ${t.code}`} onClick={() => open({ kind: "edit", item: t }, t)}><EditIcon fontSize="small" /></IconButton></Tooltip>
-                      <Tooltip title={t.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}><IconButton aria-label={`${t.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"} ${t.code}`} onClick={() => setDlg({ kind: "toggle", item: t })}><PowerIcon fontSize="small" /></IconButton></Tooltip>
+                      {!t.is_system && <Tooltip title={t.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}><IconButton aria-label={`${t.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"} ${t.code}`} onClick={() => setDlg({ kind: "toggle", item: t })}><PowerIcon fontSize="small" /></IconButton></Tooltip>}
                     </TableCell>
                   )}
                 </TableRow>
@@ -80,13 +81,14 @@ export function ReportTypesPage() {
           await reportTypesApi.update(dlg.item.id, body);
           reload();
         }}>
-        <TextField label="عنوان فارسی" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <FormControlLabel control={<Switch checked={form.failure} onChange={(e) => setForm({ ...form, failure: e.target.checked })} />}
+        {locked && <Alert severity="info">این نوع، سیستمی است: فقط راهنمای کوتاه آن قابل ویرایش است.</Alert>}
+        <TextField label="عنوان فارسی" disabled={locked} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <FormControlLabel disabled={locked} control={<Switch checked={form.failure} onChange={(e) => setForm({ ...form, failure: e.target.checked })} />}
           label="«خرابی» محسوب می‌شود (پس از ثبت اولین گزارش قابل تغییر نیست)" />
-        <TextField select label="ساعت کار افراد" value={form.labor} onChange={(e) => setForm({ ...form, labor: e.target.value as Mode })} helperText={MODE_HELP}>
+        <TextField select disabled={locked} label="ساعت کار افراد" value={form.labor} onChange={(e) => setForm({ ...form, labor: e.target.value as Mode })} helperText={MODE_HELP}>
           {(Object.keys(MODE_LABELS) as Mode[]).map((k) => <MenuItem key={k} value={k}>{MODE_LABELS[k]}</MenuItem>)}
         </TextField>
-        <TextField select label="تجهیز" value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value as Mode })}
+        <TextField select disabled={locked} label="تجهیز" value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value as Mode })}
           helperText={`${MODE_HELP} هر نوعی که تجهیزش «الزامی» نباشد «گزارش عمومی» است (گروه همچنان الزامی است).`}>
           {(Object.keys(MODE_LABELS) as Mode[]).map((k) => <MenuItem key={k} value={k}>{MODE_LABELS[k]}</MenuItem>)}
         </TextField>

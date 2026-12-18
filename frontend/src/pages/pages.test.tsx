@@ -11,7 +11,7 @@ const page = <T,>(items: T[]) => ({ items, total: items.length, limit: 25, offse
 const ts = "2026-03-20T20:30:00";
 const group = (o: Partial<Group> = {}): Group => ({ id: 1, code: "ELV", name: "آسانسور", description: null, is_active: true, equipment_count: 2, member_count: 3, created_at: ts, updated_at: ts, ...o });
 const equipment = (o: Partial<Equipment> = {}): Equipment => ({ id: 10, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, created_at: ts, updated_at: ts, ...o });
-const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR_FAILURE", name_fa: "خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_active: true, created_at: ts, updated_at: ts, ...o });
+const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR_FAILURE", name_fa: "خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });
 const user = (o: Partial<User> = {}): User => ({ id: 2, username: "ali", full_name: "علی رضایی", first_name: null, last_name: null, personnel_code: null, mobile: null, has_login: true, login_enabled: true, role_code: "USER", role_label_fa: "کاربر", is_active: true, must_change_password: false, group_ids: [1], needs_group: false, created_at: ts, updated_at: ts, ...o });
 const setting = (o: Partial<Setting> = {}): Setting => ({ key: "REPORT_EDIT_WINDOW_HOURS", label_fa: "مهلت ویرایش گزارش", description: "d", value: 24, default: 24, minimum: 0, maximum: 720, special_values: [-1], is_default: true, updated_at: null, updated_by: null, ...o });
 const roles = [{ code: "USER", label_fa: "کاربر" }, { code: "MANAGEMENT", label_fa: "مدیریت" }];
@@ -130,6 +130,27 @@ describe("equipment page", () => {
 });
 
 describe("report types page", () => {
+  it("marks a built-in kind as «سیستمی», offers no deactivate button and locks every field but the help text", async () => {
+    const m = mockFetch({
+      ...session(),
+      "GET /report-types": () => json(200, [rtype({ id: 7, code: "FAILURE", name_fa: "خرابی", is_system: true, kind: "FAILURE" }), rtype({ id: 8, code: "OWN", name_fa: "نوع من" })]),
+      "PATCH /report-types/7": () => json(200, rtype({ id: 7, is_system: true, kind: "FAILURE", help_fa: "راهنما" })),
+    });
+    renderApp("/report-types");
+    expect(await screen.findByText("سیستمی")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "غیرفعال‌سازی FAILURE" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "غیرفعال‌سازی OWN" })).toBeInTheDocument();  // manager-created types keep the button
+    await userEvent.click(screen.getByRole("button", { name: "ویرایش FAILURE" }));
+    expect(await screen.findByLabelText("عنوان فارسی")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /«خرابی» محسوب می‌شود/ })).toBeDisabled();
+    const help = screen.getByLabelText(/راهنمای کوتاه/);
+    expect(help).toBeEnabled();
+    await userEvent.type(help, "راهنما");
+    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
+    await waitFor(() => expect(m.count("PATCH /report-types/7")).toBe(1));
+    expect(m.calls.find((c) => c.method === "PATCH")!.body).toEqual({ name_fa: "خرابی", help_fa: "راهنما" });
+  });
+
   it("sends only the changed fields and explains a frozen failure flag", async () => {
     const m = mockFetch({
       ...session(),

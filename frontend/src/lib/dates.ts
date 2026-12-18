@@ -57,3 +57,8 @@ export function formatJalaliDateTime(value: string | Date | null | undefined): s
   const p = toJalaliParts(value);
   return toPersianDigits(`${p.year}/${two(p.month)}/${two(p.day)} ${two(p.hour)}:${two(p.minute)}`);
 }
+
+/** Event time of a report: a date-only report (`time_unknown`) holds a placeholder time that must never be shown as real. */
+export function formatEventTime(value: string | Date | null | undefined, timeUnknown: boolean): string {
+  return timeUnknown ? `${formatJalaliDate(value)} (ساعت نامشخص)` : formatJalaliDateTime(value);
+}

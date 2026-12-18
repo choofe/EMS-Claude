@@ -42,6 +42,11 @@ async def test_seed_report_types_and_failure_flags(db):
         "MAJOR_FAILURE_REPAIR": True,
         "PERIODIC_SERVICE": False,
         "INSPECTION_VISIT": False,
+        # the four built-in kinds seeded by redesign Ra (e7c3a9d5b184)
+        "FAILURE": True,
+        "MONITORING": False,
+        "MATERIAL_REQUEST": False,
+        "TOPIC": False,
     }
 
 

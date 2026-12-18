@@ -43,6 +43,7 @@ from app.models.user_group import UserGroup
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, ReportCreate
 from app.services.audit import add_audit
+from app.services.report_timing import resolve_timing
 from app.services.queries import LIKE_ESCAPE, contains_pattern
 from app.services.runtime_settings import ReportEntryPolicy, get_favorite_people_max, get_report_entry_policy
 
@@ -235,7 +236,8 @@ async def _existing_by_key(db: AsyncSession, principal: Principal, key: str | No
         "id": report.id, "report_number": report.report_number,
         "equipment_id": equipment.id if equipment else None, "equipment_code": equipment.equipment_code if equipment else None,
         "group_id": group.id, "group_code": group.code, "report_type_id": report.report_type_id, "is_general": report.is_general,
-        "event_datetime": report.event_datetime, "created_at": report.created_at, "description": report.description,
+        "event_datetime": report.event_datetime, "created_at": report.created_at,
+        "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": u, "full_name": n, "minutes": m} for u, n, m in rows], "already_created": True,
     }
 
@@ -264,7 +266,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         return earlier
     now = datetime.now(timezone.utc)
     event = body.event_datetime.astimezone(timezone.utc)
-    if event > now + FUTURE_TOLERANCE:
+    if not body.time_unknown and event > now + FUTURE_TOLERANCE:  # a date-only report is checked by its date in resolve_timing
         raise DomainError("event_in_future", 422)
     description = _clean_description(body.description)
 
@@ -293,6 +295,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("labor_not_allowed", 422)
     if rtype.labor_mode == "REQUIRED" and not body.participants:
         raise DomainError("labor_required", 422)
+
+    event, ended, time_unknown = resolve_timing(
+        rtype, event=event, ended_at=body.ended_at, time_unknown=body.time_unknown, now=now,
+        minutes_by_user=[(p.user_id, p.minutes) for p in body.participants], future_limit=now + FUTURE_TOLERANCE)
 
     user_ids = [p.user_id for p in body.participants]
     if len(set(user_ids)) != len(user_ids):
@@ -324,7 +330,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     report = Report(
         report_number=f"{report_year_prefix(year)}-{group.code}-{number:03d}",
         equipment_id=equipment.id if equipment else None, group_id=group.id,  # group_id: frozen snapshot
-        report_type_id=rtype.id, is_general=rtype.equipment_mode != "REQUIRED", event_datetime=event, report_jalali_year=year,
+        report_type_id=rtype.id, is_general=rtype.equipment_mode != "REQUIRED", event_datetime=event, ended_at=ended, time_unknown=time_unknown, report_jalali_year=year,
         created_by=principal.user_id, description=description, created_at=now, client_request_id=body.client_request_id,
     )
     db.add(report)
@@ -338,6 +344,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
               metadata={"report_number": report.report_number, "equipment_id": equipment.id if equipment else None,
                         "group_id": group.id, "report_type_id": rtype.id, "is_general": report.is_general,
                         "labor_mode": rtype.labor_mode, "event_datetime": event.isoformat(),
+                        "ended_at": ended.isoformat() if ended else None, "time_unknown": time_unknown,
                         "participant_count": len(body.participants),
                         "total_minutes": sum(p.minutes for p in body.participants),
                         "from_draft": body.draft_id is not None})
@@ -352,7 +359,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         "equipment_id": equipment.id if equipment else None,
         "equipment_code": equipment.equipment_code if equipment else None,
         "group_id": group.id, "group_code": group.code, "report_type_id": rtype.id, "is_general": report.is_general, "event_datetime": report.event_datetime, "created_at": report.created_at,
-        "description": report.description,
+        "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes}
                          for p in body.participants],
         "already_created": False,

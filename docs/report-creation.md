@@ -41,6 +41,20 @@ MANAGEMENT everywhere, **AUDITOR none (403)**. Report detail/history/editing = P
 - The default 30 minutes is a **form pre-fill, never a silent server insert**: the author sees it and can change it, and an empty list is rejected rather than papered over.
 No general type is seeded; MANAGEMENT creates them under Report Types.
 
+## Built-in kinds and the session end (redesign `Ra`, 2026-12-18)
+
+Migration `e7c3a9d5b184`. Design record: Handoff, Section 3 «Report redesign».
+
+* `report_types` gets `is_system`, `kind` and `followup_mode`. Four built-in kinds are seeded: `FAILURE` «خرابی», `MONITORING` «پایش», `MATERIAL_REQUEST` «درخواست متریال», `TOPIC` «موضوعی» (definitions: `app/core/report_kinds.py`; a PostgreSQL test checks that the migration says the same). The database keeps `is_system` and `kind` together (`ck_report_types_system_iff_kind`) and each kind unique, so a manager-created type can never claim the protection.
+* A built-in kind can never be deactivated, and only its `help_fa` is editable: any other change returns `409 system_report_type_locked` with the field names (a value equal to the current one is not a change). The API accepts neither `is_system` nor `kind`. The old types (Minor/Major failure, periodic service, inspection) are untouched; the Supervisor deactivates them.
+* `reports.ended_at` is the end of THIS report's work session (not of a failure); `reports.time_unknown` marks a date-only report. Rules in `app/services/report_timing.py`, all `422`: `end_before_start`, `end_in_future` (5-minute tolerance as for the start), `participant_minutes_exceed_session` (carries `session_minutes` and `user_ids`; applies only when both start and end are given), `time_unknown_not_allowed` (the built-in `MONITORING` kind only), `time_unknown_with_end`, `event_in_future` (date-only: the date, in `Asia/Tehran`, may not be after today).
+* A date-only report is stored at 08:00 `Asia/Tehran` of the given date (the date is read in `Asia/Tehran` from the `event_datetime` sent); screens must not show that time as real.
+* Existing reports got `ended_at = event_datetime + 8 hours` in the migration; the minutes rule is not applied to them retroactively.
+* `GET /reports` and the detail return `ended_at`, `time_unknown` and `report_type.kind`; the creation response, the idempotent retry and the draft payload carry the two new fields.
+* Web UI (`Ra`): the report-types page shows «سیستمی» instead of the active/inactive status for a built-in kind, has no deactivate button for it and locks every field of its edit dialog except the help text; the reports list and detail show only the date («ساعت نامشخص») for a date-only report. The report-entry form does not yet send `ended_at` or `time_unknown`, and a draft saved by another client with those fields loses them when the web form autosaves it: the form letter must carry them.
+* A type code that clashes with a built-in kind stops the migration with the SQL that frees the code (`UPDATE report_types SET code = '<CODE>_OLD' ...`); the API cannot change a code.
+* Not in `Ra` (later letters): failure episodes and `episode_id`, the stopped/restored rules, optional description per kind, parts lines, the follow-up flag itself, the form UI.
+
 ## Numbering and concurrency
 One transaction, fixed lock order: equipment (`FOR SHARE`) → report type (`FOR SHARE`, so a concurrent `is_failure` freeze serialises with us) → group (`FOR SHARE`, general reports only) → draft (`FOR UPDATE`) → `report_sequences` (`INSERT … ON CONFLICT DO NOTHING`, then `UPDATE … SET last_number = last_number+1 RETURNING`) → inserts → audit → commit.
 The sequence row lock is taken last and released at commit, so concurrent creators queue on it, numbers are unique, and a failed creation rolls the counter back (**no gaps from failures**). `UNIQUE(report_number)` is the last line of defence. Format `YY-GROUPCODE-NNN`, YY = Jalali year of `created_at` (Asia/Tehran), frozen in `report_jalali_year`.
