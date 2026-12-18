@@ -34,8 +34,9 @@ def upgrade() -> None:
     clash = bind.execute(sa.text("SELECT code FROM report_types WHERE code IN (" + _KIND_LIST + ")")).scalars().all()
     if clash:
         raise RuntimeError(
-            f"Report type code(s) {sorted(clash)} already exist. Rename them (a type code is immutable, so create a "
-            "replacement and deactivate the old one) before running this migration."
+            f"Report type code(s) {sorted(clash)} already exist and the built-in kinds need them. Free each code first, "
+            "keeping the row (and its reports): UPDATE report_types SET code = '<CODE>_OLD' WHERE code = '<CODE>'; "
+            "(the API cannot change a code, and deactivating the type does not free it). Then run the upgrade again."
         )
     op.add_column("report_types", sa.Column("is_system", sa.Boolean(), server_default=sa.false(), nullable=False))
     op.add_column("report_types", sa.Column("kind", sa.String(length=24), nullable=True))

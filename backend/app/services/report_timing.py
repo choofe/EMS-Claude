@@ -24,7 +24,10 @@ def resolve_timing(rtype: ReportType, *, event: datetime, ended_at: datetime | N
             raise DomainError("time_unknown_not_allowed", 422)
         if ended_at is not None:
             raise DomainError("time_unknown_with_end", 422)
-        day = to_business_time(event).date()
+        try:
+            day = to_business_time(event).date()
+        except OverflowError:  # beyond the last representable business date: certainly in the future
+            raise DomainError("event_in_future", 422) from None
         if day > to_business_time(now).date():
             raise DomainError("event_in_future", 422)
         placeholder = datetime.combine(day, time(DATE_ONLY_HOUR, 0), tzinfo=BUSINESS_TZ)

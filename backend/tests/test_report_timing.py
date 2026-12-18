@@ -98,6 +98,11 @@ async def test_date_only_today_is_allowed_even_before_08_but_a_future_date_is_no
     assert bad.status_code == 422 and bad.json()["detail"] == "event_in_future"
 
 
+async def test_a_date_only_report_at_the_far_end_of_time_is_a_422_not_a_500(api, world, kinds):
+    r = await api.post("/reports", "ali", json=body(world, kinds["MONITORING"], event_datetime="9999-12-31T23:59:59Z", time_unknown=True))
+    assert r.status_code == 422 and r.json()["detail"] == "event_in_future"
+
+
 async def test_a_retry_returns_the_same_end(api, world, kinds):
     start = NOW() - timedelta(hours=3)
     data = body(world, kinds["FAILURE"], event_datetime=start.isoformat(), ended_at=(start + timedelta(hours=2)).isoformat(),

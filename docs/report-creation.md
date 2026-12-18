@@ -51,6 +51,8 @@ Migration `e7c3a9d5b184`. Design record: Handoff, Section 3 «Report redesign».
 * A date-only report is stored at 08:00 `Asia/Tehran` of the given date (the date is read in `Asia/Tehran` from the `event_datetime` sent); screens must not show that time as real.
 * Existing reports got `ended_at = event_datetime + 8 hours` in the migration; the minutes rule is not applied to them retroactively.
 * `GET /reports` and the detail return `ended_at`, `time_unknown` and `report_type.kind`; the creation response, the idempotent retry and the draft payload carry the two new fields.
+* Web UI (`Ra`): the report-types page shows «سیستمی» instead of the active/inactive status for a built-in kind, has no deactivate button for it and locks every field of its edit dialog except the help text; the reports list and detail show only the date («ساعت نامشخص») for a date-only report. The report-entry form does not yet send `ended_at` or `time_unknown`, and a draft saved by another client with those fields loses them when the web form autosaves it: the form letter must carry them.
+* A type code that clashes with a built-in kind stops the migration with the SQL that frees the code (`UPDATE report_types SET code = '<CODE>_OLD' ...`); the API cannot change a code.
 * Not in `Ra` (later letters): failure episodes and `episode_id`, the stopped/restored rules, optional description per kind, parts lines, the follow-up flag itself, the form UI.
 
 ## Numbering and concurrency

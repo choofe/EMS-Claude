@@ -11,7 +11,7 @@ import type { ReportListItem, ReportListQuery } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { Empty, ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { canReport } from "../../lib/access";
-import { formatJalaliDateTime } from "../../lib/dates";
+import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { jalaliToDate, parseJalaliDateText } from "../../lib/jalali";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
@@ -27,7 +27,7 @@ const mins = (v: number | null) => (v === null ? "—" : formatMinutes(v));
 /** Cell renderers by column key. The column list itself comes from the server registry (GET /reports/columns). */
 const CELLS: Record<string, (r: ReportListItem) => ReactNode> = {
   report_number: (r) => <Button component={RouterLink} to={`/reports/${r.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.report_number}</Ltr></Button>,
-  event_datetime: (r) => formatJalaliDateTime(r.event_datetime),
+  event_datetime: (r) => formatEventTime(r.event_datetime, r.time_unknown),
   created_at: (r) => formatJalaliDateTime(r.created_at),
   report_type: (r) => r.report_type.name_fa,
   group: (r) => r.group.name,
@@ -202,7 +202,7 @@ export function ReportsListPage() {
                     <Typography fontWeight={700}><Ltr>{r.report_number}</Ltr></Typography>
                     {r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />}
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">{r.report_type.name_fa} · {r.group.name} · {formatJalaliDateTime(r.event_datetime)}</Typography>
+                  <Typography variant="body2" color="text.secondary">{r.report_type.name_fa} · {r.group.name} · {formatEventTime(r.event_datetime, r.time_unknown)}</Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}><Clamp>{r.description_summary}</Clamp></Typography>
                   <Typography variant="caption" color="text.secondary">{r.creator.full_name}{r.my_minutes !== null ? ` · زمان من: ${mins(r.my_minutes)}` : ""}</Typography>
                 </CardContent>

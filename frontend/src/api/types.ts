@@ -81,6 +81,10 @@ export interface ReportType {
   labor_mode: Mode;
   equipment_mode: Mode;
   help_fa: string | null;
+  /** Built-in kind: never deactivated, only the help text is editable (`kind` is its code; null for manager-created types). */
+  is_system: boolean;
+  kind: string | null;
+  followup_mode: Mode;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -220,9 +224,13 @@ export interface ReportListItem {
   id: number;
   report_number: string;
   event_datetime: string;
+  /** End of this report's work session (not of a failure); null when not given. */
+  ended_at: string | null;
+  /** Date-only report: `event_datetime` is a placeholder, show the date only. */
+  time_unknown: boolean;
   created_at: string;
   group: { id: number; code: string; name: string };
-  report_type: { id: number; code: string; name_fa: string; is_failure: boolean };
+  report_type: { id: number; code: string; name_fa: string; is_failure: boolean; kind: string | null };
   equipment: { id: number; code: string } | null;
   is_general: boolean;
   creator: { id: number; full_name: string };

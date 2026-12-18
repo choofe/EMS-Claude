@@ -4,7 +4,7 @@ import LockIcon from "@mui/icons-material/LockOutlined";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { reportsApi } from "../../api/resources";
 import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
-import { formatJalaliDateTime } from "../../lib/dates";
+import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
 import { GeneralChip } from "./ReportsListPage";
@@ -43,7 +43,7 @@ export function ReportDetailPage() {
         <Field label="نوع گزارش">{r.report_type.name_fa}</Field>
         <Field label="گروه">{r.group.name} (<Ltr>{r.group.code}</Ltr>)</Field>
         <Field label="تجهیز">{r.equipment ? <Button component={RouterLink} to={`/reports?equipment_id=${r.equipment.id}&equipment=${encodeURIComponent(r.equipment.code)}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.equipment.code}</Ltr></Button> : "—"}</Field>
-        <Field label="زمان رخداد">{formatJalaliDateTime(r.event_datetime)}</Field>
+        <Field label="زمان رخداد">{formatEventTime(r.event_datetime, r.time_unknown)}</Field>
         <Field label="زمان ثبت">{formatJalaliDateTime(r.created_at)}</Field>
         <Field label="ثبت‌کننده">{r.creator.full_name}</Field>
         <Divider sx={{ my: 1.5 }} />
