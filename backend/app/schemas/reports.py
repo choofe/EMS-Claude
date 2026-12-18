@@ -26,6 +26,8 @@ class ReportCreate(_Request):
     group_id: int | None = None  # required exactly when equipment_id is omitted; must match the equipment's group otherwise
     report_type_id: int
     event_datetime: AwareDatetime
+    ended_at: AwareDatetime | None = None  # end of THIS report's work session (not of a failure)
+    time_unknown: bool = False  # date-only report (MONITORING only): only the date of event_datetime counts, see report_timing
     description: str = Field(max_length=MAX_DESCRIPTION_LENGTH * 2)  # real limit enforced after trimming
     participants: list[ParticipantIn] = Field(default_factory=list, max_length=MAX_PARTICIPANTS)
     draft_id: int | None = None
@@ -50,6 +52,8 @@ class ReportCreated(BaseModel):
     is_general: bool
     event_datetime: datetime
     created_at: datetime
+    ended_at: datetime | None = None
+    time_unknown: bool = False
     description: str
     participants: list[ParticipantOut]
     already_created: bool = False  # True when the idempotency key matched a report created by an earlier attempt
@@ -69,6 +73,8 @@ class DraftPayload(_Request):
     group_id: int | None = None
     report_type_id: int | None = None
     event_datetime: AwareDatetime | None = None
+    ended_at: AwareDatetime | None = None
+    time_unknown: bool = False
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH * 2)
     participants: list[DraftParticipant] = Field(default_factory=list, max_length=MAX_PARTICIPANTS)
 

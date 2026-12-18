@@ -35,3 +35,7 @@ The UI (list, detail, equipment history) is Phase 7b: see `docs/frontend.md`.
 
 Not in 7a/7b: edit marker / history (7c), lock and soft-delete actions (7d), priority fields (7e–7g). The
 USER labor panel (own minutes in non-member groups, 60-day window) belongs to Phase 8.
+
+## Redesign `Ra` additions
+
+List items and the detail also carry `ended_at` (end of the report's work session, nullable), `time_unknown` (date-only report: `event_datetime` is a placeholder, show the date only) and `report_type.kind` (built-in kind code, `null` for manager-created types). See `report-creation.md`.

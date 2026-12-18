@@ -15,6 +15,7 @@ class TypeRef(BaseModel):
     code: str
     name_fa: str
     is_failure: bool
+    kind: str | None = None  # built-in kind code, None for manager-created types
 
 
 class EquipmentRef(BaseModel):
@@ -32,6 +33,8 @@ class ReportListItem(BaseModel):
     report_number: str
     event_datetime: datetime
     created_at: datetime
+    ended_at: datetime | None = None  # end of this report's work session
+    time_unknown: bool = False  # date-only report: event_datetime is a placeholder, show the date only
     group: GroupRef
     report_type: TypeRef
     equipment: EquipmentRef | None  # None only for general reports

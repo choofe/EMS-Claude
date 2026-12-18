@@ -54,6 +54,9 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
         CheckConstraint("equipment_id IS NOT NULL OR is_general", name="equipment_or_general"),
         # Idempotency (2026-10-24): a retried submit (lost response, flaky Wi-Fi) quoting the same key returns the SAME report
         # instead of creating a second one. NULLs (API clients that send no key) never collide.
+        # The work session of a report: it ends after it starts, and a date-only report ("time unknown") has no end.
+        CheckConstraint("ended_at IS NULL OR ended_at > event_datetime", name="ended_after_start"),
+        CheckConstraint("NOT time_unknown OR ended_at IS NULL", name="time_unknown_no_end"),
         UniqueConstraint("created_by", "client_request_id", name="uq_reports_created_by_client_request_id"),
     )
 
@@ -77,6 +80,11 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
     event_datetime: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+    # End of THIS report's work session (not of any failure); NULL when not asked or not known.
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # True for a date-only report: event_datetime then holds 08:00 Asia/Tehran of that date as a placeholder, and no
+    # screen may present it as a real time.
+    time_unknown: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
     # Frozen at creation from created_at's Jalali year — never recomputed.
     report_jalali_year: Mapped[int] = mapped_column(Integer, nullable=False)
 

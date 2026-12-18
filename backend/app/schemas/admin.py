@@ -177,6 +177,9 @@ class ReportTypeOut(BaseModel):
     labor_mode: Mode
     equipment_mode: Mode
     help_fa: str | None
+    is_system: bool = False  # built-in kind: cannot be deactivated or deleted; only help_fa is editable
+    kind: str | None = None
+    followup_mode: Mode = "NONE"
     is_active: bool
     created_at: datetime
     updated_at: datetime

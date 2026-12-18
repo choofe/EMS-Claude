@@ -62,6 +62,20 @@ async def report_type(db, code="INSPECTION_VISIT"):
     return rt
 
 
+async def system_type(db, code):
+    """One of the four built-in kinds, exactly as the migration seeds it (SQLite create_all does not run the seed)."""
+    from app.core.report_kinds import SYSTEM_KINDS
+    k = next(k for k in SYSTEM_KINDS if k.code == code)
+    existing = (await db.execute(select(m.ReportType).where(m.ReportType.code == code))).scalar_one_or_none()
+    if existing:
+        return existing
+    rt = m.ReportType(code=k.code, name_fa=k.name_fa, is_failure=k.is_failure, labor_mode=k.labor_mode,
+                      equipment_mode=k.equipment_mode, followup_mode=k.followup_mode, is_system=True, kind=k.code)
+    db.add(rt)
+    await db.flush()
+    return rt
+
+
 async def report(db, number, equip, grp, creator, participants=()):
     """participants: iterable of (user, minutes). grp is the SNAPSHOT group."""
     rt = await report_type(db)

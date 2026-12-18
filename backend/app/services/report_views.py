@@ -70,9 +70,10 @@ def _item(principal: Principal, r: Report, rows: list[ReportParticipant]) -> dic
     full = can_see_all_labor(principal, r.group_id, r.created_by)
     return {
         "id": r.id, "report_number": r.report_number, "event_datetime": r.event_datetime, "created_at": r.created_at,
+        "ended_at": r.ended_at, "time_unknown": r.time_unknown,
         "group": {"id": r.group.id, "code": r.group.code, "name": r.group.name},
         "report_type": {"id": r.report_type.id, "code": r.report_type.code, "name_fa": r.report_type.name_fa,
-                        "is_failure": r.report_type.is_failure},
+                        "is_failure": r.report_type.is_failure, "kind": r.report_type.kind},
         "equipment": {"id": r.equipment.id, "code": r.equipment.equipment_code} if r.equipment else None,
         "is_general": r.is_general,
         "creator": {"id": r.creator.id, "full_name": r.creator.full_name},
