@@ -143,4 +143,8 @@ on every calendar day, in `Asia/Tehran` (Supervisor's rule: stopped 11:00 today,
 - The advisory threshold is advice, not a rule: `is_below_advisory(start, end, minutes)` is true when a closed episode
   lasted (wall-clock) less than the threshold; `GET /reports/entry-config` returns `failure_advisory_minutes` and the
   form (`redesign-form`) shows the soft «Monitoring report?» hint. Short failures may still be registered and are counted.
+- Concurrency (CodeRabbit, PR #37): the two operating-hours settings are validated as a pair, and an absent row cannot
+  be locked with `FOR UPDATE`, so every writer of either key first takes one transaction-level advisory lock
+  (`pg_advisory_xact_lock`, held until commit) and only then reads the other half; this also removes the opposite-order
+  row-lock deadlock. Test: `tests/postgres/test_operating_pair_race_pg.py` (mutation without the lock fails it).
 - Not here (next sub-phase `redesign-corrections`): MANAGEMENT-only corrections of episode times and chips with audit.

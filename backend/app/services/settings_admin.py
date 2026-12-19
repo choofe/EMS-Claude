@@ -1,7 +1,7 @@
 """Management view/update of the registered runtime settings. Every change is audited with old and new value."""
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
@@ -57,11 +57,23 @@ async def update_setting(db: AsyncSession, *, actor_id: int, key: str, value: in
     return _entry(spec, row)
 
 
+OPERATING_PAIR_LOCK_KEY = 7_341_001  # arbitrary constant of the transaction-level advisory lock of the operating pair
+
+
 async def _check_operating_pair(db: AsyncSession, key: str, value: int) -> None:
-    """The operating day must keep start < end; the other half is read from the database, so change them one at a
-    time in an order that keeps the pair valid."""
+    """The operating day must keep start < end. The other half is read from the database, so change them one at a
+    time in an order that keeps the pair valid.
+
+    Both rows may not exist yet (defaults), and `FOR UPDATE` cannot lock an absent row, so two first updates could
+    each validate against the default of the other and store an invalid pair; with row locks taken in opposite orders
+    they could also deadlock. Every writer of either key therefore first takes ONE transaction-level advisory lock
+    (PostgreSQL; held until commit or rollback, which also covers the validation) and only then reads the counterpart.
+    SQLite (tests) has no concurrent writers to serialise."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": OPERATING_PAIR_LOCK_KEY})
     other_spec = OPERATING_DAY_END_MINUTE if key == OPERATING_DAY_START_MINUTE.key else OPERATING_DAY_START_MINUTE
-    other_row = (await db.execute(select(SystemSetting).where(SystemSetting.key == other_spec.key).with_for_update())).scalar_one_or_none()
+    other_row = (await db.execute(select(SystemSetting).where(SystemSetting.key == other_spec.key)
+                                  .execution_options(populate_existing=True))).scalar_one_or_none()
     other = resolve(other_spec, other_row.value if other_row else None)
     start, end = (value, other) if key == OPERATING_DAY_START_MINUTE.key else (other, value)
     if start >= end:
