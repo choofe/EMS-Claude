@@ -30,7 +30,9 @@ _OTHER_CHECKS = {"ck_report_participants_minutes_range", "ck_report_types_labor_
                  "ck_users_personnel_code_range", "ck_users_mobile_format",
                  # redesign Ra (e7c3a9d5b184; checked in tests/test_report_kinds.py and tests/test_report_timing.py)
                  "ck_report_types_followup_mode_valid", "ck_report_types_kind_valid", "ck_report_types_system_iff_kind",
-                 "ck_reports_ended_after_start", "ck_reports_time_unknown_no_end"}
+                 "ck_reports_ended_after_start", "ck_reports_time_unknown_no_end",
+                 # redesign Rb (a8d4c1e7f963; checked in tests/test_failure_episodes.py)
+                 "ck_failure_episodes_ended_after_start", "ck_reports_episode_role_valid"}
 
 
 def test_model_check_constraints_match_the_migration():

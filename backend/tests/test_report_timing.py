@@ -31,11 +31,11 @@ def body(world, rtype, *, start_ago=timedelta(hours=3), **over):
 async def test_session_end_is_stored_and_shown(api, db, world, kinds):
     start = NOW() - timedelta(hours=3)
     end = start + timedelta(hours=2)
-    r = await api.post("/reports", "ali", json=body(world, kinds["FAILURE"], event_datetime=start.isoformat(), ended_at=end.isoformat()))
+    r = await api.post("/reports", "ali", json=body(world, kinds["TOPIC"], event_datetime=start.isoformat(), ended_at=end.isoformat()))
     assert r.status_code == 201, r.text
     assert datetime.fromisoformat(r.json()["ended_at"]) == end.replace(microsecond=end.microsecond)
     detail = (await api.get(f"/reports/{r.json()['id']}", "ali")).json()
-    assert detail["ended_at"] is not None and detail["time_unknown"] is False and detail["report_type"]["kind"] == "FAILURE"
+    assert detail["ended_at"] is not None and detail["time_unknown"] is False and detail["report_type"]["kind"] == "TOPIC"
     listed = (await api.get("/reports", "ali")).json()["items"][0]
     assert listed["ended_at"] == detail["ended_at"]
 
@@ -48,9 +48,9 @@ async def test_end_is_optional(api, world, kinds):
 async def test_end_must_be_after_start_and_not_in_the_future(api, world, kinds):
     start = NOW() - timedelta(hours=2)
     for end in (start, start - timedelta(minutes=1)):
-        r = await api.post("/reports", "ali", json=body(world, kinds["FAILURE"], event_datetime=start.isoformat(), ended_at=end.isoformat()))
+        r = await api.post("/reports", "ali", json=body(world, kinds["TOPIC"], event_datetime=start.isoformat(), ended_at=end.isoformat()))
         assert r.status_code == 422 and r.json()["detail"] == "end_before_start"
-    late = await api.post("/reports", "ali", json=body(world, kinds["FAILURE"], event_datetime=start.isoformat(),
+    late = await api.post("/reports", "ali", json=body(world, kinds["TOPIC"], event_datetime=start.isoformat(),
                                                        ended_at=(NOW() + timedelta(hours=1)).isoformat()))
     assert late.status_code == 422 and late.json()["detail"] == "end_in_future"
 
@@ -59,11 +59,11 @@ async def test_minutes_above_session_length_are_rejected_with_details(api, world
     start = NOW() - timedelta(hours=3)
     session = {"event_datetime": start.isoformat(), "ended_at": (start + timedelta(minutes=90)).isoformat()}
     people = [{"user_id": world.ali.id, "minutes": 91}, {"user_id": world.exp.id, "minutes": 90}]
-    r = await api.post("/reports", "ali", json=body(world, kinds["FAILURE"], participants=people, **session))
+    r = await api.post("/reports", "ali", json=body(world, kinds["TOPIC"], participants=people, **session))
     assert r.status_code == 422
     assert r.json()["detail"] == {"code": "participant_minutes_exceed_session", "session_minutes": 90, "user_ids": [world.ali.id]}
     people[0]["minutes"] = 90  # exactly the session length is fine
-    assert (await api.post("/reports", "ali", json=body(world, kinds["FAILURE"], participants=people, **session))).status_code == 201
+    assert (await api.post("/reports", "ali", json=body(world, kinds["TOPIC"], participants=people, **session))).status_code == 201
 
 
 async def test_minutes_are_not_limited_when_there_is_no_end(api, world, kinds):
@@ -105,7 +105,7 @@ async def test_a_date_only_report_at_the_far_end_of_time_is_a_422_not_a_500(api,
 
 async def test_a_retry_returns_the_same_end(api, world, kinds):
     start = NOW() - timedelta(hours=3)
-    data = body(world, kinds["FAILURE"], event_datetime=start.isoformat(), ended_at=(start + timedelta(hours=2)).isoformat(),
+    data = body(world, kinds["TOPIC"], event_datetime=start.isoformat(), ended_at=(start + timedelta(hours=2)).isoformat(),
                 client_request_id="retry-key-0001")
     first = await api.post("/reports", "ali", json=data)
     again = await api.post("/reports", "ali", json=data)

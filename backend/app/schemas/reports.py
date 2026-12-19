@@ -3,6 +3,7 @@
 Time values: `event_datetime` must carry a UTC offset (naive values are rejected, not guessed); the server
 stores UTC. `minutes` is the only labor unit the API accepts — the UI converts hours+minutes to minutes."""
 from datetime import datetime
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -31,6 +32,10 @@ class ReportCreate(_Request):
     description: str = Field(max_length=MAX_DESCRIPTION_LENGTH * 2)  # real limit enforced after trimming
     participants: list[ParticipantIn] = Field(default_factory=list, max_length=MAX_PARTICIPANTS)
     draft_id: int | None = None
+    # Built-in FAILURE kind only (redesign Rb): exactly one outcome, and the open episode the form saw (null = none open);
+    # the server reads the real state itself and answers 409 failure_state_changed when they differ. Rejected for other kinds.
+    failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
+    expected_episode_id: int | None = None
     # Idempotency key: the form makes one per submission attempt chain; the same key never creates a second report.
     client_request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -56,6 +61,8 @@ class ReportCreated(BaseModel):
     time_unknown: bool = False
     description: str
     participants: list[ParticipantOut]
+    episode_id: int | None = None  # failure episode this FAILURE report belongs to
+    episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT
     already_created: bool = False  # True when the idempotency key matched a report created by an earlier attempt
 
 
@@ -153,6 +160,18 @@ class EntryConfigOut(BaseModel):
     max_description_length: int
     future_tolerance_minutes: int
     groups: list[EntryGroupOut]
+
+
+class OpenEpisodeOut(BaseModel):
+    id: int
+    started_at: datetime
+    start_entered_at_restore: bool
+
+
+class FailureStateOut(BaseModel):
+    """What the FAILURE form needs: whether the equipment has an open stop (times only; no people, no labor)."""
+    equipment_id: int
+    open_episode: OpenEpisodeOut | None
 
 
 class HeartbeatOut(BaseModel):

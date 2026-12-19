@@ -1,0 +1,100 @@
+"""Failure-episode rules for a built-in FAILURE report (redesign Rb). Called by `report_creation` while the equipment
+row is locked `FOR UPDATE`, so the state read here cannot change before the report commits.
+
+The equipment's state always comes from the database. The client only says which state it SAW (`expected_episode_id`:
+the open episode's id, or null for "none open"); a different answer is `409 failure_state_changed` and the form
+recomputes its mandatory fields. The four situations (every report picks exactly ONE outcome):
+
+  open episode? | outcome   | role     | effect                                    | mandatory besides the generic rules
+  --------------+-----------+----------+-------------------------------------------+------------------------------------
+  no            | RESTORED  | INSTANT  | opens AND closes an episode, flagged      | end, labor (>= 1 person)
+                |           |          | `start_entered_at_restore`                |
+  no            | STOPPED   | OPEN     | opens an episode (start = this session's) | nothing more (end and labor optional)
+  yes           | STOPPED   | SESSION  | attaches; the episode stays open          | end, labor
+  yes           | RESTORED  | RESTORE  | closes it (end = this session's end)      | end, labor
+
+The episode's start is the start of the session of the opening report and its end the end of the session of the closing
+one; the report's own session start is always asked. Lock order of the whole creation:
+equipment -> report type -> [group] -> draft -> episode (here) -> report_sequences (the order the code takes; a later episode-correction path must take equipment -> episode and never the draft). Descriptions stay mandatory text here
+(the failure-type and restore-action lists come in a later letter).
+"""
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import DomainError
+from app.models.failure_episode import FailureEpisode
+from app.models.report import Report
+from app.services.audit import add_audit
+
+OPEN, SESSION, RESTORE, INSTANT = "OPEN", "SESSION", "RESTORE", "INSTANT"
+OUTCOMES = ("STOPPED", "RESTORED")
+
+
+@dataclass(frozen=True)
+class FailurePlan:
+    role: str
+    episode: FailureEpisode | None  # the open episode this report attaches to / closes; None for OPEN and INSTANT
+
+
+async def open_episode(db: AsyncSession, equipment_id: int, *, lock: bool) -> FailureEpisode | None:
+    stmt = select(FailureEpisode).where(FailureEpisode.equipment_id == equipment_id, FailureEpisode.ended_at.is_(None))
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def plan_failure(db: AsyncSession, equipment_id: int, *, outcome: str | None, expected_episode_id: int | None,
+                       event: datetime, ended: datetime | None, participant_count: int) -> FailurePlan:
+    if outcome is None:
+        raise DomainError("failure_outcome_required", 422)
+    episode = await open_episode(db, equipment_id, lock=True)
+    if (episode.id if episode else None) != expected_episode_id:
+        raise DomainError("failure_state_changed", 409, open_episode_id=episode.id if episode else None)
+    restored = outcome == "RESTORED"
+    role = (RESTORE if restored else SESSION) if episode else (INSTANT if restored else OPEN)
+    if role != OPEN:  # the plain stop is the only case where nothing about the session is mandatory
+        if ended is None:
+            raise DomainError("ended_at_required", 422)
+        if participant_count < 1:
+            raise DomainError("labor_required", 422)
+    if episode is not None and ended is not None:
+        started = episode.started_at if episode.started_at.tzinfo else episode.started_at.replace(tzinfo=timezone.utc)  # SQLite drops the zone
+        if ended <= started:
+            raise DomainError("end_before_episode_start", 422, episode_started_at=started.isoformat())
+    if role in (OPEN, INSTANT):  # a new episode never overlaps an earlier one of the same equipment (adjacent is fine)
+        clash = select(FailureEpisode.id).where(FailureEpisode.equipment_id == equipment_id, FailureEpisode.ended_at > event)
+        if role == INSTANT:
+            clash = clash.where(FailureEpisode.started_at < ended)
+        if (await db.execute(clash.limit(1))).first():
+            raise DomainError("episode_overlap", 422)
+    return FailurePlan(role, episode)
+
+
+def apply_plan(db: AsyncSession, plan: FailurePlan, *, equipment_id: int, group_id: int, event: datetime,
+               ended: datetime | None) -> FailureEpisode:
+    """Opens and/or closes the episode (the caller flushes). OPEN and INSTANT insert a new row; RESTORE closes."""
+    if plan.role in (OPEN, INSTANT):
+        episode = FailureEpisode(equipment_id=equipment_id, group_id=group_id, started_at=event,
+                                 ended_at=ended if plan.role == INSTANT else None,
+                                 start_entered_at_restore=plan.role == INSTANT)
+        db.add(episode)
+        return episode
+    if plan.role == RESTORE:
+        plan.episode.ended_at = ended
+    return plan.episode
+
+
+def audit_plan(db: AsyncSession, plan: FailurePlan, episode: FailureEpisode, *, actor_id: int, report_id: int) -> None:
+    def row(action: str, ended_at: datetime | None) -> None:
+        add_audit(db, actor_id=actor_id, action=action, entity_type="failure_episode", entity_id=episode.id,
+                  metadata={"equipment_id": episode.equipment_id, "report_id": report_id,
+                            "started_at": episode.started_at.isoformat(),
+                            "ended_at": ended_at.isoformat() if ended_at else None,
+                            "start_entered_at_restore": episode.start_entered_at_restore})
+    if plan.role in (OPEN, INSTANT):
+        row("failure_episode.open", None)  # at the moment of opening the episode had no end, even when INSTANT closes it at once
+    if plan.role in (RESTORE, INSTANT):
+        row("failure_episode.close", episode.ended_at)
