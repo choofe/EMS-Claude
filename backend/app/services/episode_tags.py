@@ -28,8 +28,10 @@ class Chip:
         return {"item_id": self.item_id} if self.item_id is not None else {"text": self.text}
 
 
-async def resolve(db: AsyncSession, kind: str, raw: list, *, group_id: int) -> tuple[Chip, ...]:
-    """Validates the submitted chips (objects with `item_id` / `other_text`) for an episode of `group_id`."""
+async def resolve(db: AsyncSession, kind: str, raw: list, *, group_ids: set[int]) -> tuple[Chip, ...]:
+    """Validates the submitted chips (objects with `item_id` / `other_text`). A group item is usable only when EVERY group in
+    `group_ids` is its group: the group frozen on the episode and the equipment's current group (they differ after a
+    management move of stopped equipment, and then only all-groups items qualify; CodeRabbit, PR #36)."""
     if len(raw) > MAX_TAGS_PER_KIND:
         raise DomainError("too_many_tags", 422, kind=kind, max=MAX_TAGS_PER_KIND)
     chips: list[Chip] = []
@@ -46,7 +48,7 @@ async def resolve(db: AsyncSession, kind: str, raw: list, *, group_id: int) -> t
         model = LIST_MODEL[kind]
         rows = (await db.execute(select(model).where(model.id.in_(ids)).order_by(model.id)
                                  .with_for_update(read=True).execution_options(populate_existing=True))).scalars().all()
-        usable = {i.id for i in rows if i.is_active and i.group_id in (None, group_id)}
+        usable = {i.id for i in rows if i.is_active and (i.group_id is None or group_ids == {i.group_id})}
         bad = [i for i in ids if i not in usable]
         if bad:
             raise DomainError("tag_item_unavailable", 422, kind=kind, item_ids=bad)

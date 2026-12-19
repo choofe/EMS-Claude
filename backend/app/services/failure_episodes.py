@@ -76,8 +76,9 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
             raise DomainError("failure_tags_not_allowed", 422, kind=kind, episode_role=role)
         if needed and not raw:
             raise DomainError(missing, 422)
-    chips_causes = await episode_tags.resolve(db, episode_tags.CAUSE, causes, group_id=group_id)
-    chips_actions = await episode_tags.resolve(db, episode_tags.ACTION, actions, group_id=group_id)
+    groups = {group_id} | ({episode.group_id} if episode else set())  # equipment's group now + the group frozen on the episode
+    chips_causes = await episode_tags.resolve(db, episode_tags.CAUSE, causes, group_ids=groups)
+    chips_actions = await episode_tags.resolve(db, episode_tags.ACTION, actions, group_ids=groups)
     if role in (OPEN, INSTANT):  # a new episode never overlaps an earlier one of the same equipment (adjacent is fine)
         clash = select(FailureEpisode.id).where(FailureEpisode.equipment_id == equipment_id, FailureEpisode.ended_at > event)
         if role == INSTANT:

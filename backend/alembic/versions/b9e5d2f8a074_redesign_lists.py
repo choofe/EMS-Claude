@@ -5,7 +5,7 @@ Revises: a8d4c1e7f963
 Create Date: 2026-12-19
 
 Three new tables and four demo list items (two failure types, two restore actions; all-groups items that MANAGEMENT can
-deactivate or delete while unused). No existing row is changed. The downgrade refuses while any chip exists.
+deactivate or delete while unused). No existing row is changed. The downgrade refuses while any chip exists or while a list differs from the demo items (a configured catalogue is never dropped silently).
 """
 from alembic import op
 import sqlalchemy as sa
@@ -80,8 +80,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    if op.get_bind().execute(sa.text("SELECT 1 FROM episode_tags LIMIT 1")).first():
+    bind = op.get_bind()
+    if bind.execute(sa.text("SELECT 1 FROM episode_tags LIMIT 1")).first():
         raise RuntimeError("Episode chips exist; a downgrade would drop their history. Stop here.")
+    for table, names in _DEMO.items():  # a configured list (added, renamed, deactivated or group item) is data of MANAGEMENT too
+        rows = bind.execute(sa.text(f"SELECT name, group_id, is_active FROM {table}")).all()
+        if sorted(rows) != sorted((n, None, True) for n in names):
+            raise RuntimeError(f"The {table} list was changed by MANAGEMENT; a downgrade would drop it. Stop here.")
     op.drop_table("episode_tags")
     op.drop_table("restore_actions")
     op.drop_table("failure_types")

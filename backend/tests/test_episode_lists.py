@@ -235,3 +235,20 @@ async def test_database_keeps_the_exactly_one_rule(db, world, kinds):
     await bad(kind="ACTION", position=1, failure_type_id=cause_id)
     await bad(kind="CAUSE", position=4, other_text="x")                                                      # position out of range
     await bad(kind="BOTH", position=1, other_text="x")
+
+
+async def test_group_items_after_a_move_only_all_groups_items_qualify(api, db, world, kinds):
+    """CodeRabbit PR #36: the episode's group is frozen at opening; after a management move of the stopped equipment a
+    group item must match BOTH that group and the equipment's current group, so only all-groups items qualify."""
+    elv_only = await f.restore_action(db, "فقط آسانسور", group=world.elv)
+    door_only = await f.restore_action(db, "فقط درب", group=world.door)
+    await db.commit()
+    first = (await api.post("/reports", "ali", json=fb(world, kinds, people=False))).json()
+    equipment = await db.get(m.Equipment, world.e1.id)
+    equipment.group_id = world.door.id  # MANAGEMENT moved the stopped equipment
+    await db.commit()
+    body = fb(world, kinds, "RESTORED", first["episode_id"], start_h=2, end_h=1, participants=[{"user_id": world.omid.id, "minutes": 30}])
+    for bad in (elv_only, door_only):
+        r = await api.post("/reports", "omid", json=with_tags(body, actions=ids(bad)))
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "tag_item_unavailable" and r.json()["detail"]["item_ids"] == [bad.id]
+    assert (await api.post("/reports", "omid", json=body)).status_code == 201  # the all-groups action of `kinds` works

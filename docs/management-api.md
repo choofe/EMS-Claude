@@ -53,7 +53,7 @@ Out-of-scope objects answer exactly like missing ones (`404`, same body) — no 
 | `LOGIN_MAX_ATTEMPTS_PER_IP` | 0 (off) | 0-100000 |
 
 ## Failure-type and restore-action lists (redesign-lists)
-See `docs/report-creation.md`, section «Failure causes and restore actions». Endpoints `/failure-types` and `/restore-actions` (read: every role; write: `MANAGEMENT`).
+See `docs/report-creation.md`, section «Failure causes and restore actions». Endpoints `/failure-types` and `/restore-actions` (read: every role; write: `MANAGEMENT`). The two GET endpoints are the exception to the `{items, total, limit, offset}` list shape: they return a plain, unpaginated JSON array (the lists are small), so clients must not expect an `items` field.
 
 ## Notes for later phases
 * Phase 6 report creation must take a SHARE lock on the report-type row (and on the equipment's group) before inserting, mirroring

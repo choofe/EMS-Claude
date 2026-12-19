@@ -56,6 +56,18 @@ async def test_downgrade_refuses_while_chips_exist(pg_migrated, alembic_cfg):
                    "DELETE FROM groups WHERE code='LSG'")
 
 
+async def test_downgrade_refuses_while_a_list_was_configured(pg_migrated, alembic_cfg):
+    """CodeRabbit PR #36: catalogues MANAGEMENT configured are data too, even before the first chip exists."""
+    for change in ("INSERT INTO failure_types (name, name_key) VALUES ('اضافه', 'اضافه')",
+                   "UPDATE restore_actions SET is_active = false WHERE name = 'تنظیم مجدد'"):
+        await _run(pg_migrated, change)
+        try:
+            with pytest.raises(RuntimeError, match="changed by MANAGEMENT"):
+                await asyncio.to_thread(command.downgrade, alembic_cfg, PREV)
+        finally:
+            await _run(pg_migrated, "DELETE FROM failure_types WHERE name = 'اضافه'", "UPDATE restore_actions SET is_active = true")
+
+
 async def test_database_blocks_duplicate_slots_duplicate_items_and_deleting_a_used_item(pg_migrated):
     await _run(pg_migrated, "INSERT INTO groups (code, name) VALUES ('LSD', 'g')",
                "INSERT INTO equipment (equipment_code, group_id) SELECT 'LSD-1', id FROM groups WHERE code='LSD'",
