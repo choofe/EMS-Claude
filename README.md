@@ -90,6 +90,10 @@ Row-menu actions of the users page: names, personnel code and username (with a r
 
 Users list with personnel-code column, group and state tags, «people without a group» first and banner, mobile numbers for MANAGEMENT only: `docs/frontend.md` («Users list») and `docs/personnel.md`. Run `alembic upgrade head` (migration `c5a1f7d3e902`, the `USER` role label becomes «تکنسین کاربر»).
 
+### Failure causes and restore actions (redesign-lists)
+
+Lists and chips of a failure episode: see `docs/report-creation.md`. Run `alembic upgrade head` (migration `b9e5d2f8a074`).
+
 ### Management API (Phase 4a)
 
 Users, groups, equipment, report types and settings: see `docs/management-api.md`. Run `alembic upgrade head` after

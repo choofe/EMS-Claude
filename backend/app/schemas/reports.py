@@ -5,7 +5,7 @@ stores UTC. `minutes` is the only labor unit the API accepts — the UI converts
 from datetime import datetime
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 
@@ -22,6 +22,18 @@ class ParticipantIn(_Request):
     minutes: int = Field(ge=1, le=MAX_PARTICIPANT_MINUTES)
 
 
+class TagIn(_Request):
+    """One chip of a failure episode: EITHER a list item OR a short free text («سایر»), never both (redesign-lists)."""
+    item_id: int | None = None
+    other_text: str | None = Field(default=None, max_length=100)  # the real limit (50 after trimming) is enforced by the service
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "TagIn":
+        if (self.item_id is None) == (self.other_text is None):
+            raise ValueError("exactly one of item_id and other_text")
+        return self
+
+
 class ReportCreate(_Request):
     equipment_id: int | None = None  # may be omitted only for report types whose equipment_mode is not REQUIRED
     group_id: int | None = None  # required exactly when equipment_id is omitted; must match the equipment's group otherwise
@@ -36,6 +48,10 @@ class ReportCreate(_Request):
     # the server reads the real state itself and answers 409 failure_state_changed when they differ. Rejected for other kinds.
     failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
     expected_episode_id: int | None = None
+    # Chips (redesign-lists): causes when the report OPENS an episode (OPEN, INSTANT), actions when it CLOSES one (RESTORE,
+    # INSTANT); the first of each is the main one; the service enforces the 1..3 count (the cap here only bounds the payload).
+    failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
+    restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
     # Idempotency key: the form makes one per submission attempt chain; the same key never creates a second report.
     client_request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 

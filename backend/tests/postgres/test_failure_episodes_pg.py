@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import app.models as m
 from app.core.errors import DomainError
 from app.core.permissions import Principal
-from app.schemas.reports import ParticipantIn, ReportCreate
+from app.schemas.reports import ParticipantIn, ReportCreate, TagIn
 from app.services import report_creation
 from tests.postgres import helpers as h
 
@@ -41,7 +41,11 @@ async def file_failure(maker, user, group_id, equip_id, type_id, outcome, expect
                         ended_at=None if end_h is None else NOW() - timedelta(hours=end_h), description="concurrent",
                         participants=[ParticipantIn(user_id=uid, minutes=30)], failure_outcome=outcome, expected_episode_id=expected, client_request_id=key)
     async with maker() as s:
-        try:
+        try:  # chips follow the role (the migration's demo items are the first rows of each list)
+            if expected is None:
+                body.failure_causes = [TagIn(item_id=(await s.execute(select(m.FailureType.id).order_by(m.FailureType.id).limit(1))).scalar_one())]
+            if outcome == "RESTORED":
+                body.restore_actions = [TagIn(item_id=(await s.execute(select(m.RestoreAction.id).order_by(m.RestoreAction.id).limit(1))).scalar_one())]
             return await report_creation.create_report(s, p, body)
         except DomainError as e:
             return e
