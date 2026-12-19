@@ -46,7 +46,9 @@ from app.services import failure_episodes
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
 from app.services.queries import LIKE_ESCAPE, contains_pattern
-from app.services.runtime_settings import ReportEntryPolicy, get_favorite_people_max, get_report_entry_policy
+from app.services.runtime_settings import (
+    ReportEntryPolicy, get_failure_advisory_minutes, get_favorite_people_max, get_report_entry_policy,
+)
 
 FUTURE_TOLERANCE = timedelta(minutes=5)  # approved 2026-10-16: clock skew between phone and server
 
@@ -198,6 +200,7 @@ async def entry_config(db: AsyncSession, principal: Principal) -> dict:
         "default_labor_minutes": policy.default_labor_minutes, "max_participant_minutes": MAX_PARTICIPANT_MINUTES,
         "max_participants": MAX_PARTICIPANTS, "max_description_length": MAX_DESCRIPTION_LENGTH,
         "future_tolerance_minutes": int(FUTURE_TOLERANCE.total_seconds() // 60),
+        "failure_advisory_minutes": await get_failure_advisory_minutes(db),
         "groups": [{"id": g.id, "code": g.code, "name": g.name} for g in groups],
     }
 

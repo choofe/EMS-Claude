@@ -175,6 +175,7 @@ class EntryConfigOut(BaseModel):
     max_participants: int
     max_description_length: int
     future_tolerance_minutes: int
+    failure_advisory_minutes: int = 20  # advisory only: a restored failure shorter than this suggests a Monitoring report
     groups: list[EntryGroupOut]
 
 
