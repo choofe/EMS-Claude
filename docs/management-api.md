@@ -52,6 +52,9 @@ Out-of-scope objects answer exactly like missing ones (`404`, same body) — no 
 | `LOGIN_LOCKOUT_MINUTES` | 15 | 1-1440 |
 | `LOGIN_MAX_ATTEMPTS_PER_IP` | 0 (off) | 0-100000 |
 
+## Failure-type and restore-action lists (redesign-lists)
+See `docs/report-creation.md`, section «Failure causes and restore actions». Endpoints `/failure-types` and `/restore-actions` (read: every role; write: `MANAGEMENT`).
+
 ## Notes for later phases
 * Phase 6 report creation must take a SHARE lock on the report-type row (and on the equipment's group) before inserting, mirroring
   the FOR UPDATE locks used here, so `is_failure` flips and group deactivation cannot interleave with report creation.

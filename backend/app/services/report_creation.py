@@ -2,7 +2,7 @@
 Report creation (Phase 6; spec s.14-17, Phase 0 decisions #4/#6, 2026-09-27 snapshot rule).
 
 ONE transaction does everything, in a fixed lock order so concurrent creators can never deadlock:
-  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> [open episode FOR UPDATE, FAILURE reports] -> report_sequences row
+  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> [open episode FOR UPDATE, then the list items of its chips FOR SHARE in id order; FAILURE reports] -> report_sequences row
   (the UPDATE ... RETURNING) -> inserts -> audit -> commit.
 The sequence row is taken last and held only until commit, so numbers are unique and gap-free: a failed
 creation rolls the counter back with everything else.
@@ -273,7 +273,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("event_in_future", 422)
     description = _clean_description(body.description)
 
-    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> open episode (FAILURE only) -> sequence.
+    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
     equipment = group = None
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
@@ -306,7 +306,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         minutes_by_user=[(p.user_id, p.minutes) for p in body.participants], future_limit=now + FUTURE_TOLERANCE)
 
     is_failure_kind = rtype.kind == "FAILURE"
-    if not is_failure_kind and (body.failure_outcome is not None or body.expected_episode_id is not None):
+    if not is_failure_kind and (body.failure_outcome is not None or body.expected_episode_id is not None
+                                or body.failure_causes or body.restore_actions):
         raise DomainError("failure_outcome_not_allowed", 422)
 
     user_ids = [p.user_id for p in body.participants]
@@ -339,9 +340,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         if earlier is not None:
             await db.rollback()  # release the locks at once
             return earlier
-        plan = await failure_episodes.plan_failure(db, equipment.id, outcome=body.failure_outcome,
+        plan = await failure_episodes.plan_failure(db, equipment.id, group_id=group.id, outcome=body.failure_outcome,
                                                    expected_episode_id=body.expected_episode_id, event=event, ended=ended,
-                                                   participant_count=len(body.participants))
+                                                   participant_count=len(body.participants),
+                                                   causes=body.failure_causes, actions=body.restore_actions)
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
 
@@ -355,6 +357,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         except IntegrityError:
             await db.rollback()
             raise DomainError("failure_state_changed", 409) from None
+        failure_episodes.save_tags(db, plan, episode)
     report = Report(
         report_number=f"{report_year_prefix(year)}-{group.code}-{number:03d}",
         equipment_id=equipment.id if equipment else None, group_id=group.id,  # group_id: frozen snapshot

@@ -18,6 +18,8 @@ NOW = lambda: datetime.now(timezone.utc)  # noqa: E731
 @pytest_asyncio.fixture
 async def kinds(db, world):
     out = {c: await f.system_type(db, c) for c in ("FAILURE", "MONITORING", "TOPIC")}
+    out["cause"] = await f.failure_type(db, "خرابی قطعه")
+    out["action"] = await f.restore_action(db, "تعویض قطعه")
     await db.commit()
     return out
 
@@ -27,6 +29,9 @@ def fb(world, kinds, outcome="STOPPED", expected=None, start_h=4, end_h=None, pe
     data = {"equipment_id": (equipment or world.e1).id, "report_type_id": kinds["FAILURE"].id,
             "event_datetime": (NOW() - timedelta(hours=start_h)).isoformat(), "description": "توقف آسانسور",
             "failure_outcome": outcome, "expected_episode_id": expected,
+            # chips follow the role: causes when the report opens an episode, actions when it closes one
+            "failure_causes": [{"item_id": kinds["cause"].id}] if expected is None else [],
+            "restore_actions": [{"item_id": kinds["action"].id}] if outcome == "RESTORED" else [],
             "participants": [{"user_id": world.ali.id, "minutes": 60}] if people else []}
     if end_h is not None:
         data["ended_at"] = (NOW() - timedelta(hours=end_h)).isoformat()

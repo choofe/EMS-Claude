@@ -32,7 +32,10 @@ _OTHER_CHECKS = {"ck_report_participants_minutes_range", "ck_report_types_labor_
                  "ck_report_types_followup_mode_valid", "ck_report_types_kind_valid", "ck_report_types_system_iff_kind",
                  "ck_reports_ended_after_start", "ck_reports_time_unknown_no_end",
                  # redesign Rb (a8d4c1e7f963; checked in tests/test_failure_episodes.py)
-                 "ck_failure_episodes_ended_after_start", "ck_reports_episode_role_valid"}
+                 "ck_failure_episodes_ended_after_start", "ck_reports_episode_role_valid",
+                 # redesign-lists (b9e5d2f8a074; checked in tests/test_episode_lists.py)
+                 "ck_episode_tags_kind_valid", "ck_episode_tags_position_valid", "ck_episode_tags_kind_matches_list",
+                 "ck_episode_tags_item_xor_text"}
 
 
 def test_model_check_constraints_match_the_migration():

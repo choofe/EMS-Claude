@@ -88,3 +88,20 @@ async def report(db, number, equip, grp, creator, participants=()):
         db.add(m.ReportParticipant(report_id=r.id, user_id=u.id, minutes=minutes))
     await db.flush()
     return r
+
+
+async def failure_type(db, name, group=None, active=True):
+    """A failure-type list item (SQLite create_all does not run the migration's demo seed)."""
+    from app.core.normalize import fold_text
+    item = m.FailureType(name=name, name_key=fold_text(name), group_id=group.id if group else None, is_active=active)
+    db.add(item)
+    await db.flush()
+    return item
+
+
+async def restore_action(db, name, group=None, active=True):
+    from app.core.normalize import fold_text
+    item = m.RestoreAction(name=name, name_key=fold_text(name), group_id=group.id if group else None, is_active=active)
+    db.add(item)
+    await db.flush()
+    return item

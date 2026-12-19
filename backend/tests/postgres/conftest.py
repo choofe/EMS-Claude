@@ -52,7 +52,13 @@ _CLEANUP_SQL = (
     "DELETE FROM user_report_preferences",
     "DELETE FROM report_participants",
     "DELETE FROM reports",
+    "DELETE FROM episode_tags",
     "DELETE FROM failure_episodes",
+    # list items created by tests only; the demo items of the redesign-lists migration stay (and are re-activated)
+    "DELETE FROM failure_types WHERE group_id IS NOT NULL OR name NOT IN ('خرابی قطعه', 'خارج شدن از تنظیم')",
+    "DELETE FROM restore_actions WHERE group_id IS NOT NULL OR name NOT IN ('تعویض قطعه', 'تنظیم مجدد')",
+    "UPDATE failure_types SET is_active = true",
+    "UPDATE restore_actions SET is_active = true",
     "DELETE FROM report_sequences",
     # types created by tests only; the four old seeded ones and the four built-in kinds (Ra) stay
     "DELETE FROM report_types WHERE NOT is_system AND code NOT IN ('MINOR_FAILURE_REPAIR', 'MAJOR_FAILURE_REPAIR', 'PERIODIC_SERVICE', 'INSPECTION_VISIT')",

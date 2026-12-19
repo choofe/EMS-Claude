@@ -1,0 +1,59 @@
+"""Chips of a failure episode (redesign-lists): validation of what a FAILURE report sends and writing the rows.
+
+A chip is either a list item (`item_id`) or a short free text («سایر»). At most MAX_TAGS_PER_KIND per kind, the first
+is the main one. The list items are locked `FOR SHARE` in id order while the report commits, so an administrator who
+deactivates or deletes an item (`FOR UPDATE` on that one row, nothing else) either finishes first (the chip is refused)
+or waits (the chip is kept). Lock order position: after the open episode, before `report_sequences`.
+"""
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import DomainError
+from app.core.normalize import clean_text, fold_text
+from app.models.episode_lists import MAX_ITEM_NAME_LENGTH, MAX_TAGS_PER_KIND, EpisodeTag, FailureType, RestoreAction
+
+CAUSE, ACTION = "CAUSE", "ACTION"
+LIST_MODEL = {CAUSE: FailureType, ACTION: RestoreAction}
+_FK = {CAUSE: "failure_type_id", ACTION: "restore_action_id"}
+
+
+@dataclass(frozen=True)
+class Chip:
+    item_id: int | None = None
+    text: str | None = None
+
+    def audit(self) -> dict:
+        return {"item_id": self.item_id} if self.item_id is not None else {"text": self.text}
+
+
+async def resolve(db: AsyncSession, kind: str, raw: list, *, group_id: int) -> tuple[Chip, ...]:
+    """Validates the submitted chips (objects with `item_id` / `other_text`) for an episode of `group_id`."""
+    if len(raw) > MAX_TAGS_PER_KIND:
+        raise DomainError("too_many_tags", 422, kind=kind, max=MAX_TAGS_PER_KIND)
+    chips: list[Chip] = []
+    for r in raw:
+        if (r.item_id is None) == (r.other_text is None):
+            raise DomainError("tag_item_or_text", 422, kind=kind)
+        chips.append(Chip(item_id=r.item_id) if r.item_id is not None
+                     else Chip(text=clean_text(r.other_text, max_length=MAX_ITEM_NAME_LENGTH, code="invalid_tag_text")))
+    seen = [("i", c.item_id) if c.item_id is not None else ("t", fold_text(c.text)) for c in chips]
+    if len(set(seen)) != len(seen):
+        raise DomainError("tag_duplicate", 422, kind=kind)
+    ids = sorted(c.item_id for c in chips if c.item_id is not None)
+    if ids:
+        model = LIST_MODEL[kind]
+        rows = (await db.execute(select(model).where(model.id.in_(ids)).order_by(model.id)
+                                 .with_for_update(read=True).execution_options(populate_existing=True))).scalars().all()
+        usable = {i.id for i in rows if i.is_active and i.group_id in (None, group_id)}
+        bad = [i for i in ids if i not in usable]
+        if bad:
+            raise DomainError("tag_item_unavailable", 422, kind=kind, item_ids=bad)
+    return tuple(chips)
+
+
+def save(db: AsyncSession, episode_id: int, kind: str, chips: tuple[Chip, ...]) -> None:
+    for position, c in enumerate(chips, start=1):
+        db.add(EpisodeTag(episode_id=episode_id, kind=kind, position=position, other_text=c.text,
+                          **{_FK[kind]: c.item_id}))
