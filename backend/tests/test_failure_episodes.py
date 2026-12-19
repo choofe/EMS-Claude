@@ -264,3 +264,12 @@ async def test_database_keeps_episode_id_and_role_together(db, world, kinds):
         with pytest.raises(IntegrityError):
             await db.flush()
         await db.rollback()
+
+
+async def test_instant_audit_rows_show_the_state_at_their_moment(api, db, world, kinds):
+    """Independent review F-01: the `open` row of an INSTANT fix must not carry the end that came a moment later."""
+    r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", start_h=3, end_h=2))
+    rows = (await db.execute(select(m.AuditLog).where(m.AuditLog.entity_type == "failure_episode").order_by(m.AuditLog.id))).scalars().all()
+    meta = {x.action: x.metadata_json for x in rows}
+    assert meta["failure_episode.open"]["ended_at"] is None and meta["failure_episode.close"]["ended_at"] is not None
+    assert meta["failure_episode.open"]["report_id"] == meta["failure_episode.close"]["report_id"] == r.json()["id"]

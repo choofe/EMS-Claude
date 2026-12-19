@@ -2,7 +2,7 @@
 Report creation (Phase 6; spec s.14-17, Phase 0 decisions #4/#6, 2026-09-27 snapshot rule).
 
 ONE transaction does everything, in a fixed lock order so concurrent creators can never deadlock:
-  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [open episode FOR UPDATE, FAILURE reports] -> [draft row FOR UPDATE] -> report_sequences row
+  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> [open episode FOR UPDATE, FAILURE reports] -> report_sequences row
   (the UPDATE ... RETURNING) -> inserts -> audit -> commit.
 The sequence row is taken last and held only until commit, so numbers are unique and gap-free: a failed
 creation rolls the counter back with everything else.
@@ -273,7 +273,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("event_in_future", 422)
     description = _clean_description(body.description)
 
-    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> sequence.
+    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> open episode (FAILURE only) -> sequence.
     equipment = group = None
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()

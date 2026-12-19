@@ -15,7 +15,7 @@ recomputes its mandatory fields. The four situations (every report picks exactly
 
 The episode's start is the start of the session of the opening report and its end the end of the session of the closing
 one; the report's own session start is always asked. Lock order of the whole creation:
-equipment -> report type -> [group] -> episode (here) -> draft -> report_sequences. Descriptions stay mandatory text here
+equipment -> report type -> [group] -> draft -> episode (here) -> report_sequences (the order the code takes; a later episode-correction path must take equipment -> episode and never the draft). Descriptions stay mandatory text here
 (the failure-type and restore-action lists come in a later letter).
 """
 from dataclasses import dataclass
@@ -88,13 +88,13 @@ def apply_plan(db: AsyncSession, plan: FailurePlan, *, equipment_id: int, group_
 
 
 def audit_plan(db: AsyncSession, plan: FailurePlan, episode: FailureEpisode, *, actor_id: int, report_id: int) -> None:
-    def row(action: str) -> None:
+    def row(action: str, ended_at: datetime | None) -> None:
         add_audit(db, actor_id=actor_id, action=action, entity_type="failure_episode", entity_id=episode.id,
                   metadata={"equipment_id": episode.equipment_id, "report_id": report_id,
                             "started_at": episode.started_at.isoformat(),
-                            "ended_at": episode.ended_at.isoformat() if episode.ended_at else None,
+                            "ended_at": ended_at.isoformat() if ended_at else None,
                             "start_entered_at_restore": episode.start_entered_at_restore})
     if plan.role in (OPEN, INSTANT):
-        row("failure_episode.open")
+        row("failure_episode.open", None)  # at the moment of opening the episode had no end, even when INSTANT closes it at once
     if plan.role in (RESTORE, INSTANT):
-        row("failure_episode.close")
+        row("failure_episode.close", episode.ended_at)
