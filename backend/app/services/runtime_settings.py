@@ -70,6 +70,22 @@ FAVORITE_PEOPLE_MAX = IntSettingSpec(
     "Lowering it never deletes existing stars; it only blocks new ones.",
 )
 
+OPERATING_DAY_START_MINUTE = IntSettingSpec(
+    "OPERATING_DAY_START_MINUTE", 480, 0, 1439, "شروع ساعت کاری برای محاسبهٔ توقف (دقیقه از نیمه‌شب؛ ۴۸۰ = ۰۸:۰۰)",
+    "Start of the operating day, minutes after midnight Asia/Tehran (480 = 08:00). Downtime counts only inside "
+    "[start, end) of every calendar day. Must stay below OPERATING_DAY_END_MINUTE.",
+)
+OPERATING_DAY_END_MINUTE = IntSettingSpec(
+    "OPERATING_DAY_END_MINUTE", 1380, 1, 1440, "پایان ساعت کاری برای محاسبهٔ توقف (دقیقه از نیمه‌شب؛ ۱۳۸۰ = ۲۳:۰۰)",
+    "End of the operating day, minutes after midnight Asia/Tehran (1380 = 23:00; 1440 = midnight). Must stay above "
+    "OPERATING_DAY_START_MINUTE.",
+)
+FAILURE_ADVISORY_MINUTES = IntSettingSpec(
+    "FAILURE_ADVISORY_MINUTES", 20, 0, 240, "آستانهٔ هشدار خرابی کوتاه (دقیقه؛ ۰ = بدون هشدار)",
+    "Advisory only, never a rule: when a restored failure lasted less than this many minutes the form suggests a "
+    "Monitoring report. Very short failures may still be registered and are counted. 0 = no warning.",
+)
+
 REGISTRY: dict[str, IntSettingSpec] = {
     s.key: s
     for s in (
@@ -82,6 +98,9 @@ REGISTRY: dict[str, IntSettingSpec] = {
         REPORT_USER_PARTICIPANTS_ALL_USERS,
         REPORT_EXPERT_PARTICIPANTS_ALL_USERS,
         FAVORITE_PEOPLE_MAX,
+        OPERATING_DAY_START_MINUTE,
+        OPERATING_DAY_END_MINUTE,
+        FAILURE_ADVISORY_MINUTES,
     )
 }
 
@@ -163,3 +182,33 @@ async def get_report_entry_policy(db: AsyncSession) -> ReportEntryPolicy:
 async def get_favorite_people_max(db: AsyncSession) -> int:
     raw = (await _raw_values(db, [FAVORITE_PEOPLE_MAX.key])).get(FAVORITE_PEOPLE_MAX.key)
     return resolve(FAVORITE_PEOPLE_MAX, raw)
+
+
+@dataclass(frozen=True)
+class OperatingHours:
+    start_minute: int  # minutes after midnight Asia/Tehran, inclusive
+    end_minute: int    # minutes after midnight Asia/Tehran, exclusive (1440 = next midnight)
+
+
+DEFAULT_OPERATING_HOURS = OperatingHours(OPERATING_DAY_START_MINUTE.default, OPERATING_DAY_END_MINUTE.default)
+
+
+def operating_hours_from(start: int, end: int) -> OperatingHours:
+    """Reads clamp each value; a pair that is not start < end (only possible through a hand-edited row) falls back to
+    the defaults, so a garbage row can never make downtime zero or negative for everybody."""
+    if start >= end:
+        return DEFAULT_OPERATING_HOURS
+    return OperatingHours(start, end)
+
+
+async def get_operating_hours(db: AsyncSession) -> OperatingHours:
+    raw = await _raw_values(db, [OPERATING_DAY_START_MINUTE.key, OPERATING_DAY_END_MINUTE.key])
+    return operating_hours_from(
+        resolve(OPERATING_DAY_START_MINUTE, raw.get(OPERATING_DAY_START_MINUTE.key)),
+        resolve(OPERATING_DAY_END_MINUTE, raw.get(OPERATING_DAY_END_MINUTE.key)),
+    )
+
+
+async def get_failure_advisory_minutes(db: AsyncSession) -> int:
+    raw = (await _raw_values(db, [FAILURE_ADVISORY_MINUTES.key])).get(FAILURE_ADVISORY_MINUTES.key)
+    return resolve(FAILURE_ADVISORY_MINUTES, raw)

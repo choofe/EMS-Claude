@@ -124,3 +124,27 @@ Server-side table `report_drafts` (`user_id`, JSON `payload`, `version`). A draf
 - Report types restricted per group (needs a `report_type_groups` mapping + admin UI); today all active types are offered to everyone.
 - Phase 7 must handle `equipment_id IS NULL` in report detail/lists and add the "general" tag/filter (`is_general`).
 - Idempotency key for API clients that submit without a draft (the web UI always submits from a draft, creating one first if needed).
+
+## Downtime on operating hours (redesign-downtime)
+
+Backend only; no migration, no new table. Downtime counts ONLY the part of a failure episode inside the operating day,
+on every calendar day, in `Asia/Tehran` (Supervisor's rule: stopped 11:00 today, restored 15:00 tomorrow = 12 + 7 = 19 h).
+
+- Settings (registry in `runtime_settings.py`, edited under `/settings`, audited): `OPERATING_DAY_START_MINUTE` (default
+  480 = 08:00, 0..1439), `OPERATING_DAY_END_MINUTE` (default 1380 = 23:00, 1..1440; 1440 = midnight) and
+  `FAILURE_ADVISORY_MINUTES` (default 20, 0..240; 0 = no warning). A write that would leave start >= end is
+  `422 operating_hours_invalid` (change the two one at a time in an order that keeps the pair valid); a hand-edited row
+  that breaks the pair is read as the defaults, never as zero downtime.
+- `app/services/downtime.py` is PURE (no database, no clock): `downtime_minutes(start, end, hours, clip_from=, clip_to=)`;
+  `episode_downtime_minutes(start, end_or_None, now, hours, ...)` measures an OPEN episode up to the `now` the caller
+  injects, so the stopped-equipment list and the statistics decide for themselves whether and how to show an open
+  episode (decision for `redesign-failure-summary`). `clip_from`/`clip_to` cut an episode to a statistics window.
+  Reversed or empty spans are 0.
+- The advisory threshold is advice, not a rule: `is_below_advisory(start, end, minutes)` is true when a closed episode
+  lasted (wall-clock) less than the threshold; `GET /reports/entry-config` returns `failure_advisory_minutes` and the
+  form (`redesign-form`) shows the soft «Monitoring report?» hint. Short failures may still be registered and are counted.
+- Concurrency (CodeRabbit, PR #37): the two operating-hours settings are validated as a pair, and an absent row cannot
+  be locked with `FOR UPDATE`, so every writer of either key first takes one transaction-level advisory lock
+  (`pg_advisory_xact_lock`, held until commit) and only then reads the other half; this also removes the opposite-order
+  row-lock deadlock. Test: `tests/postgres/test_operating_pair_race_pg.py` (mutation without the lock fails it).
+- Not here (next sub-phase `redesign-corrections`): MANAGEMENT-only corrections of episode times and chips with audit.

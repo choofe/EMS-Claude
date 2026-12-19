@@ -70,7 +70,8 @@ async def test_settings_list_defaults_and_permissions(api, world):
                            "LOGIN_LOCKOUT_MINUTES", "LOGIN_MAX_ATTEMPTS_PER_IP",
                            "DEFAULT_LABOR_MINUTES",
                            "REPORT_USER_PARTICIPANTS_ALL_USERS", "REPORT_EXPERT_PARTICIPANTS_ALL_USERS",
-                           "FAVORITE_PEOPLE_MAX"}
+                           "FAVORITE_PEOPLE_MAX", "OPERATING_DAY_START_MINUTE", "OPERATING_DAY_END_MINUTE",
+                           "FAILURE_ADVISORY_MINUTES"}
     w = by_key["REPORT_EDIT_WINDOW_HOURS"]
     assert (w["value"], w["default"], w["minimum"], w["maximum"], w["special_values"], w["is_default"]) == (24, 24, 0, 720, [-1], True)
     assert by_key["PASSWORD_MIN_LENGTH"]["minimum"] == 8 and all(s["label_fa"] for s in by_key.values())
@@ -145,3 +146,38 @@ async def test_writing_an_unchanged_setting_is_not_a_change(api, world, db):
     assert again.status_code == 200 and again.json()["value"] == 12
     assert len(await audit(db, "setting.update")) == 1
     assert again.json()["updated_by"] == world.boss.id                                    # not re-attributed
+
+
+# ======================= operating hours and the advisory threshold (redesign-downtime) =======================
+
+async def test_operating_hours_defaults_and_reads(api, world, db):
+    from app.services.runtime_settings import OperatingHours, get_failure_advisory_minutes, get_operating_hours
+    assert await get_operating_hours(db) == OperatingHours(480, 1380) and await get_failure_advisory_minutes(db) == 20
+    assert (await api.put("/settings/OPERATING_DAY_START_MINUTE", "boss", json={"value": 540})).json()["value"] == 540
+    assert (await api.put("/settings/OPERATING_DAY_END_MINUTE", "boss", json={"value": 1440})).json()["value"] == 1440
+    assert await get_operating_hours(db) == OperatingHours(540, 1440)
+    assert (await api.put("/settings/FAILURE_ADVISORY_MINUTES", "boss", json={"value": 0})).json()["value"] == 0
+    assert await get_failure_advisory_minutes(db) == 0
+    assert (await audit(db, "setting.update"))[-1].metadata_json == {"key": "FAILURE_ADVISORY_MINUTES", "old": 20, "new": 0}
+
+
+@pytest.mark.parametrize("key,value", [("OPERATING_DAY_START_MINUTE", 1380), ("OPERATING_DAY_START_MINUTE", 1440),
+                                       ("OPERATING_DAY_END_MINUTE", 480), ("OPERATING_DAY_END_MINUTE", 0)])
+async def test_operating_pair_must_keep_start_before_end(api, world, db, key, value):
+    r = await api.put(f"/settings/{key}", "boss", json={"value": value})
+    assert r.status_code == 422 and r.json()["detail"]["code"] in ("operating_hours_invalid", "setting_out_of_range")
+    assert (await audit(db, "setting.update")) == []
+
+
+async def test_garbage_operating_rows_fall_back_to_defaults(db):
+    from app.services.runtime_settings import OperatingHours, get_operating_hours
+    for key, raw in (("OPERATING_DAY_START_MINUTE", "1000"), ("OPERATING_DAY_END_MINUTE", "600")):
+        db.add(m.SystemSetting(key=key, value=raw))
+    await db.commit()
+    assert await get_operating_hours(db) == OperatingHours(480, 1380)  # start >= end: never zero downtime for everybody
+
+
+async def test_entry_config_carries_the_advisory_threshold(api, world):
+    assert (await api.get("/reports/entry-config", "ali")).json()["failure_advisory_minutes"] == 20
+    await api.put("/settings/FAILURE_ADVISORY_MINUTES", "boss", json={"value": 35})
+    assert (await api.get("/reports/entry-config", "ali")).json()["failure_advisory_minutes"] == 35
