@@ -333,6 +333,12 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
             raise DomainError("draft_not_found", 404)
     plan = None
     if is_failure_kind:  # equipment is REQUIRED for this kind, so it is locked above; the episode row is locked inside
+        # Re-check the key now that the equipment lock is ours: an identical retry that waited behind the winner must get
+        # the winner's report, not a state conflict (CodeRabbit, PR #35).
+        earlier = await _existing_by_key(db, principal, body.client_request_id)
+        if earlier is not None:
+            await db.rollback()  # release the locks at once
+            return earlier
         plan = await failure_episodes.plan_failure(db, equipment.id, outcome=body.failure_outcome,
                                                    expected_episode_id=body.expected_episode_id, event=event, ended=ended,
                                                    participant_count=len(body.participants))
@@ -395,7 +401,9 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
 
 async def failure_state(db: AsyncSession, principal: Principal, equipment_id: int) -> dict:
     """Open stop of an equipment the caller may file in (not yours == missing -> 404). Times only, no people or labor."""
-    equipment, _ = await _equipment_for_report(db, principal, equipment_id, lock=False)
+    # FOR SHARE: an equipment move (FOR UPDATE) cannot commit between the scope check and the episode read, so the answer
+    # always belongs to the group the caller was checked against (CodeRabbit, PR #35).
+    equipment, _ = await _equipment_for_report(db, principal, equipment_id, lock=True)
     episode = await failure_episodes.open_episode(db, equipment.id, lock=False)
     return {"equipment_id": equipment.id,
             "open_episode": None if episode is None else {"id": episode.id, "started_at": episode.started_at,

@@ -33,13 +33,13 @@ async def seed(engine, n_users=4):
         return maker, group.id, equip.id, ftype.id, [(u.id, u.username, u.full_name) for u in users]
 
 
-async def file_failure(maker, user, group_id, equip_id, type_id, outcome, expected, start_h=4.0, end_h=None):
+async def file_failure(maker, user, group_id, equip_id, type_id, outcome, expected, start_h=4.0, end_h=None, key=None):
     uid, uname, fname = user
     p = Principal(user_id=uid, username=uname, full_name=fname, role_code="USER", role_label_fa="USER",
                   group_ids=frozenset({group_id}), must_change_password=False)
     body = ReportCreate(equipment_id=equip_id, report_type_id=type_id, event_datetime=NOW() - timedelta(hours=start_h),
                         ended_at=None if end_h is None else NOW() - timedelta(hours=end_h), description="concurrent",
-                        participants=[ParticipantIn(user_id=uid, minutes=30)], failure_outcome=outcome, expected_episode_id=expected)
+                        participants=[ParticipantIn(user_id=uid, minutes=30)], failure_outcome=outcome, expected_episode_id=expected, client_request_id=key)
     async with maker() as s:
         try:
             return await report_creation.create_report(s, p, body)
@@ -86,10 +86,12 @@ async def test_sessions_racing_a_restore_never_land_after_it(committed_engine):
     results = await asyncio.gather(*jobs)
     roles = sorted(r["episode_role"] for r in results if not isinstance(r, DomainError))
     assert roles.count("RESTORE") == 1 and set(roles) <= {"SESSION", "RESTORE"} and set(codes(results)) <= {"failure_state_changed"}
-    async with maker() as s:  # every SESSION report was committed while the episode was still open: before the restore's commit
-        restore_at = (await s.execute(select(m.Report.created_at).where(m.Report.episode_role == "RESTORE"))).scalar_one()
+    async with maker() as s:
+        # The report id is allocated at INSERT, inside the equipment lock that is held until commit, so for the reports of
+        # one equipment id order == commit order (created_at is taken BEFORE the lock and proves nothing).
+        restore_id = (await s.execute(select(m.Report.id).where(m.Report.episode_role == "RESTORE"))).scalar_one()
         late = (await s.execute(select(func.count()).select_from(m.Report)
-                                .where(m.Report.episode_role == "SESSION", m.Report.created_at > restore_at))).scalar_one()
+                                .where(m.Report.episode_role == "SESSION", m.Report.id > restore_id))).scalar_one()
     assert late == 0
 
 
@@ -136,3 +138,32 @@ async def test_downgrade_refuses_while_episodes_exist(pg_migrated, alembic_cfg):
         assert (await _run(pg_migrated, "SELECT count(*) FROM failure_episodes"))[0][0] == 1
     finally:
         await _run(pg_migrated, "DELETE FROM failure_episodes", "DELETE FROM equipment WHERE equipment_code='RBG-1'", "DELETE FROM groups WHERE code='RBG'")
+
+
+async def test_identical_retries_all_get_the_same_report(committed_engine):
+    """CodeRabbit PR #35: a retry that waited behind the winner must receive the winner's report, not a 409/422."""
+    maker, gid, eid, tid, users = await seed(committed_engine, 1)
+    results = await asyncio.gather(*[file_failure(maker, users[0], gid, eid, tid, "STOPPED", None, key="same-key-000001") for _ in range(6)])
+    assert not [r for r in results if isinstance(r, DomainError)], codes(results)
+    assert len({r["id"] for r in results}) == 1 and sorted(r["already_created"] for r in results) == [False] + [True] * 5
+    assert len(await episode_rows(maker)) == 1
+
+
+async def test_failure_state_waits_for_a_moving_equipment(committed_engine):
+    """CodeRabbit PR #35: the read must not slip between an equipment move's lock and its commit."""
+    maker, gid, eid, tid, users = await seed(committed_engine, 1)
+    uid, uname, fname = users[0]
+    p = Principal(user_id=uid, username=uname, full_name=fname, role_code="USER", role_label_fa="USER",
+                  group_ids=frozenset({gid}), must_change_password=False)
+
+    async def read():
+        async with maker() as s:
+            return await report_creation.failure_state(s, p, eid)
+
+    async with maker() as mover:  # a move in progress: the equipment row is locked FOR UPDATE and not yet committed
+        await mover.execute(select(m.Equipment).where(m.Equipment.id == eid).with_for_update())
+        task = asyncio.create_task(read())
+        done, _ = await asyncio.wait({task}, timeout=0.7)
+        assert not done  # still waiting for the move to finish
+        await mover.commit()
+    assert (await asyncio.wait_for(task, 5))["open_episode"] is None
