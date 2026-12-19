@@ -2,7 +2,7 @@
 Report creation (Phase 6; spec s.14-17, Phase 0 decisions #4/#6, 2026-09-27 snapshot rule).
 
 ONE transaction does everything, in a fixed lock order so concurrent creators can never deadlock:
-  equipment row (FOR SHARE) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> report_sequences row
+  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [open episode FOR UPDATE, FAILURE reports] -> [draft row FOR UPDATE] -> report_sequences row
   (the UPDATE ... RETURNING) -> inserts -> audit -> commit.
 The sequence row is taken last and held only until commit, so numbers are unique and gap-free: a failed
 creation rolls the counter back with everything else.
@@ -42,6 +42,7 @@ from app.models.user import User
 from app.models.user_group import UserGroup
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, ReportCreate
+from app.services import failure_episodes
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
 from app.services.queries import LIKE_ESCAPE, contains_pattern
@@ -86,7 +87,7 @@ def participant_filter_any_group(principal: Principal, policy: ReportEntryPolicy
     return and_(active, User.id.in_(members))
 
 
-async def _equipment_for_report(db: AsyncSession, principal: Principal, equipment_id: int, *, lock: bool):
+async def _equipment_for_report(db: AsyncSession, principal: Principal, equipment_id: int, *, lock: bool, exclusive: bool = False):
     # Lock/read the equipment row ALONE, then load its group in a second query. A joined
     # `SELECT ... FOR SHARE OF equipment` is wrong under a concurrent equipment move: Postgres re-checks the
     # join against the group row it read before the move, the join no longer matches, and the row silently
@@ -94,7 +95,8 @@ async def _equipment_for_report(db: AsyncSession, principal: Principal, equipmen
     stmt = apply_equipment_scope(select(Equipment).where(Equipment.id == equipment_id), principal,
                                  Capability.REPORT_CREATE)
     if lock:
-        stmt = stmt.with_for_update(read=True).execution_options(populate_existing=True)
+        # FAILURE reports lock exclusively: they serialise per equipment, so the open-episode state cannot change under them.
+        stmt = stmt.with_for_update(read=not exclusive).execution_options(populate_existing=True)
     equipment = (await db.execute(stmt)).scalar_one_or_none()
     if equipment is None:
         raise DomainError("equipment_not_found", 404)  # same answer for "missing" and "not yours"
@@ -238,7 +240,8 @@ async def _existing_by_key(db: AsyncSession, principal: Principal, key: str | No
         "group_id": group.id, "group_code": group.code, "report_type_id": report.report_type_id, "is_general": report.is_general,
         "event_datetime": report.event_datetime, "created_at": report.created_at,
         "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
-        "participants": [{"user_id": u, "full_name": n, "minutes": m} for u, n, m in rows], "already_created": True,
+        "participants": [{"user_id": u, "full_name": n, "minutes": m} for u, n, m in rows],
+        "episode_id": report.episode_id, "episode_role": report.episode_role, "already_created": True,
     }
 
 
@@ -272,8 +275,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
 
     # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> sequence.
     equipment = group = None
+    # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
+    kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
     if body.equipment_id is not None:
-        equipment, group = await _equipment_for_report(db, principal, body.equipment_id, lock=True)
+        equipment, group = await _equipment_for_report(db, principal, body.equipment_id, lock=True, exclusive=kind == "FAILURE")
         if body.group_id is not None and body.group_id != group.id:
             raise DomainError("group_mismatch", 422)
 
@@ -300,6 +305,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         rtype, event=event, ended_at=body.ended_at, time_unknown=body.time_unknown, now=now,
         minutes_by_user=[(p.user_id, p.minutes) for p in body.participants], future_limit=now + FUTURE_TOLERANCE)
 
+    is_failure_kind = rtype.kind == "FAILURE"
+    if not is_failure_kind and (body.failure_outcome is not None or body.expected_episode_id is not None):
+        raise DomainError("failure_outcome_not_allowed", 422)
+
     user_ids = [p.user_id for p in body.participants]
     if len(set(user_ids)) != len(user_ids):
         raise DomainError("participant_duplicate", 422)
@@ -322,16 +331,30 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
             if raced is not None:
                 return raced
             raise DomainError("draft_not_found", 404)
+    plan = None
+    if is_failure_kind:  # equipment is REQUIRED for this kind, so it is locked above; the episode row is locked inside
+        plan = await failure_episodes.plan_failure(db, equipment.id, outcome=body.failure_outcome,
+                                                   expected_episode_id=body.expected_episode_id, event=event, ended=ended,
+                                                   participant_count=len(body.participants))
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
 
     year = jalali_year(now)
     number = await _next_number(db, group.id, year)
+    episode = None
+    if plan is not None:
+        episode = failure_episodes.apply_plan(db, plan, equipment_id=equipment.id, group_id=group.id, event=event, ended=ended)
+        try:
+            await db.flush()  # the one-open-episode index is the last line of defence; the lock above makes a hit a bug or a foreign writer
+        except IntegrityError:
+            await db.rollback()
+            raise DomainError("failure_state_changed", 409) from None
     report = Report(
         report_number=f"{report_year_prefix(year)}-{group.code}-{number:03d}",
         equipment_id=equipment.id if equipment else None, group_id=group.id,  # group_id: frozen snapshot
         report_type_id=rtype.id, is_general=rtype.equipment_mode != "REQUIRED", event_datetime=event, ended_at=ended, time_unknown=time_unknown, report_jalali_year=year,
         created_by=principal.user_id, description=description, created_at=now, client_request_id=body.client_request_id,
+        episode_id=episode.id if episode else None, episode_role=plan.role if plan else None,
     )
     db.add(report)
     try:
@@ -340,6 +363,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         return await _lost_race_or_conflict(db, principal, body)
     for p in body.participants:
         db.add(ReportParticipant(report_id=report.id, user_id=p.user_id, minutes=p.minutes))
+    if plan is not None:
+        failure_episodes.audit_plan(db, plan, episode, actor_id=principal.user_id, report_id=report.id)
     add_audit(db, actor_id=principal.user_id, action="report.create", entity_type="report", entity_id=report.id,
               metadata={"report_number": report.report_number, "equipment_id": equipment.id if equipment else None,
                         "group_id": group.id, "report_type_id": rtype.id, "is_general": report.is_general,
@@ -347,7 +372,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                         "ended_at": ended.isoformat() if ended else None, "time_unknown": time_unknown,
                         "participant_count": len(body.participants),
                         "total_minutes": sum(p.minutes for p in body.participants),
-                        "from_draft": body.draft_id is not None})
+                        "from_draft": body.draft_id is not None,
+                        "episode_id": report.episode_id, "episode_role": report.episode_role})
     try:
         await db.commit()
     except IntegrityError:
@@ -362,8 +388,18 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes}
                          for p in body.participants],
+        "episode_id": report.episode_id, "episode_role": report.episode_role,
         "already_created": False,
     }
+
+
+async def failure_state(db: AsyncSession, principal: Principal, equipment_id: int) -> dict:
+    """Open stop of an equipment the caller may file in (not yours == missing -> 404). Times only, no people or labor."""
+    equipment, _ = await _equipment_for_report(db, principal, equipment_id, lock=False)
+    episode = await failure_episodes.open_episode(db, equipment.id, lock=False)
+    return {"equipment_id": equipment.id,
+            "open_episode": None if episode is None else {"id": episode.id, "started_at": episode.started_at,
+                                                          "start_entered_at_restore": episode.start_entered_at_restore}}
 
 
 async def equipment_quick_pick(db: AsyncSession, principal: Principal, limit: int) -> dict:

@@ -57,6 +57,10 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
         # The work session of a report: it ends after it starts, and a date-only report ("time unknown") has no end.
         CheckConstraint("ended_at IS NULL OR ended_at > event_datetime", name="ended_after_start"),
         CheckConstraint("NOT time_unknown OR ended_at IS NULL", name="time_unknown_no_end"),
+        # Failure episode link (set by the backend on built-in FAILURE reports only): both columns or neither.
+        CheckConstraint("(episode_id IS NULL AND episode_role IS NULL) OR "
+                        "(episode_id IS NOT NULL AND episode_role IS NOT NULL AND episode_role IN ('OPEN', 'SESSION', 'RESTORE', 'INSTANT'))",
+                        name="episode_role_valid"),
         UniqueConstraint("created_by", "client_request_id", name="uq_reports_created_by_client_request_id"),
     )
 
@@ -85,6 +89,11 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
     # True for a date-only report: event_datetime then holds 08:00 Asia/Tehran of that date as a placeholder, and no
     # screen may present it as a real time.
     time_unknown: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
+    # Failure episode (redesign Rb): set by the backend only. Role: OPEN = reported stopped and opened the episode;
+    # SESSION = a work session on an open episode, still stopped; RESTORE = closed an open episode; INSTANT = no episode
+    # was open and the equipment was fixed on the spot (opened and closed by this one report).
+    episode_id: Mapped[int | None] = mapped_column(ForeignKey("failure_episodes.id", ondelete="RESTRICT"), nullable=True, index=True)
+    episode_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # Frozen at creation from created_at's Jalali year — never recomputed.
     report_jalali_year: Mapped[int] = mapped_column(Integer, nullable=False)
 

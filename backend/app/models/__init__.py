@@ -14,6 +14,7 @@ from app.models.import_batch import EquipmentImportBatch, PersonnelImportBatch  
 from app.models.equipment import Equipment  # noqa: F401
 from app.models.report_type import ReportType  # noqa: F401
 from app.models.report_sequence import ReportSequence  # noqa: F401
+from app.models.failure_episode import FailureEpisode  # noqa: F401
 from app.models.report import Report  # noqa: F401
 from app.models.report_participant import ReportParticipant  # noqa: F401
 from app.models.report_draft import ReportDraft  # noqa: F401
@@ -33,6 +34,7 @@ __all__ = [
     "Equipment",
     "ReportType",
     "ReportSequence",
+    "FailureEpisode",
     "Report",
     "ReportParticipant",
     "ReportDraft",

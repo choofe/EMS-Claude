@@ -12,7 +12,7 @@ from app.core.permissions import Capability as C, Principal
 from app.db.session import get_db
 from app.schemas.report_views import ColumnOut, ReportDetail, ReportListOut
 from app.schemas.reports import (
-    CandidateOut, DraftCreate, DraftOut, DraftUpdate, EntryConfigOut, HeartbeatOut, QuickPickOut, ReportCreate, ReportCreated,
+    CandidateOut, DraftCreate, DraftOut, DraftUpdate, EntryConfigOut, FailureStateOut, HeartbeatOut, QuickPickOut, ReportCreate, ReportCreated,
     FavoriteRemovedOut, FavoritesFilterIn, FavoritesFilterOut, SuggestionsOut,
 )
 from app.services import favorite_people, report_columns, report_creation, report_drafts, report_views
@@ -29,6 +29,12 @@ async def create_report(body: ReportCreate, response: Response, principal: Princ
     if created["already_created"]:
         response.status_code = 200  # same key as an earlier successful attempt: that report, not a new one
     return created
+
+
+@router.get("/failure-state", response_model=FailureStateOut)
+async def failure_state(equipment_id: int, principal: Principal = Depends(_create), db: AsyncSession = Depends(get_db)) -> dict:
+    """Does this equipment have an open stop? The FAILURE form reads it, then sends the episode id it saw."""
+    return await report_creation.failure_state(db, principal, equipment_id)
 
 
 @router.get("/entry-config", response_model=EntryConfigOut)

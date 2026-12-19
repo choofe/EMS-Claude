@@ -52,6 +52,7 @@ _CLEANUP_SQL = (
     "DELETE FROM user_report_preferences",
     "DELETE FROM report_participants",
     "DELETE FROM reports",
+    "DELETE FROM failure_episodes",
     "DELETE FROM report_sequences",
     # types created by tests only; the four old seeded ones and the four built-in kinds (Ra) stay
     "DELETE FROM report_types WHERE NOT is_system AND code NOT IN ('MINOR_FAILURE_REPAIR', 'MAJOR_FAILURE_REPAIR', 'PERIODIC_SERVICE', 'INSPECTION_VISIT')",
