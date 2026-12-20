@@ -251,3 +251,25 @@ async def test_a_summary_is_rebuilt_when_the_episode_changed_between_the_reads(a
     monkeypatch.setattr(fs, "_build", spy)
     assert (await api.get(f"/failure-summary/episodes/{ep}", "boss")).status_code == 200
     assert len(builds) == 2
+
+
+async def test_the_recent_history_applies_visibility_before_the_limit(api, db, world, kinds):
+    """Review F-01: the newest episodes belong to a group the viewer cannot see; the five OLDER visible ones must still come."""
+    await db.execute(update(m.Equipment).where(m.Equipment.id == world.e1.id).values(group_id=world.door.id))  # omid (DOOR) sees the equipment
+    base, ids = NOW() - timedelta(hours=60), []
+    for i in range(11):  # oldest -> newest, 1 h long, 2 h apart; the five oldest are DOOR episodes, the six newest ELV ones
+        ep = m.FailureEpisode(equipment_id=world.e1.id, group_id=(world.door if i < 5 else world.elv).id,
+                              started_at=base + timedelta(hours=2 * i), ended_at=base + timedelta(hours=2 * i + 1))
+        db.add(ep)
+        await db.flush()
+        ids.append(ep.id)
+    db.add(m.FailureEpisode(equipment_id=world.e1.id, group_id=world.elv.id, started_at=NOW() - timedelta(hours=1)))  # open, hidden (ELV)
+    await db.commit()
+    s = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "omid")).json()
+    assert [x["id"] for x in s["recent_closed"]] == ids[4::-1]  # the five visible ones, newest first
+    assert not {x["id"] for x in s["recent_closed"]} & set(ids[5:])  # never an invisible one
+    assert s["state"] == "STOPPED" and s["open_episode"] is None  # open detection is independent of visibility
+    boss = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "boss")).json()
+    assert [x["id"] for x in boss["recent_closed"]] == ids[:5:-1] and boss["open_episode"] is not None  # all visible: the five newest
+    ali = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "ali")).status_code
+    assert ali == 404  # ali (ELV) no longer sees the moved equipment at all

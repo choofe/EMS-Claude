@@ -92,10 +92,11 @@ async def _fingerprint(db: AsyncSession, ids: list[int]) -> tuple:
 
 async def _episodes_with_context(db: AsyncSession, principal: Principal, episodes: list[FailureEpisode], *,
                                  with_reports: bool) -> list[dict]:
-    """Build the summaries from several reads and publish them only if nothing changed meanwhile (the reads are not one
-    snapshot under default isolation): compare a fingerprint taken before with one taken after and retry a few times, so a
-    response never shows an open episode beside its committed RESTORE report, nor a «complete» flag that was true only for
-    an older read. After the last retry the latest build is returned (a writer would have to commit on every attempt)."""
+    """Build the summaries from several reads and publish them only if the episode's END and its number of active reports did
+    not change meanwhile, retrying a few times: a response never shows an open episode beside its committed RESTORE report,
+    nor a «complete» flag that was true only for an older read. This is a guard against those two torn states, NOT a
+    snapshot: other data (participant minutes, a report's group, chip rows) can still change between the reads. After the
+    last retry the latest build is returned."""
     ids = [e.id for e in episodes]
     out: list[dict] = []
     for _ in range(3):
@@ -172,15 +173,17 @@ async def equipment_state(db: AsyncSession, principal: Principal, equipment_id: 
     row = (await db.execute(apply_equipment_scope(select(Equipment).where(Equipment.id == equipment_id), principal))).scalar_one_or_none()
     if row is None:
         raise DomainError("equipment_not_found", 404)
-    # ONE read of the latest episodes (no visibility filter) so an episode cannot be both «open» and «recently closed», and so a
-    # hidden open episode still makes the equipment «STOPPED»; episodes do not overlap, so the open one is the newest.
-    latest = list((await db.execute(select(FailureEpisode).where(FailureEpisode.equipment_id == row.id)
-                                    .order_by(FailureEpisode.started_at.desc(), FailureEpisode.id.desc()).limit(RECENT_CLOSED + 1))).scalars())
+    # Closed history FIRST, visibility applied in SQL BEFORE the limit (review F-01: a limit before the filter could hide five
+    # older visible episodes behind newer invisible ones). Open detection is a separate read that ignores visibility, so a
+    # hidden open episode still makes the equipment «STOPPED». Reading closed first means one episode can never appear in both
+    # (a closed episode is not reopened, so an episode seen open in the second read was open in the first as well).
+    closed = list((await db.execute(select(FailureEpisode).where(FailureEpisode.equipment_id == row.id, FailureEpisode.ended_at.is_not(None),
+                                                                 _episode_visible(principal))
+                                    .order_by(FailureEpisode.started_at.desc(), FailureEpisode.id.desc()).limit(RECENT_CLOSED))).scalars())
+    open_any = (await db.execute(select(FailureEpisode).where(FailureEpisode.equipment_id == row.id, FailureEpisode.ended_at.is_(None)))).scalar_one_or_none()
     scope = principal.scope(C.REPORT_VIEW)
     can = lambda e: scope is Scope.ALL or (scope is Scope.GROUPS and e.group_id in principal.group_ids)  # noqa: E731
-    open_any = next((e for e in latest if e.ended_at is None), None)
     opened = (await _episodes_with_context(db, principal, [open_any], with_reports=True))[0] if open_any and can(open_any) else None
-    closed = [e for e in latest if e.ended_at is not None and can(e)][:RECENT_CLOSED]
     recent = await _episodes_with_context(db, principal, closed, with_reports=False) if closed else []
     for r in recent:
         r.update(reports=None, reports_complete=None, my_minutes_total=None, person_minutes_total=None)
