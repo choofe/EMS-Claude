@@ -361,3 +361,26 @@ async def test_a_session_or_restore_may_not_start_before_the_episode(api, db, wo
     r = await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=9, end_h=7))  # straddles the corrected start
     assert r.status_code == 422 and r.json()["detail"]["code"] == "report_starts_before_episode"
     assert (await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=4, end_h=3))).status_code == 201
+
+
+async def test_a_time_correction_checks_both_boundaries_even_for_a_legacy_episode(api, db, world, kinds):
+    """CodeRabbit round 3: an episode closed by an older writer BEFORE an attached session ended (or opened after it began) has an
+    invalid UNCHANGED boundary; a one-sided correction must not be accepted and audited on top of it."""
+    ep = await closed_episode(api, world, kinds)  # spans 6 h .. 1 h ago; the restoring session ended 1 h ago
+    await db.execute(update(m.FailureEpisode).where(m.FailureEpisode.id == ep).values(ended_at=NOW() - timedelta(hours=2)))
+    await db.commit()
+    r = await correct(api, ep, started_at=ago(7))  # touches only the start; the unchanged end excludes the restoring report
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "episode_excludes_reports"
+    assert [x["sides"] for x in r.json()["detail"]["reports"]] == [["END"]] and await audits(db) == []
+    repaired = await correct(api, ep, started_at=ago(7), ended_at=ago(0.5))  # the manager repairs both boundaries together
+    assert repaired.status_code == 200
+
+    other = await f.equipment(db, "ELV-2", world.elv)
+    await db.commit()
+    ep2 = await closed_episode(api, world, kinds, equipment=other)
+    await db.execute(update(m.FailureEpisode).where(m.FailureEpisode.id == ep2).values(started_at=NOW() - timedelta(hours=5)))
+    await db.commit()
+    r2 = await correct(api, ep2, ended_at=ago(0.5))  # touches only the end; the unchanged start excludes the opening report
+    assert r2.status_code == 422 and r2.json()["detail"]["code"] == "episode_excludes_reports"
+    # a chip-only correction stays unchecked
+    assert (await correct(api, ep2, causes=[{"item_id": kinds["cause2"].id}])).status_code == 200
