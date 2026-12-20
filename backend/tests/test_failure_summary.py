@@ -1,0 +1,213 @@
+"""redesign-failure-summary: the derived failure summary (SQLite, real routers, real login). The labor-visibility and group
+boundaries are the point of this file: every one of them has a mutation check recorded in docs/report-creation.md."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import update
+
+import app.models as m
+from app.services import failure_summary as fs
+from app.services.runtime_settings import OperatingHours
+from tests import factories as f
+from tests.test_failure_episodes import fb
+
+pytestmark = pytest.mark.asyncio
+NOW = lambda: datetime.now(timezone.utc)  # noqa: E731
+
+
+@pytest_asyncio.fixture
+async def kinds(db, world):
+    out = {c: await f.system_type(db, c) for c in ("FAILURE", "MONITORING", "TOPIC")}
+    out["cause"] = await f.failure_type(db, "خرابی قطعه")
+    out["cause2"] = await f.failure_type(db, "خارج شدن از تنظیم")
+    out["action"] = await f.restore_action(db, "تعویض قطعه")
+    await db.commit()
+    return out
+
+
+@pytest_asyncio.fixture
+async def bob(db, world):
+    u = await f.user(db, "bob", "USER", [world.elv])
+    await db.commit()
+    return u
+
+
+async def post(api, who, body):
+    r = await api.post("/reports", who, json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def stopped_and_restored(api, world, kinds, *, restorer="exp", participants=None, equipment=None):
+    """OPEN by ali (no people), RESTORE by `restorer` (session 3..1 h ago) -> the closed episode id."""
+    ep = (await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=6, equipment=equipment)))["episode_id"]
+    over = {} if participants is None else {"participants": participants}
+    await post(api, restorer, fb(world, kinds, "RESTORED", ep, start_h=3, end_h=1, equipment=equipment, **over))
+    return ep
+
+
+async def test_stats_cutoff_is_the_start_of_the_tehran_day():
+    # 2026-12-20 10:00 UTC = 13:30 Tehran (UTC+3:30, no DST) -> midnight of the 20th in Tehran = 19th 20:30 UTC
+    assert fs.stats_cutoff(datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)) == datetime(2026, 12, 19, 20, 30, tzinfo=timezone.utc)
+    # 21:00 UTC on the 19th is already 00:30 on the 20th in Tehran
+    assert fs.stats_cutoff(datetime(2026, 12, 19, 21, 0, tzinfo=timezone.utc)) == datetime(2026, 12, 19, 20, 30, tzinfo=timezone.utc)
+
+
+# ------------------------------------------------------------------------------------------ the stopped list
+async def test_stopped_list_is_scoped_by_the_episode_group(api, db, world, kinds):
+    await post(api, "ali", fb(world, kinds, "STOPPED", people=False))
+    await post(api, "omid", fb(world, kinds, "STOPPED", people=False, equipment=world.d1))
+    seen = {}
+    for who in ("ali", "omid", "exp", "boss", "aud"):
+        r = await api.get("/failure-summary/stopped", who)
+        assert r.status_code == 200, r.text
+        seen[who] = sorted(x["equipment"]["code"] for x in r.json())
+    assert seen == {"ali": ["ELV-1"], "omid": ["DOOR-1"], "exp": ["ELV-1"], "boss": ["DOOR-1", "ELV-1"], "aud": ["DOOR-1", "ELV-1"]}
+    item = (await api.get("/failure-summary/stopped", "ali")).json()[0]
+    assert item["causes"][0]["name"] == "خرابی قطعه" and item["opening_report"]["report_number"] and "participants" not in item
+
+
+async def test_a_restored_equipment_leaves_the_list_and_anonymous_is_refused(api, db, world, kinds):
+    await stopped_and_restored(api, world, kinds)
+    assert (await api.get("/failure-summary/stopped", "ali")).json() == []
+    assert (await api.get("/failure-summary/stopped", None)).status_code in (401, 403)
+
+
+async def test_the_opening_report_is_not_named_when_the_viewer_cannot_see_it(api, db, world, kinds):
+    data = await post(api, "ali", fb(world, kinds, "STOPPED", people=False))
+    await db.execute(update(m.Report).where(m.Report.id == data["id"]).values(group_id=world.door.id))  # e.g. filed in another group
+    await db.commit()
+    (item,) = (await api.get("/failure-summary/stopped", "ali")).json()
+    assert item["opening_report"] is None  # the episode is his; the report is not
+    (full,) = (await api.get("/failure-summary/stopped", "boss")).json()
+    assert full["opening_report"]["id"] == data["id"]
+
+
+# ------------------------------------------------------------------------------------------ open-episode figures
+async def test_an_open_episode_is_counted_only_up_to_the_end_of_the_previous_day(api, db, world, kinds, monkeypatch):
+    monkeypatch.setattr(fs, "get_operating_hours", lambda db: _all_day())  # every minute is an operating minute
+    await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=6))
+    started = (await api.get("/failure-summary/stopped", "boss")).json()[0]["started_at"]
+    start = datetime.fromisoformat(started)
+    start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+
+    monkeypatch.setattr(fs, "stats_cutoff", lambda now: start + timedelta(hours=1))
+    (item,) = (await api.get("/failure-summary/stopped", "boss")).json()
+    assert item["counted_downtime_minutes"] == 60 and 359 <= item["downtime_so_far_minutes"] <= 361
+
+    monkeypatch.setattr(fs, "stats_cutoff", lambda now: start - timedelta(hours=1))  # the stop began TODAY: nothing counts yet
+    (item,) = (await api.get("/failure-summary/stopped", "boss")).json()
+    assert item["counted_downtime_minutes"] == 0 and item["downtime_so_far_minutes"] >= 359
+
+
+async def _all_day():
+    return OperatingHours(0, 1440)
+
+
+async def test_a_closed_episode_counts_its_whole_downtime(api, db, world, kinds, monkeypatch):
+    monkeypatch.setattr(fs, "get_operating_hours", lambda db: _all_day())
+    ep = await stopped_and_restored(api, world, kinds)
+    monkeypatch.setattr(fs, "stats_cutoff", lambda now: NOW() - timedelta(days=30))  # irrelevant for a closed episode
+    s = (await api.get(f"/failure-summary/episodes/{ep}", "boss")).json()
+    assert not s["is_open"] and s["downtime_so_far_minutes"] is None
+    assert s["downtime_minutes"] == s["counted_downtime_minutes"] and 298 <= s["downtime_minutes"] <= 302  # 6 h .. 1 h ago
+
+
+# ------------------------------------------------------------------------------------------ one episode in full
+async def test_the_summary_shows_times_chips_roles_and_nothing_of_other_groups(api, db, world, kinds):
+    ep = await stopped_and_restored(api, world, kinds)
+    s = (await api.get(f"/failure-summary/episodes/{ep}", "ali")).json()
+    assert [r["episode_role"] for r in s["reports"]] == ["OPEN", "RESTORE"] and s["reports_complete"] is True
+    assert s["causes"][0]["name"] == "خرابی قطعه" and s["actions"][0]["name"] == "تعویض قطعه"
+    assert s["equipment"]["code"] == "ELV-1" and s["group"]["code"] == "ELV"
+    for who in ("omid",):  # another group: the same answer as for a missing episode
+        r = await api.get(f"/failure-summary/episodes/{ep}", who)
+        assert r.status_code == 404 and r.json()["detail"] == "episode_not_found"
+    assert (await api.get("/failure-summary/episodes/99999", "boss")).status_code == 404
+
+
+async def test_labor_is_visible_exactly_as_in_the_reports_list(api, db, world, kinds, bob):
+    # the restore report is created by the EXPERT and lists ali (60) and bob (90)
+    ep = await stopped_and_restored(api, world, kinds, participants=[{"user_id": world.ali.id, "minutes": 60}, {"user_id": bob.id, "minutes": 90}])
+    view = {who: (await api.get(f"/failure-summary/episodes/{ep}", who)).json() for who in ("ali", "bob", "exp", "boss", "aud")}
+    restore = lambda s: next(r for r in s["reports"] if r["episode_role"] == "RESTORE")  # noqa: E731
+    # a USER who is only a participant of a report created by someone else sees his OWN row and nothing else
+    assert restore(view["bob"])["my_minutes"] == 90 and restore(view["bob"])["total_minutes"] is None and restore(view["bob"])["people_count"] is None
+    assert view["bob"]["my_minutes_total"] == 90 and view["bob"]["person_minutes_total"] is None
+    assert restore(view["ali"])["my_minutes"] == 60 and restore(view["ali"])["total_minutes"] is None  # he did not create it
+    assert view["ali"]["person_minutes_total"] is None
+    # the opening report (created by ali, nobody on it) is fully visible to him but the restore is not -> no episode total
+    for who in ("exp", "boss", "aud"):
+        assert restore(view[who])["total_minutes"] == 150 and view[who]["person_minutes_total"] == 150, who
+    assert "participants" not in restore(view["bob"]) and "90" not in str(view["ali"]).replace("'my_minutes': 60", "")
+
+
+async def test_a_user_sees_a_total_only_when_he_created_every_report(api, db, world, kinds):
+    ep = await stopped_and_restored(api, world, kinds, restorer="ali")  # ali creates both; he and nobody else is on the restore
+    s = (await api.get(f"/failure-summary/episodes/{ep}", "ali")).json()
+    assert s["person_minutes_total"] == 60 and s["my_minutes_total"] == 60
+
+
+async def test_hidden_reports_hide_the_total_and_set_the_incomplete_flag(api, db, world, kinds):
+    ep = await stopped_and_restored(api, world, kinds)
+    restore_id = (await api.get(f"/failure-summary/episodes/{ep}", "boss")).json()["reports"][1]["id"]
+    await db.execute(update(m.Report).where(m.Report.id == restore_id).values(group_id=world.door.id))  # a report of another group
+    await db.commit()
+    for who in ("exp", "ali"):
+        s = (await api.get(f"/failure-summary/episodes/{ep}", who)).json()
+        assert [r["episode_role"] for r in s["reports"]] == ["OPEN"] and s["reports_complete"] is False and s["person_minutes_total"] is None, who
+    boss = (await api.get(f"/failure-summary/episodes/{ep}", "boss")).json()
+    assert boss["reports_complete"] is True and boss["person_minutes_total"] == 60
+
+
+async def test_a_deleted_report_is_neither_shown_nor_counted_as_hidden(api, db, world, kinds):
+    ep = await stopped_and_restored(api, world, kinds)
+    opener = (await api.get(f"/failure-summary/episodes/{ep}", "boss")).json()["reports"][0]["id"]
+    await db.execute(update(m.Report).where(m.Report.id == opener).values(is_active=False))
+    await db.commit()
+    s = (await api.get(f"/failure-summary/episodes/{ep}", "exp")).json()
+    assert [r["episode_role"] for r in s["reports"]] == ["RESTORE"] and s["reports_complete"] is True
+
+
+async def test_a_rename_of_a_chip_shows_in_the_summary(api, db, world, kinds):
+    ep = await stopped_and_restored(api, world, kinds)
+    await db.execute(update(m.FailureType).where(m.FailureType.id == kinds["cause"].id).values(name="شکستن بلبرینگ"))
+    await db.commit()
+    assert (await api.get(f"/failure-summary/episodes/{ep}", "ali")).json()["causes"][0]["name"] == "شکستن بلبرینگ"
+
+
+# ------------------------------------------------------------------------------------------ equipment page
+async def test_equipment_state_ok_stopped_and_recent(api, db, world, kinds):
+    r = await api.get(f"/failure-summary/equipment/{world.e1.id}", "ali")
+    assert r.status_code == 200 and r.json()["state"] == "OK" and r.json()["open_episode"] is None and r.json()["recent_closed"] == []
+    await stopped_and_restored(api, world, kinds)
+    await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=0.5))
+    s = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "ali")).json()
+    assert s["state"] == "STOPPED" and s["open_episode"]["is_open"] and len(s["recent_closed"]) == 1
+    assert s["recent_closed"][0]["reports"] == [] and s["recent_closed"][0]["downtime_minutes"] >= 0
+    assert [x["episode_role"] for x in s["open_episode"]["reports"]] == ["OPEN"]
+
+
+async def test_equipment_state_respects_the_equipment_scope(api, db, world, kinds):
+    for who, code in (("omid", world.e1.id), ("ali", world.d1.id)):
+        r = await api.get(f"/failure-summary/equipment/{code}", who)
+        assert r.status_code == 404 and r.json()["detail"] == "equipment_not_found"
+    for who in ("boss", "aud"):
+        assert (await api.get(f"/failure-summary/equipment/{world.d1.id}", who)).status_code == 200
+    assert (await api.get("/failure-summary/equipment/99999", "boss")).status_code == 404
+
+
+async def test_the_failure_summary_is_read_only(api, db, world, kinds):
+    ep = await stopped_and_restored(api, world, kinds)
+    for path in (f"/failure-summary/episodes/{ep}", "/failure-summary/stopped", f"/failure-summary/equipment/{world.e1.id}"):
+        for method in ("post", "put", "delete"):
+            assert (await getattr(api, method)(path, "boss")).status_code in (404, 405), (method, path)
+
+
+async def test_chips_keep_their_order_so_the_first_is_the_main_one(api, db, world, kinds):
+    body = fb(world, kinds, "STOPPED", people=False, failure_causes=[{"item_id": kinds["cause2"].id}, {"other_text": "صدای غیرعادی"}, {"item_id": kinds["cause"].id}])
+    ep = (await post(api, "ali", body))["episode_id"]
+    names = lambda chips: [c["name"] or c["text"] for c in chips]  # noqa: E731
+    assert names((await api.get(f"/failure-summary/episodes/{ep}", "ali")).json()["causes"]) == ["خارج شدن از تنظیم", "صدای غیرعادی", "خرابی قطعه"]
+    assert names((await api.get("/failure-summary/stopped", "ali")).json()[0]["causes"]) == ["خارج شدن از تنظیم", "صدای غیرعادی", "خرابی قطعه"]

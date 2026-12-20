@@ -192,3 +192,15 @@ them, never the normal report edit.
   lock, held item lock, parallel stale forms, a correction racing a restore). Mutation-checked: coverage guard, overlap,
   stale stamp, kept-chip exemption, closing an open episode, equipment lock, stamp bump, future start, future end, no-change
   and tags on an open episode each fail the intended test.
+
+## Failure summary (`redesign-failure-summary`)
+
+Read only, nothing stored or copied; every figure is derived from the episode and its reports. Code: `app/services/failure_summary.py`,
+`app/api/failure_summary.py`, `app/schemas/failure_summary.py`. Capability `report.view` (every role; the data a caller gets is decided in the queries).
+
+* **Endpoints.** `GET /failure-summary/stopped` (open episodes the viewer may see, oldest first, at most 200: equipment, group, start, main chips, «until now» downtime, the opening report when the viewer may see it); `GET /failure-summary/episodes/{id}` (one episode in full); `GET /failure-summary/equipment/{id}` (`state` `STOPPED`/`OK`, the open episode in full and the last 5 closed ones without their reports). An episode or equipment the viewer may not see is `404` (`episode_not_found`, `equipment_not_found`), the same answer as for a missing one.
+* **Scope.** An episode is visible like a report: `report.view` against `failure_episodes.group_id` (the frozen group). The equipment page additionally needs the equipment itself in scope (`equipment.view`, current group). The reports under an episode are filtered with the SAME rule as the reports list; `reports_complete` is `false` when the episode has active reports the viewer cannot see (for example after an equipment move). Soft-deleted reports are neither shown nor counted.
+* **Labor.** Each report row is the reports-list item (`my_minutes`; `total_minutes` and `people_count` only where `can_see_all_labor`). The summary carries NO participant rows and no names. `my_minutes_total` is the viewer's own share. `person_minutes_total` exists only when the viewer sees every report of the episode AND all of its labor rows; otherwise `null` (a partial sum would mislead and would reveal the size of hidden work). A USER therefore gets a total only for an episode whose reports he created entirely.
+* **Open episodes (Supervisor, 2026-12-20).** `downtime_so_far_minutes` runs up to now (display only; label it «تا اکنون»). `counted_downtime_minutes` stops at `stats_cutoff` = midnight (start of today) in `Asia/Tehran`, because a report written today may still close the episode; an episode that began today counts 0. Statistics must use `counted_downtime_minutes` for an open episode and `downtime_minutes` for a closed one (the two are equal). Both are measured on operating hours (`redesign-downtime`).
+* **Chips** are returned in their stored order (first = main) with the CURRENT name of the list item.
+* **Not built here.** The screens (`redesign-form` and later), the statistics that consume `counted_downtime_minutes` (Phase 8), the display of an open episode in KPIs beyond the rule above.
