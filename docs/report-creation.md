@@ -166,13 +166,17 @@ them, never the normal report edit.
   can only have its start corrected (`episode_open_cannot_close`: closing belongs to a restoring report); a closed episode is
   never reopened here (`episode_reopen_not_allowed`; reopening, MANAGEMENT only, is scheduled before the pilot).
 - COVERAGE GUARD: an episode keeps covering the work session of every report attached to it (a report is never thrown out).
-  The start of an episode equals the session start of its opening report and its end the session end of its closing one, so
-  until report editing (`7d`) exists only EXTENDING is possible; shortening is `422 episode_excludes_reports` with the list of
-  the reports (number, session, person-minutes, `START`/`END`) and nothing is written. Proposing corrections of those reports
-  (shorter sessions and person-minutes) or turning one into a Monitoring report must be designed together with `7d`.
+  A correction is accepted when every attached session stays inside the new times, so an episode can be extended and later
+  shortened back as far as its reports allow; otherwise `422 episode_excludes_reports` lists ALL the reports (number, session,
+  person-minutes, `START`/`END`) and nothing is written. Initially the boundaries equal the session boundaries of the opening and
+  closing reports, so until report editing (`7d`) exists extending is what is possible in practice. Proposing corrections of those
+  reports (shorter sessions and person-minutes) or turning one into a Monitoring report must be designed together with `7d`.
+  The same containment holds when a report CLOSES the episode: `422 end_before_attached_session` (CodeRabbit, PR #38: after a
+  backward start correction, `ended > episode start` alone no longer proved it).
 - Chips: validated like report creation (`episode_tags.resolve`): 1..3, causes always required, actions only on a closed episode.
   Items already on the episode stay valid when deactivated since, so one chip can be corrected without dropping another; a NEW
   item must be active and in scope.
+- The response is the snapshot this request wrote (built before the locks are released), not a later re-read.
 - Audit: `failure_episode.correct` with `reason`, `changed`, and `before`/`after` (times, chips, downtime on operating hours,
   `null` while open); no people or labor data.
 - Lock order: equipment (`FOR UPDATE`) -> episode (`FOR UPDATE`) -> chip list items (`FOR SHARE`, id order); the draft is never

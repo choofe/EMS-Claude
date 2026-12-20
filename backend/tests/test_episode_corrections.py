@@ -281,3 +281,67 @@ async def test_a_rename_shows_in_the_episode_view(api, db, world, kinds):
     assert (await get(api, ep))["causes"][0]["name"] == "خرابی قطعه"
     assert (await api.patch(f"/failure-types/{kinds['cause'].id}", "boss", json={"name": "خرابی قطعه مکانیکی"})).status_code == 200
     assert (await get(api, ep))["causes"][0]["name"] == "خرابی قطعه مکانیکی"
+
+
+# ---------------------------------------------------------------- CodeRabbit PR #38
+async def test_a_restore_may_not_close_the_episode_before_an_attached_session(api, db, world, kinds):
+    """After a backward start correction `ended > episode start` no longer proves coverage: closing at 6.5 h ago would leave the
+    opening report (session start 6 h ago) outside its own episode. The same submission was refused before the correction."""
+    ep = await open_episode(api, world, kinds, open_h=6)
+    late = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=7.5, end_h=6.5))
+    assert late.status_code == 422 and late.json()["detail"]["code"] == "end_before_episode_start"  # base behaviour
+    assert (await correct(api, ep, started_at=ago(8))).status_code == 200
+    r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=7.5, end_h=6.5))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "end_before_attached_session" and r.json()["detail"]["latest_session_end"]
+    assert (await get(api, ep))["ended_at"] is None  # nothing was written
+    ok = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=5, end_h=4))
+    assert ok.status_code == 201
+
+
+async def test_a_restore_may_not_end_before_a_work_session_or_an_opening_report_with_an_end(api, db, world, kinds):
+    first = await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", start_h=6, end_h=3))  # the opening report has an end
+    ep = first.json()["episode_id"]
+    r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=5, end_h=4))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "end_before_attached_session"
+    assert (await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=3, end_h=2))).status_code == 201
+    r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=2, end_h=2.5 + 0))  # before the session's end (2 h ago)
+    assert r.status_code == 422
+    assert (await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=2, end_h=1))).status_code == 201
+
+
+async def test_every_excluded_report_is_listed_and_the_total_reconciles(api, db, world, kinds):
+    ep = await open_episode(api, world, kinds, open_h=6)
+    for _ in range(21):
+        assert (await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=5, end_h=4))).status_code == 201
+    r = await correct(api, ep, started_at=ago(1))
+    detail = r.json()["detail"]
+    assert detail["code"] == "episode_excludes_reports" and detail["total"] == 22 == len(detail["reports"])
+
+
+async def test_an_extended_episode_can_be_shortened_back_while_every_session_stays_covered(api, db, world, kinds):
+    ep = await closed_episode(api, world, kinds)
+    original = await get(api, ep)
+    assert (await correct(api, ep, started_at=ago(8), ended_at=ago(0.5))).status_code == 200
+    r = await correct(api, ep, started_at=z(original["started_at"]), ended_at=z(original["ended_at"]))
+    assert r.status_code == 200 and r.json()["started_at"].replace("Z", "") == original["started_at"]  # naive on SQLite, "Z" when just written
+    assert (await correct(api, ep, started_at=ago(5))).json()["detail"]["code"] == "episode_excludes_reports"  # but never past a report
+
+
+async def test_the_response_is_built_before_the_locks_are_released(api, db, world, kinds, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.services import episode_corrections as svc
+    ep = await closed_episode(api, world, kinds)
+    stamp = (await get(api, ep))["updated_at"]
+    events, real_view, real_commit = [], svc._view, AsyncSession.commit
+
+    async def view(*a, **k):
+        events.append("view")
+        return await real_view(*a, **k)
+
+    async def commit(self, *a, **k):
+        events.append("commit")
+        return await real_commit(self, *a, **k)
+    monkeypatch.setattr(svc, "_view", view)
+    monkeypatch.setattr(AsyncSession, "commit", commit)
+    assert (await correct(api, ep, stamp=stamp, started_at=ago(8))).status_code == 200
+    assert events.index("view") < len(events) - 1 - events[::-1].index("commit") and events[-1] == "commit"  # no read after the last commit

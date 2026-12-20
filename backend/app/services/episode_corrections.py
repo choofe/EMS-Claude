@@ -10,10 +10,12 @@ Rules (every error is `422` unless noted; a failed correction writes nothing):
   * start < end, neither in the future, and the episode may not overlap another episode of the same equipment
     (`episode_overlap`; touching is fine; the older episode has priority, so whichever one is being corrected is refused).
   * COVERAGE GUARD: the episode must keep covering the work session of EVERY report attached to it (a report is never
-    thrown out of its episode). Because the start of an episode equals the session start of its opening report and the
-    end equals the session end of its closing report, until report editing (`7d`) exists only EXTENDING is possible;
-    shortening is refused with `episode_excludes_reports`, which lists the reports (number, session, person-minutes,
-    side). Proposing corrections of those reports, or turning them into Monitoring reports, is a later design.
+    thrown out of its episode). A correction is accepted when every attached session stays inside the new times, so an
+    episode can be extended and later shortened back as far as its reports allow; otherwise `episode_excludes_reports`
+    lists ALL the reports (number, session, person-minutes, side). Because the boundaries of a new episode equal the
+    session boundaries of its opening and closing reports, until report editing (`7d`) exists in practice only
+    extending is possible. Proposing corrections of those reports, or turning them into Monitoring reports, is a later
+    design. The same containment is enforced when a report CLOSES the episode (`end_before_attached_session`).
   * Chips: the whole new list replaces the old one (1..3, first = main). Causes are always required; actions only exist
     on a closed episode. Items already on the episode stay valid even if deactivated since; a NEW item must be active
     and in scope (`episode_tags.resolve`).
@@ -48,7 +50,6 @@ from app.services.downtime import downtime_minutes
 from app.services.runtime_settings import OperatingHours, get_operating_hours
 
 MAX_REASON_LENGTH = 200
-MAX_LISTED_REPORTS = 20
 
 
 def _utc(dt: datetime) -> datetime:
@@ -167,7 +168,7 @@ async def correct_episode(db: AsyncSession, *, actor_id: int, episode_id: int, b
             raise DomainError("episode_overlap", 422)
         bad = await _coverage_violations(db, episode.id, new_start, new_end, check_start=start_changed, check_end=end_changed)
         if bad:
-            raise DomainError("episode_excludes_reports", 422, total=len(bad), reports=bad[:MAX_LISTED_REPORTS])
+            raise DomainError("episode_excludes_reports", 422, total=len(bad), reports=bad)  # all of them: `total` must reconcile
 
     # Chips: validated like report creation; the items already on the episode stay usable.
     groups = {equipment.group_id, episode.group_id}
@@ -203,6 +204,6 @@ async def correct_episode(db: AsyncSession, *, actor_id: int, episode_id: int, b
     add_audit(db, actor_id=actor_id, action="failure_episode.correct", entity_type="failure_episode", entity_id=episode.id,
               metadata={"equipment_id": episode.equipment_id, "reason": reason, "changed": changed, "before": before,
                         "after": _state(episode, causes_rows, actions_rows, hours)})
+    out = await _view(db, episode, hours)  # the snapshot of what THIS request wrote, built before the locks are released
     await db.commit()
-    await db.refresh(episode)
-    return await _view(db, episode, hours)
+    return out
