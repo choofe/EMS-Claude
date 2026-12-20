@@ -21,7 +21,7 @@ equipment -> report type -> [group] -> draft -> episode (here) -> report_sequenc
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
@@ -68,6 +68,20 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
         started = episode.started_at if episode.started_at.tzinfo else episode.started_at.replace(tzinfo=timezone.utc)  # SQLite drops the zone
         if ended <= started:
             raise DomainError("end_before_episode_start", 422, episode_started_at=started.isoformat())
+        if event < started:
+            # A work session on a failure lies INSIDE its episode (Supervisor, 2026-12-20). A failure may have begun before the
+            # opening report, but then MANAGEMENT widens the episode (redesign-corrections); the report keeps its real time.
+            raise DomainError("report_starts_before_episode", 422, episode_started_at=started.isoformat())
+    if role == RESTORE:
+        # The closing end must not cut off a session already attached to the episode (the opening report's, a work session's):
+        # a report is never thrown out of its episode. Needed since MANAGEMENT can move the start back (redesign-corrections):
+        # `ended > episode start` alone no longer proves it. A session without an end counts as its start.
+        latest = (await db.execute(select(func.max(func.coalesce(Report.ended_at, Report.event_datetime)))
+                                   .where(Report.episode_id == episode.id))).scalar_one_or_none()
+        if latest is not None:
+            latest = latest if latest.tzinfo else latest.replace(tzinfo=timezone.utc)
+            if ended < latest:
+                raise DomainError("end_before_attached_session", 422)  # no timestamp: it may come from a report the caller cannot read
     # Chips (redesign-lists): the cause belongs to the report that opens the episode, the action to the one that closes it;
     # a work session (SESSION) carries neither, and a closing report does not re-ask the cause already on the episode.
     for kind, raw, needed, missing in ((episode_tags.CAUSE, causes, role in (OPEN, INSTANT), "failure_cause_required"),
