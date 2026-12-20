@@ -148,3 +148,37 @@ on every calendar day, in `Asia/Tehran` (Supervisor's rule: stopped 11:00 today,
   (`pg_advisory_xact_lock`, held until commit) and only then reads the other half; this also removes the opposite-order
   row-lock deadlock. Test: `tests/postgres/test_operating_pair_race_pg.py` (mutation without the lock fails it).
 - Not here (next sub-phase `redesign-corrections`): MANAGEMENT-only corrections of episode times and chips with audit.
+
+## Corrections of a failure episode (`redesign-corrections`)
+
+Backend only; no migration; no screen uses it yet (the manager UI comes with `redesign-form` and later). New capability
+`failure_episodes.correct` (MANAGEMENT only; AUDITOR and every other role get 403). `GET /failure-episodes/{id}` returns the
+episode (times, chips with the CURRENT item names, `downtime_minutes` on operating hours, `updated_at`) and
+`POST /failure-episodes/{id}/corrections` changes it. The times of an episode live only there; this is the only way to change
+them, never the normal report edit.
+
+- Body: `reason` (mandatory, trimmed, at most 200 characters), `expected_updated_at` (the stamp the manager saw; a different one
+  is `409 episode_changed`), and any of `started_at`, `ended_at` (timezone required) and `causes` / `actions` (the WHOLE new
+  list, first = main). A correction that changes nothing is `422 no_change`; `start_entered_at_restore` is never changed (it
+  records how the episode was originally entered).
+- Times: start < end, neither in the future (`episode_time_in_future`, `end_before_start`); no overlap with another episode of the
+  same equipment, an open neighbour included (`episode_overlap`; touching is fine; the older episode has priority). An OPEN episode
+  can only have its start corrected (`episode_open_cannot_close`: closing belongs to a restoring report); a closed episode is
+  never reopened here (`episode_reopen_not_allowed`; reopening, MANAGEMENT only, is scheduled before the pilot).
+- COVERAGE GUARD: an episode keeps covering the work session of every report attached to it (a report is never thrown out).
+  The start of an episode equals the session start of its opening report and its end the session end of its closing one, so
+  until report editing (`7d`) exists only EXTENDING is possible; shortening is `422 episode_excludes_reports` with the list of
+  the reports (number, session, person-minutes, `START`/`END`) and nothing is written. Proposing corrections of those reports
+  (shorter sessions and person-minutes) or turning one into a Monitoring report must be designed together with `7d`.
+- Chips: validated like report creation (`episode_tags.resolve`): 1..3, causes always required, actions only on a closed episode.
+  Items already on the episode stay valid when deactivated since, so one chip can be corrected without dropping another; a NEW
+  item must be active and in scope.
+- Audit: `failure_episode.correct` with `reason`, `changed`, and `before`/`after` (times, chips, downtime on operating hours,
+  `null` while open); no people or labor data.
+- Lock order: equipment (`FOR UPDATE`) -> episode (`FOR UPDATE`) -> chip list items (`FOR SHARE`, id order); the draft is never
+  locked. FAILURE report creation takes the equipment lock first too, so a correction and an open/restore of the same equipment
+  are serialised and no lock on other episodes is needed for the overlap check.
+- Tests: `tests/test_episode_corrections.py` (SQLite, 20) and `tests/postgres/test_episode_corrections_pg.py` (held equipment
+  lock, held item lock, parallel stale forms, a correction racing a restore). Mutation-checked: coverage guard, overlap,
+  stale stamp, kept-chip exemption, closing an open episode, equipment lock, stamp bump, future start, future end, no-change
+  and tags on an open episode each fail the intended test.
