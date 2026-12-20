@@ -292,7 +292,7 @@ async def test_a_restore_may_not_close_the_episode_before_an_attached_session(ap
     assert late.status_code == 422 and late.json()["detail"]["code"] == "end_before_episode_start"  # base behaviour
     assert (await correct(api, ep, started_at=ago(8))).status_code == 200
     r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=7.5, end_h=6.5))
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "end_before_attached_session" and r.json()["detail"]["latest_session_end"]
+    assert r.status_code == 422 and r.json()["detail"] == "end_before_attached_session"  # no report-derived timestamp is leaked
     assert (await get(api, ep))["ended_at"] is None  # nothing was written
     ok = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=5, end_h=4))
     assert ok.status_code == 201
@@ -302,10 +302,10 @@ async def test_a_restore_may_not_end_before_a_work_session_or_an_opening_report_
     first = await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", start_h=6, end_h=3))  # the opening report has an end
     ep = first.json()["episode_id"]
     r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=5, end_h=4))
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "end_before_attached_session"
+    assert r.status_code == 422 and r.json()["detail"] == "end_before_attached_session"
     assert (await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=3, end_h=2))).status_code == 201
-    r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=2, end_h=2.5 + 0))  # before the session's end (2 h ago)
-    assert r.status_code == 422
+    r = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=4, end_h=2.5))  # ends before the work session's end (2 h ago)
+    assert r.status_code == 422 and r.json()["detail"] == "end_before_attached_session"  # isolates the attached SESSION
     assert (await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=2, end_h=1))).status_code == 201
 
 
@@ -345,3 +345,19 @@ async def test_the_response_is_built_before_the_locks_are_released(api, db, worl
     monkeypatch.setattr(AsyncSession, "commit", commit)
     assert (await correct(api, ep, stamp=stamp, started_at=ago(8))).status_code == 200
     assert events.index("view") < len(events) - 1 - events[::-1].index("commit") and events[-1] == "commit"  # no read after the last commit
+
+
+async def test_a_session_or_restore_may_not_start_before_the_episode(api, db, world, kinds):
+    """Supervisor's rule (2026-12-20): reports on a failure lie inside its episode; only the episode may be widened."""
+    ep = await open_episode(api, world, kinds, open_h=6)
+    for outcome, end_h in (("STOPPED", 5), ("RESTORED", 2)):
+        r = await api.post("/reports", "ali", json=fb(world, kinds, outcome, ep, start_h=7, end_h=end_h))
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "report_starts_before_episode", outcome
+        assert r.json()["detail"]["episode_started_at"]
+    assert (await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=5.5, end_h=4.5))).status_code == 201
+    # after MANAGEMENT widens the episode backwards the earlier session is inside it, a session before the NEW start still is not
+    assert (await correct(api, ep, started_at=ago(8))).status_code == 200
+    assert (await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=7, end_h=6))).status_code == 201
+    r = await api.post("/reports", "ali", json=fb(world, kinds, "STOPPED", ep, start_h=9, end_h=7))  # straddles the corrected start
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "report_starts_before_episode"
+    assert (await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", ep, start_h=4, end_h=3))).status_code == 201

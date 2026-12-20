@@ -171,8 +171,14 @@ them, never the normal report edit.
   person-minutes, `START`/`END`) and nothing is written. Initially the boundaries equal the session boundaries of the opening and
   closing reports, so until report editing (`7d`) exists extending is what is possible in practice. Proposing corrections of those
   reports (shorter sessions and person-minutes) or turning one into a Monitoring report must be designed together with `7d`.
-  The same containment holds when a report CLOSES the episode: `422 end_before_attached_session` (CodeRabbit, PR #38: after a
-  backward start correction, `ended > episode start` alone no longer proved it).
+  The same containment holds at report creation (Supervisor's rule, 2026-12-20: reports on a failure lie inside its episode, only
+  the episode is widened): a SESSION or RESTORE report whose session starts before the episode is `422
+  report_starts_before_episode` (a failure may have begun earlier than the opening report: MANAGEMENT widens the episode, the
+  report keeps its real time), and a RESTORE that would end before an attached session is `422 end_before_attached_session`
+  (no timestamp in the answer: it may come from a report the caller cannot read). CodeRabbit, PR #38.
+- Rollout: an instance older than this sub-phase accepts closing reports without these checks, so after a start has been corrected
+  never let it write again (the rule of `Rb` and `redesign-lists` extends to this version); otherwise a closing report could end
+  before its opening report's session and a successor episode could occupy the gap.
 - Chips: validated like report creation (`episode_tags.resolve`): 1..3, causes always required, actions only on a closed episode.
   Items already on the episode stay valid when deactivated since, so one chip can be corrected without dropping another; a NEW
   item must be active and in scope.
