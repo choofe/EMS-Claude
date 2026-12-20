@@ -27,10 +27,11 @@ class EpisodeSummary(BaseModel):
     counted_downtime_minutes: int
     causes: list[EpisodeChipOut]   # first = main
     actions: list[EpisodeChipOut]
-    reports: list[SummaryReport]   # only the reports the viewer may see, oldest first
-    reports_complete: bool         # False when the episode has reports the viewer cannot see
-    my_minutes_total: int
-    person_minutes_total: int | None  # only when the viewer sees EVERY labor row of EVERY report of the episode
+    # The four fields below are `null` when they were NOT computed (the compact entries of `recent_closed`); never a false zero.
+    reports: list[SummaryReport] | None = None   # only the reports the viewer may see, oldest first
+    reports_complete: bool | None = None         # False when the episode has reports the viewer cannot see
+    my_minutes_total: int | None = None
+    person_minutes_total: int | None = None      # only when the viewer sees EVERY labor row of EVERY report of the episode
     stats_cutoff: datetime         # the instant «end of the previous day» used for `counted_downtime_minutes`
 
 
@@ -49,6 +50,6 @@ class StoppedItem(BaseModel):
 
 class EquipmentFailureState(BaseModel):
     equipment: EquipmentRef
-    state: str  # STOPPED / OK
-    open_episode: EpisodeSummary | None
+    state: str  # STOPPED / OK: whether an episode is open at all, independent of the viewer's right to its details
+    open_episode: EpisodeSummary | None  # null while STOPPED when the open episode belongs to a group the viewer cannot see
     recent_closed: list[EpisodeSummary]  # newest first, at most 5, reports omitted for brevity

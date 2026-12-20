@@ -140,7 +140,9 @@ async def test_labor_is_visible_exactly_as_in_the_reports_list(api, db, world, k
     # the opening report (created by ali, nobody on it) is fully visible to him but the restore is not -> no episode total
     for who in ("exp", "boss", "aud"):
         assert restore(view[who])["total_minutes"] == 150 and view[who]["person_minutes_total"] == 150, who
-    assert "participants" not in restore(view["bob"]) and "90" not in str(view["ali"]).replace("'my_minutes': 60", "")
+    assert "participants" not in restore(view["bob"]) and "participants" not in view["ali"]
+    assert [r["my_minutes"] for r in view["ali"]["reports"]] == [0, 60] or [r["my_minutes"] for r in view["ali"]["reports"]] == [None, 60]
+    assert all(r["total_minutes"] is None for r in view["bob"]["reports"] if r["episode_role"] == "RESTORE")
 
 
 async def test_a_user_sees_a_total_only_when_he_created_every_report(api, db, world, kinds):
@@ -185,7 +187,9 @@ async def test_equipment_state_ok_stopped_and_recent(api, db, world, kinds):
     await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=0.5))
     s = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "ali")).json()
     assert s["state"] == "STOPPED" and s["open_episode"]["is_open"] and len(s["recent_closed"]) == 1
-    assert s["recent_closed"][0]["reports"] == [] and s["recent_closed"][0]["downtime_minutes"] >= 0
+    compact = s["recent_closed"][0]  # not computed means null, never a false zero or a false «incomplete»
+    assert compact["reports"] is None and compact["reports_complete"] is None and compact["my_minutes_total"] is None
+    assert compact["person_minutes_total"] is None and compact["downtime_minutes"] >= 0
     assert [x["episode_role"] for x in s["open_episode"]["reports"]] == ["OPEN"]
 
 
@@ -211,3 +215,39 @@ async def test_chips_keep_their_order_so_the_first_is_the_main_one(api, db, worl
     names = lambda chips: [c["name"] or c["text"] for c in chips]  # noqa: E731
     assert names((await api.get(f"/failure-summary/episodes/{ep}", "ali")).json()["causes"]) == ["خارج شدن از تنظیم", "صدای غیرعادی", "خرابی قطعه"]
     assert names((await api.get("/failure-summary/stopped", "ali")).json()[0]["causes"]) == ["خارج شدن از تنظیم", "صدای غیرعادی", "خرابی قطعه"]
+
+
+async def test_a_hidden_open_episode_still_makes_the_equipment_stopped(api, db, world, kinds):
+    ep = (await post(api, "ali", fb(world, kinds, "STOPPED", people=False)))["episode_id"]
+    await db.execute(update(m.Equipment).where(m.Equipment.id == world.e1.id).values(group_id=world.door.id))  # management moved it
+    await db.commit()
+    s = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "omid")).json()  # a DOOR viewer: equipment yes, episode (ELV) no
+    assert s["state"] == "STOPPED" and s["open_episode"] is None and s["recent_closed"] == []
+    assert (await api.get(f"/failure-summary/episodes/{ep}", "omid")).status_code == 404
+    assert (await api.get(f"/failure-summary/equipment/{world.e1.id}", "boss")).json()["open_episode"]["id"] == ep
+
+
+async def test_an_episode_is_never_both_open_and_recently_closed(api, db, world, kinds):
+    await stopped_and_restored(api, world, kinds)
+    await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=0.5))
+    s = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "boss")).json()
+    assert s["open_episode"]["id"] not in [x["id"] for x in s["recent_closed"]] and len(s["recent_closed"]) == 1
+
+
+async def test_a_summary_is_rebuilt_when_the_episode_changed_between_the_reads(api, db, world, kinds, monkeypatch):
+    ep = (await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=6)))["episode_id"]
+    builds, real_build, real_fp = [], fs._build, fs._fingerprint
+    calls = {"n": 0}
+
+    async def fake_fp(db_, ids):  # the first «after» fingerprint differs: a writer committed in between
+        calls["n"] += 1
+        return ((0, None, 99),) if calls["n"] == 2 else await real_fp(db_, ids)
+
+    async def spy(*a, **k):
+        builds.append(1)
+        return await real_build(*a, **k)
+
+    monkeypatch.setattr(fs, "_fingerprint", fake_fp)
+    monkeypatch.setattr(fs, "_build", spy)
+    assert (await api.get(f"/failure-summary/episodes/{ep}", "boss")).status_code == 200
+    assert len(builds) == 2

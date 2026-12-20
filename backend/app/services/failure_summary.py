@@ -8,7 +8,8 @@ Visibility (decided in the query, never by the UI; Handoff, Section 3 «Failure 
     where the reports list would give them, and always his own row. `person_minutes_total` exists only when EVERY report
     of the episode is visible AND fully labor-visible to the viewer; otherwise `None` (a partial sum would mislead and
     would leak the size of hidden work). A USER therefore sees only `my_minutes_total` of reports he is part of.
-  * No mobile numbers, no participant names: the summary carries no participant rows at all.
+  * No mobile numbers and no participant rows or names: a report row carries its creator exactly as the reports list does
+    (the viewer may see that report anyway).
 
 Open episodes (Supervisor, 2026-12-20): the list and the equipment page show the stop «until now»
 (`downtime_so_far_minutes`); statistics may use only `counted_downtime_minutes`, which stops at the end of the previous
@@ -79,8 +80,37 @@ def _figures(ep: FailureEpisode, hours: OperatingHours, now: datetime, cutoff: d
             "counted_downtime_minutes": downtime_minutes(ep.started_at, cutoff, hours)}
 
 
+async def _fingerprint(db: AsyncSession, ids: list[int]) -> tuple:
+    """What can change under a reader between its separate reads: each episode's end and its number of active reports."""
+    if not ids:
+        return ()
+    ends = dict((await db.execute(select(FailureEpisode.id, FailureEpisode.ended_at).where(FailureEpisode.id.in_(ids)))).all())
+    counts = dict((await db.execute(select(Report.episode_id, func.count()).where(Report.episode_id.in_(ids), Report.is_active.is_(True))
+                                    .group_by(Report.episode_id))).all())
+    return tuple((i, ends.get(i), counts.get(i, 0)) for i in sorted(ids))
+
+
 async def _episodes_with_context(db: AsyncSession, principal: Principal, episodes: list[FailureEpisode], *,
                                  with_reports: bool) -> list[dict]:
+    """Build the summaries from several reads and publish them only if nothing changed meanwhile (the reads are not one
+    snapshot under default isolation): compare a fingerprint taken before with one taken after and retry a few times, so a
+    response never shows an open episode beside its committed RESTORE report, nor a «complete» flag that was true only for
+    an older read. After the last retry the latest build is returned (a writer would have to commit on every attempt)."""
+    ids = [e.id for e in episodes]
+    out: list[dict] = []
+    for _ in range(3):
+        before = await _fingerprint(db, ids)
+        out = await _build(db, principal, episodes, with_reports=with_reports)
+        if await _fingerprint(db, ids) == before:
+            return out
+        if ids:
+            episodes = list((await db.execute(select(FailureEpisode).where(FailureEpisode.id.in_(ids)).order_by(FailureEpisode.started_at, FailureEpisode.id)
+                                              .execution_options(populate_existing=True))).scalars())
+    return out
+
+
+async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureEpisode], *,
+                 with_reports: bool) -> list[dict]:
     hours, now = await get_operating_hours(db), utcnow()
     cutoff = stats_cutoff(now)
     chips = await _chips(db, [e.id for e in episodes])
@@ -142,13 +172,18 @@ async def equipment_state(db: AsyncSession, principal: Principal, equipment_id: 
     row = (await db.execute(apply_equipment_scope(select(Equipment).where(Equipment.id == equipment_id), principal))).scalar_one_or_none()
     if row is None:
         raise DomainError("equipment_not_found", 404)
-    base = select(FailureEpisode).where(FailureEpisode.equipment_id == row.id, _episode_visible(principal))
-    open_ep = (await db.execute(base.where(FailureEpisode.ended_at.is_(None)))).scalar_one_or_none()
-    closed = list((await db.execute(base.where(FailureEpisode.ended_at.is_not(None))
-                                    .order_by(FailureEpisode.started_at.desc(), FailureEpisode.id.desc()).limit(RECENT_CLOSED))).scalars())
-    opened = (await _episodes_with_context(db, principal, [open_ep], with_reports=True))[0] if open_ep else None
+    # ONE read of the latest episodes (no visibility filter) so an episode cannot be both «open» and «recently closed», and so a
+    # hidden open episode still makes the equipment «STOPPED»; episodes do not overlap, so the open one is the newest.
+    latest = list((await db.execute(select(FailureEpisode).where(FailureEpisode.equipment_id == row.id)
+                                    .order_by(FailureEpisode.started_at.desc(), FailureEpisode.id.desc()).limit(RECENT_CLOSED + 1))).scalars())
+    scope = principal.scope(C.REPORT_VIEW)
+    can = lambda e: scope is Scope.ALL or (scope is Scope.GROUPS and e.group_id in principal.group_ids)  # noqa: E731
+    open_any = next((e for e in latest if e.ended_at is None), None)
+    opened = (await _episodes_with_context(db, principal, [open_any], with_reports=True))[0] if open_any and can(open_any) else None
+    closed = [e for e in latest if e.ended_at is not None and can(e)][:RECENT_CLOSED]
     recent = await _episodes_with_context(db, principal, closed, with_reports=False) if closed else []
     for r in recent:
-        r.update(reports=[], reports_complete=False, my_minutes_total=0, person_minutes_total=None)
-    return {"equipment": {"id": row.id, "code": row.equipment_code}, "state": "STOPPED" if opened else "OK",
+        r.update(reports=None, reports_complete=None, my_minutes_total=None, person_minutes_total=None)
+    state = "STOPPED" if open_any is not None else "OK"
+    return {"equipment": {"id": row.id, "code": row.equipment_code}, "state": state,
             "open_episode": opened, "recent_closed": recent}
