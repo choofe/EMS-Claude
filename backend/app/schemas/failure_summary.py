@@ -1,0 +1,55 @@
+"""Read models of the failure summary (redesign-failure-summary). Nothing here is stored: every field is derived."""
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from app.schemas.episodes import EpisodeChipOut
+from app.schemas.report_views import EquipmentRef, GroupRef, ReportListItem
+
+
+class SummaryReport(ReportListItem):
+    episode_role: str  # OPEN / SESSION / RESTORE / INSTANT
+
+
+class EpisodeSummary(BaseModel):
+    id: int
+    equipment: EquipmentRef
+    group: GroupRef
+    started_at: datetime
+    ended_at: datetime | None
+    is_open: bool
+    start_entered_at_restore: bool
+    # Operating-hours downtime. Closed: the whole episode. Open: `downtime_so_far_minutes` runs up to NOW (display only,
+    # label it «تا اکنون»); `counted_downtime_minutes` runs only up to the end of the previous Tehran day (what statistics may
+    # use: today's reports may still close it). A closed episode has both equal.
+    downtime_minutes: int
+    downtime_so_far_minutes: int | None = None
+    counted_downtime_minutes: int
+    causes: list[EpisodeChipOut]   # first = main
+    actions: list[EpisodeChipOut]
+    # The four fields below are `null` when they were NOT computed (the compact entries of `recent_closed`); never a false zero.
+    reports: list[SummaryReport] | None = None   # only the reports the viewer may see, oldest first
+    reports_complete: bool | None = None         # False when the episode has reports the viewer cannot see
+    my_minutes_total: int | None = None
+    person_minutes_total: int | None = None      # only when the viewer sees EVERY labor row of EVERY report of the episode
+    stats_cutoff: datetime         # the instant «end of the previous day» used for `counted_downtime_minutes`
+
+
+class StoppedItem(BaseModel):
+    id: int
+    equipment: EquipmentRef
+    group: GroupRef
+    started_at: datetime
+    start_entered_at_restore: bool
+    downtime_so_far_minutes: int
+    counted_downtime_minutes: int
+    causes: list[EpisodeChipOut]
+    opening_report: dict | None   # {id, report_number} when the viewer may see it
+    stats_cutoff: datetime
+
+
+class EquipmentFailureState(BaseModel):
+    equipment: EquipmentRef
+    state: str  # STOPPED / OK: whether an episode is open at all, independent of the viewer's right to its details
+    open_episode: EpisodeSummary | None  # null while STOPPED when the open episode belongs to a group the viewer cannot see
+    recent_closed: list[EpisodeSummary]  # newest first, at most 5, reports omitted for brevity

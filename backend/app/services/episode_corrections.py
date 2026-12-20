@@ -100,9 +100,11 @@ async def read_episode(db: AsyncSession, episode_id: int) -> dict:
     return await _view(db, episode, await get_operating_hours(db))
 
 
-async def _coverage_violations(db: AsyncSession, episode_id: int, new_start: datetime, new_end: datetime | None,
-                               *, check_start: bool, check_end: bool) -> list[dict]:
-    """Reports of the episode whose work session would fall outside [new_start, new_end]."""
+async def _coverage_violations(db: AsyncSession, episode_id: int, new_start: datetime, new_end: datetime | None) -> list[dict]:
+    """Reports of the episode whose work session would fall outside [new_start, new_end].
+
+    BOTH boundaries are always checked when any time is corrected, so a legacy episode whose unchanged boundary is already
+    invalid (closed by an older writer before an attached session ended) is not carried through a one-sided correction."""
     rows = (await db.execute(select(Report.id, Report.report_number, Report.event_datetime, Report.ended_at)
                              .where(Report.episode_id == episode_id).order_by(Report.id))).all()
     minutes = dict((await db.execute(select(ReportParticipant.report_id, func.sum(ReportParticipant.minutes))
@@ -112,8 +114,8 @@ async def _coverage_violations(db: AsyncSession, episode_id: int, new_start: dat
     for r in rows:
         begin = _utc(r.event_datetime)
         finish = _utc(r.ended_at) if r.ended_at else begin  # a session without an end counts as its start
-        sides = [s for s, hit in (("START", check_start and begin < new_start),
-                                  ("END", check_end and new_end is not None and finish > new_end)) if hit]
+        sides = [s for s, hit in (("START", begin < new_start),
+                                  ("END", new_end is not None and finish > new_end)) if hit]
         if sides:
             bad.append({"report_id": r.id, "report_number": r.report_number, "started_at": begin.isoformat(),
                         "ended_at": _utc(r.ended_at).isoformat() if r.ended_at else None,
@@ -166,7 +168,7 @@ async def correct_episode(db: AsyncSession, *, actor_id: int, episode_id: int, b
             clash = clash.where(FailureEpisode.started_at < new_end)
         if (await db.execute(clash.limit(1))).first():
             raise DomainError("episode_overlap", 422)
-        bad = await _coverage_violations(db, episode.id, new_start, new_end, check_start=start_changed, check_end=end_changed)
+        bad = await _coverage_violations(db, episode.id, new_start, new_end)
         if bad:
             raise DomainError("episode_excludes_reports", 422, total=len(bad), reports=bad)  # all of them: `total` must reconcile
 
