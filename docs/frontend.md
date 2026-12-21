@@ -148,3 +148,19 @@ All of it is in the users page row menu (MANAGEMENT only; AUDITOR sees no menu).
 - **«وضعیت و ورود»** (`StatusDialog`, never for oneself) — two separate switches, each acting at once and each with its own «؟»: «وضعیت فرد» (active/inactive) and «ورود به سامانه» (on/off; only for a person with an account; an inactive person shows the text «فرد غیرفعال است، ورود ندارد» instead). The old «غیرفعال‌سازی» menu item and its confirm dialog were replaced by it.
 
 Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser: `ReasonFields`. Persian messages added for `reason_required`, `reason_note_required`, `invalid_reason_note`, `user_has_no_profile`. Tests: `pages/users/usersEdit.test.tsx`.
+
+## Episode screens (`redesign-failure-screens`)
+
+Read-only screens over the failure summary API (`/failure-summary`, see `report-creation.md`); no backend change.
+
+- `/stopped` — «تجهیزات متوقف»: open episodes the viewer may see, oldest first, with the stop «تا اکنون» (display only) and the
+  chips (first chip = main cause, shown filled). Menu item for every role.
+- `/episodes/:id` — one episode: times, downtime, causes/actions, and its reports in time order. A row shows the report number,
+  its role (شروع توقف / فعالیت / رفع خرابی / رفع در محل), the start and the creator, nothing else. A report with `restricted: true`
+  (a USER looking at a colleague's report) opens `ReportDescriptionDialog`: the description only, plus «برای شما N دقیقه کار ثبت شده»
+  when he took part (his own row of `participants`); any other report links to `/reports/:id`. «جمع ساعت کار» is shown only when
+  the server sends `person_minutes_total`; `reports_complete === false` shows a notice.
+- `EquipmentFailureCard` — above the history of one equipment (`/reports?equipment_id=`): working / stopped since…, a link to the open
+  episode and the last 5 closed ones. A STOPPED state without an open episode means the viewer may not see it (stated, not invented).
+  A failed load hides the card; the history keeps working.
+- Not here: the button «افزودن گزارش فعالیت/رفع» on an open episode (needs `redesign-form`).

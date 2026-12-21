@@ -12,6 +12,7 @@ import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import ImportIcon from "@mui/icons-material/UploadFileOutlined";
+import StoppedIcon from "@mui/icons-material/ReportProblemOutlined";
 import ListIcon from "@mui/icons-material/ListAltOutlined";
 import ReportIcon from "@mui/icons-material/EditNoteOutlined";
 import AccountIcon from "@mui/icons-material/AccountCircleOutlined";
@@ -44,6 +45,7 @@ export function AppShell() {
     ...(canViewAdmin(user) ? [{ to: "/users", label: "کاربران", icon: <PeopleIcon /> }] : []),
     { to: "/reports", label: "گزارش‌ها", icon: <ListIcon /> },
     ...(canReport(user) ? [{ to: "/reports/new", label: "ثبت گزارش", icon: <ReportIcon /> }] : []),
+    { to: "/stopped", label: "تجهیزات متوقف", icon: <StoppedIcon /> },
     { to: "/groups", label: "گروه‌ها", icon: <GroupsIcon /> },
     { to: "/equipment", label: "تجهیزات", icon: <BuildIcon /> },
     ...(isManagement(user) ? [{ group: true as const, to: "#import", label: "ورود گروهی", icon: <ImportIcon /> }] : []),

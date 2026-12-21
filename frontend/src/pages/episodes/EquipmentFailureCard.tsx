@@ -1,0 +1,39 @@
+import { Alert, Chip, Paper, Stack, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
+import { failureSummaryApi } from "../../api/resources";
+import { formatJalaliDateTime } from "../../lib/dates";
+import { downtimeText } from "../../lib/episodes";
+import { useLoad } from "../../lib/useLoad";
+import { EpisodeChips } from "./EpisodeChips";
+
+/**
+ * Failure state of one equipment (shown above its history): working / stopped since…, and its last episodes the viewer may
+ * see. A failed load is silent: the history below must keep working without it.
+ */
+export function EquipmentFailureCard({ equipmentId }: { equipmentId: number }) {
+  const { data } = useLoad(() => failureSummaryApi.equipment(equipmentId).catch(() => null), [equipmentId]);
+  if (!data) return null;
+  const open = data.open_episode;
+  return (
+    <Paper variant="outlined" sx={{ p: 1.5, mb: 1.5 }} aria-label="وضعیت خرابی تجهیز">
+      <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+        {data.state === "OK" ? <Chip size="small" color="success" label="در حال کار" /> : <Chip size="small" color="error" label="متوقف" />}
+        {open && <Typography variant="body2">از {formatJalaliDateTime(open.started_at)} ({downtimeText(open)}) · <RouterLink to={`/episodes/${open.id}`}>جزئیات توقف</RouterLink></Typography>}
+        {data.state === "STOPPED" && !open && <Typography variant="body2" color="text.secondary">جزئیات این توقف برای شما قابل نمایش نیست.</Typography>}
+      </Stack>
+      {data.recent_closed.length > 0 && (
+        <Stack gap={0.5} sx={{ mt: 1 }}>
+          <Typography variant="caption" color="text.secondary">آخرین توقف‌ها</Typography>
+          {data.recent_closed.map((ep) => (
+            <Stack key={ep.id} direction="row" gap={1} alignItems="center" flexWrap="wrap">
+              <RouterLink to={`/episodes/${ep.id}`}>{formatJalaliDateTime(ep.started_at)}</RouterLink>
+              <Typography variant="body2">{downtimeText(ep)}</Typography>
+              <EpisodeChips chips={ep.causes} />
+            </Stack>
+          ))}
+        </Stack>
+      )}
+      {data.recent_closed.length === 0 && data.state === "OK" && <Alert severity="info" sx={{ mt: 1 }} icon={false}>توقفی برای نمایش ثبت نشده است.</Alert>}
+    </Paper>
+  );
+}

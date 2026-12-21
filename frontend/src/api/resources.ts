@@ -1,5 +1,5 @@
 import { request } from "./http";
-import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+import type { Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -149,4 +149,10 @@ export const reportsApi = {
   updateDraft: (id: number, payload: DraftPayload, version: number) =>
     request<Draft>(`/reports/drafts/${id}`, { method: "PUT", body: { payload, version } }),
   deleteDraft: (id: number, signal?: AbortSignal) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal }),
+};
+
+export const failureSummaryApi = {
+  stopped: () => request<StoppedItem[]>("/failure-summary/stopped"),
+  episode: (id: number) => request<EpisodeSummary>(`/failure-summary/episodes/${id}`),
+  equipment: (id: number) => request<EquipmentFailureState>(`/failure-summary/equipment/${id}`),
 };

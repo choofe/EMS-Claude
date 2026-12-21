@@ -18,6 +18,8 @@ import { ReportDetailPage } from "./pages/reports/ReportDetailPage";
 import { ReportsListPage } from "./pages/reports/ReportsListPage";
 import { ReportTypesPage } from "./pages/ReportTypesPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { EpisodeDetailPage } from "./pages/episodes/EpisodeDetailPage";
+import { StoppedEquipmentPage } from "./pages/episodes/StoppedEquipmentPage";
 import { UsersPage } from "./pages/UsersPage";
 import { rtlCache } from "./theme/rtl";
 import { theme } from "./theme/theme";
@@ -37,6 +39,8 @@ export function AppRoutes() {
         <Route path="/dashboard" element={<RequireRole check="admin-view"><DashboardPage /></RequireRole>} />
         <Route path="/reports" element={<ReportsListPage />} />
         <Route path="/reports/:id" element={<ReportDetailPage />} />
+        <Route path="/stopped" element={<StoppedEquipmentPage />} />
+        <Route path="/episodes/:id" element={<EpisodeDetailPage />} />
         <Route path="/users" element={<RequireRole check="admin-view"><UsersPage /></RequireRole>} />
         <Route path="/groups" element={<GroupsPage />} />
         <Route path="/equipment" element={<EquipmentPage />} />
