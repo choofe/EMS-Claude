@@ -25,7 +25,7 @@ export function EpisodeDetailPage() {
   const { data, error, loading } = useLoad(() => (valid ? failureSummaryApi.episode(id) : Promise.reject(new Error("bad id"))), [id]);
   const [openReport, setOpenReport] = useState<number | null>(null);
   useEffect(() => setOpenReport(null), [id]);   // a selection belongs to the episode that supplied it
-  const e = data && data.id === id ? data : null;
+  const e = data && data.id === id && !error ? data : null;   // `useLoad` keeps the last data after a failed reload: never show it as current
   const back = <Button component={RouterLink} to="/stopped">تجهیزات متوقف</Button>;
   if (!valid) return <><PageHeader title="توقف" actions={back} /><Alert severity="error">توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.</Alert></>;
   if (loading || (!e && !error)) return <Loading />;

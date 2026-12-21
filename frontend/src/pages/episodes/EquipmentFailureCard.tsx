@@ -1,6 +1,7 @@
 import { Alert, Chip, Paper, Stack, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
 import { failureSummaryApi } from "../../api/resources";
+import { Ltr } from "../../components/common";
 import { formatJalaliDateTime } from "../../lib/dates";
 import { downtimeText } from "../../lib/episodes";
 import { useLoad } from "../../lib/useLoad";
@@ -17,6 +18,7 @@ export function EquipmentFailureCard({ equipmentId }: { equipmentId: number }) {
   return (
     <Paper variant="outlined" sx={{ p: 1.5, mb: 1.5 }} aria-label="وضعیت خرابی تجهیز">
       <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+        <Typography variant="body2" fontWeight={600}><Ltr>{data.equipment.code}</Ltr></Typography>   {/* the server's identity of this card, not the URL's label */}
         {data.state === "OK" ? <Chip size="small" color="success" label="در حال کار" /> : <Chip size="small" color="error" label="متوقف" />}
         {open && <Typography variant="body2">از {formatJalaliDateTime(open.started_at)} ({downtimeText(open)}) · <RouterLink to={`/episodes/${open.id}`}>جزئیات توقف</RouterLink></Typography>}
         {data.state === "STOPPED" && !open && <Typography variant="body2" color="text.secondary">جزئیات این توقف برای شما قابل نمایش نیست.</Typography>}

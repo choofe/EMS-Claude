@@ -96,6 +96,25 @@ describe("episode detail", () => {
     expect(await screen.findByText("توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.")).toBeInTheDocument();   // localized, not «خطا (episode_not_found)»
   });
 
+  it("a failed reload of the same episode never shows its earlier details as current", async () => {
+    let calls9 = 0;
+    mockFetch({
+      "GET /failure-summary/episodes/9": () => (++calls9 === 1 ? json(200, episode({ reports: [] })) : json(500, { detail: "boom" })),
+      "GET /failure-summary/episodes/10": () => json(500, { detail: "boom" }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/episodes/9"]}>
+        <Routes><Route path="/episodes/:id" element={<><EpisodeDetailPage /><Link to="/episodes/10">to10</Link><Link to="/episodes/9">to9</Link></>} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("شروع توقف")).toBeInTheDocument();   // loaded once: `useLoad` now holds it as `data`
+    await userEvent.click(screen.getByText("to10"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("to9"));                        // same id as the held data, but this load fails
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("شروع توقف")).not.toBeInTheDocument();
+  });
+
   it("closes the report dialog when the route moves to another episode (the selection belongs to the episode that supplied it)", async () => {
     const m = mockFetch({
       "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [restricted] })),
@@ -157,6 +176,7 @@ describe("equipment failure card on the history of one equipment", () => {
     renderApp("/reports?equipment_id=5&equipment=ELV-5");
     const card = await screen.findByLabelText("وضعیت خرابی تجهیز");
     expect(within(card).getByText("متوقف")).toBeInTheDocument();
+    expect(within(card).getByText("ELV-5")).toBeInTheDocument();   // the card names the equipment itself
     expect(within(card).getByRole("link", { name: "جزئیات توقف" })).toHaveAttribute("href", "/episodes/9");
     expect(within(card).getByText("۱ ساعت")).toBeInTheDocument();
   });
