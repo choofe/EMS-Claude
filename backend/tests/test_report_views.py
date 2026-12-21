@@ -159,7 +159,7 @@ async def test_cursor_pagination_has_no_gaps_or_repeats_with_equal_times(db, api
 
 
 async def test_sort_and_cursor_validation(api, data):
-    assert (await api.get("/reports?sort_by=created_at", "ali")).status_code == 200
+    assert (await api.get("/reports?sort_by=created_at", "exp")).status_code == 200  # a USER may not (see the hidden-creation-time test)
     assert (await api.get("/reports?sort_by=description", "ali")).status_code == 422
     assert (await api.get("/reports?cursor=not-a-cursor", "ali")).status_code == 422
     assert (await api.get("/reports?limit=0", "ali")).status_code == 422
@@ -214,8 +214,11 @@ async def test_list_never_carries_other_peoples_minutes_for_a_user(api, data):
 HIDDEN = ("created_at", "ended_at", "is_locked", "my_minutes", "total_minutes", "people_count")
 
 
-async def test_a_colleagues_report_is_restricted_for_a_user_everywhere(api, data):
+async def test_a_colleagues_report_is_restricted_for_a_user_everywhere(db, api, data):
     """redesign-visibility: start + end would reveal working hours, so a USER gets identification and description only."""
+    data.x1.is_locked = True
+    data.x1.locked_at = T0 + timedelta(days=2, hours=5)   # a populated value, so the mask is observable
+    await db.commit()
     detail = (await api.get(f"/reports/{data.x1.id}", "ali")).json()  # created by exp
     listed = next(i for i in (await api.get("/reports", "ali")).json()["items"] if i["id"] == data.x1.id)
     history = next(i for i in (await api.get(f"/reports?equipment_id={data.e1.id}", "ali")).json()["items"] if i["id"] == data.x1.id)
@@ -240,3 +243,14 @@ async def test_expert_management_and_auditor_are_never_restricted(api, data):
         row = (await api.get(f"/reports/{data.x1.id}", who)).json()
         assert row["restricted"] is False and row["ended_at"] and row["created_at"] and row["total_minutes"] == 75, who
         assert row["people_count"] == 3 and row["participants_complete"] is True, who
+
+
+async def test_a_user_cannot_sort_by_the_hidden_creation_time(api, data):
+    """The cursor would carry the hidden creation time (and a crafted cursor can bisect it): the sort is refused for a USER."""
+    r = await api.get("/reports?sort_by=created_at&limit=1", "ali")
+    assert r.status_code == 422 and r.json()["detail"] == "invalid_sort"
+    cols = {c["key"]: c for c in (await api.get("/reports/columns", "ali")).json()}
+    assert cols["created_at"]["sortable"] is False and cols["event_datetime"]["sortable"] is True
+    for who in ("exp", "boss", "aud"):
+        assert (await api.get("/reports?sort_by=created_at&limit=1", who)).status_code == 200, who
+        assert {c["key"]: c for c in (await api.get("/reports/columns", who)).json()}["created_at"]["sortable"] is True

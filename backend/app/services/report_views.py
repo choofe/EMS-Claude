@@ -22,7 +22,7 @@ from app.core.errors import DomainError
 from app.core.permissions import Capability as C, Principal, Scope
 from app.models import Equipment, Group, Report, ReportParticipant, ReportType, User
 from app.services.queries import LIKE_ESCAPE, contains_pattern
-from app.services.report_columns import SORTABLE
+from app.services.report_columns import SORTABLE, can_sort_by
 
 DEFAULT_PAGE = 25
 MAX_PAGE = 100
@@ -112,7 +112,7 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
                        equipment_id: int | None = None, equipment_code: str | None = None, created_by: int | None = None,
                        general_only: bool = False, report_number: str | None = None, q: str | None = None,
                        mine: bool = False) -> dict:
-    if sort_by not in SORTABLE:
+    if sort_by not in SORTABLE or not can_sort_by(principal, sort_by):
         raise DomainError("invalid_sort", 422)
     limit = max(1, min(limit, MAX_PAGE))
     where = [_visible(principal)]
