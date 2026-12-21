@@ -12,7 +12,7 @@ import { EpisodeChips } from "./EpisodeChips";
  */
 export function EquipmentFailureCard({ equipmentId }: { equipmentId: number }) {
   const { data } = useLoad(() => failureSummaryApi.equipment(equipmentId).catch(() => null), [equipmentId]);
-  if (!data) return null;
+  if (!data || data.equipment.id !== equipmentId) return null;   // useLoad keeps the previous response while the next loads
   const open = data.open_episode;
   return (
     <Paper variant="outlined" sx={{ p: 1.5, mb: 1.5 }} aria-label="وضعیت خرابی تجهیز">

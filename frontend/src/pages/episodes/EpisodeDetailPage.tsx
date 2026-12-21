@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Chip, Divider, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { failureSummaryApi } from "../../api/resources";
@@ -24,6 +24,7 @@ export function EpisodeDetailPage() {
   const valid = Number.isInteger(id) && id > 0;
   const { data, error, loading } = useLoad(() => (valid ? failureSummaryApi.episode(id) : Promise.reject(new Error("bad id"))), [id]);
   const [openReport, setOpenReport] = useState<number | null>(null);
+  useEffect(() => setOpenReport(null), [id]);   // a selection belongs to the episode that supplied it
   const e = data && data.id === id ? data : null;
   const back = <Button component={RouterLink} to="/stopped">تجهیزات متوقف</Button>;
   if (!valid) return <><PageHeader title="توقف" actions={back} /><Alert severity="error">توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.</Alert></>;

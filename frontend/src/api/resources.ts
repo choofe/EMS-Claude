@@ -151,8 +151,11 @@ export const reportsApi = {
   deleteDraft: (id: number, signal?: AbortSignal) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal }),
 };
 
+/** The most the server returns for the stopped list; a page that reaches it must say so (it has no continuation). */
+export const STOPPED_LIMIT = 200;
+
 export const failureSummaryApi = {
-  stopped: () => request<StoppedItem[]>("/failure-summary/stopped"),
+  stopped: () => request<StoppedItem[]>("/failure-summary/stopped", { query: { limit: STOPPED_LIMIT } }),
   episode: (id: number) => request<EpisodeSummary>(`/failure-summary/episodes/${id}`),
   equipment: (id: number) => request<EquipmentFailureState>(`/failure-summary/equipment/${id}`),
 };
