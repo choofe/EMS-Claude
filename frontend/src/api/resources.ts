@@ -1,5 +1,5 @@
 import { request } from "./http";
-import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+import type { Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -149,4 +149,13 @@ export const reportsApi = {
   updateDraft: (id: number, payload: DraftPayload, version: number) =>
     request<Draft>(`/reports/drafts/${id}`, { method: "PUT", body: { payload, version } }),
   deleteDraft: (id: number, signal?: AbortSignal) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal }),
+};
+
+/** The most the server returns for the stopped list; a page that reaches it must say so (it has no continuation). */
+export const STOPPED_LIMIT = 200;
+
+export const failureSummaryApi = {
+  stopped: () => request<StoppedItem[]>("/failure-summary/stopped", { query: { limit: STOPPED_LIMIT } }),
+  episode: (id: number) => request<EpisodeSummary>(`/failure-summary/episodes/${id}`),
+  equipment: (id: number) => request<EquipmentFailureState>(`/failure-summary/equipment/${id}`),
 };

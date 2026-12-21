@@ -1,0 +1,196 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Link, Route, Routes } from "react-router-dom";
+import userEvent from "@testing-library/user-event";
+import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
+import { EpisodeDetailPage } from "./EpisodeDetailPage";
+import { EquipmentFailureCard } from "./EquipmentFailureCard";
+import type { EpisodeSummary, EquipmentFailureState, ReportDetail, StoppedItem, SummaryReport } from "../../api/types";
+
+beforeEach(() => resetClientState());
+afterEach(() => resetClientState());
+
+const ts = "2026-03-20T10:00:00Z";
+const grp = { id: 1, code: "ELV", name: "آسانسور" };
+const eq = { id: 5, code: "ELV-5" };
+const base = {
+  event_datetime: ts, ended_at: null, time_unknown: false, restricted: false, created_at: ts, group: grp,
+  report_type: { id: 1, code: "FAILURE", name_fa: "خرابی", is_failure: true, kind: "FAILURE" }, equipment: eq, is_general: false,
+  creator: { id: 2, full_name: "علی رضایی" }, description_summary: "خلاصه", is_locked: false, my_minutes: null, total_minutes: null, people_count: null,
+};
+const rep = (o: Partial<SummaryReport>): SummaryReport => ({ id: 1, report_number: "05-ELV-001", episode_role: "OPEN", ...base, ...o });
+const episode = (o: Partial<EpisodeSummary> = {}): EpisodeSummary => ({
+  id: 9, equipment: eq, group: grp, started_at: ts, ended_at: null, is_open: true, start_entered_at_restore: false, downtime_minutes: 0,
+  downtime_so_far_minutes: 150, causes: [{ item_id: 1, name: "خرابی قطعه", text: null }, { item_id: null, name: null, text: "سایر مورد" }],
+  actions: [], reports: [], reports_complete: true, my_minutes_total: 0, person_minutes_total: null, ...o,
+});
+const routes = (role: string) => ({
+  "POST /auth/refresh": () => json(200, tokenBody(makeUser({ role_code: role, username: role.toLowerCase() }))),
+  "GET /reports/columns": () => json(200, [{ key: "report_number", label_fa: "شماره گزارش", default_visible: true, sortable: false }]),
+  "GET /report-types": () => json(200, []),
+  "GET /groups": () => json(200, { items: [], total: 0, limit: 100, offset: 0 }),
+});
+
+describe("stopped equipment page", () => {
+  it("lists open episodes with the time so far and links to the episode", async () => {
+    const item: StoppedItem = { id: 9, equipment: eq, group: grp, started_at: ts, start_entered_at_restore: false, downtime_so_far_minutes: 150, causes: episode().causes, opening_report: null };
+    mockFetch({ ...routes("USER"), "GET /failure-summary/stopped": () => json(200, [item]) });
+    renderApp("/stopped");
+    expect(await screen.findByText("ELV-5")).toBeInTheDocument();
+    expect(screen.getByText(/تا اکنون ۲ ساعت و ۳۰ دقیقه/)).toBeInTheDocument();
+    expect(screen.getByText("خرابی قطعه")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "مشاهده" })).toHaveAttribute("href", "/episodes/9");
+  });
+
+  it("says so when nothing is stopped", async () => {
+    mockFetch({ ...routes("USER"), "GET /failure-summary/stopped": () => json(200, []) });
+    renderApp("/stopped");
+    expect(await screen.findByText("توقف فعالی برای نمایش به شما وجود ندارد.")).toBeInTheDocument();
+  });
+});
+
+describe("episode detail", () => {
+  const restricted = rep({ id: 2, report_number: "05-ELV-002", episode_role: "RESTORE", restricted: true, created_at: null, ended_at: null, is_locked: null });
+  const own = rep({ id: 1, report_number: "05-ELV-001", episode_role: "OPEN" });
+  const detail = (): ReportDetail => ({ ...restricted, description: "شرح همکار", locked_at: null, participants: [{ user_id: 1, full_name: "من", minutes: 45, is_me: true }], participants_complete: false });
+
+  it("a USER sees only start and creator per report, opens a colleague's report as a description-only dialog with his own minutes, and sees no total", async () => {
+    const m = mockFetch({
+      ...routes("USER"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [own, restricted], reports_complete: false })),
+      "GET /reports/2": () => json(200, detail()),
+    });
+    renderApp("/episodes/9");
+    expect(await screen.findByText("05-ELV-002")).toBeInTheDocument();
+    expect(screen.queryByText("جمع ساعت کار")).not.toBeInTheDocument();
+    expect(screen.getByText("برخی گزارش‌های این توقف برای شما قابل نمایش نیست.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "05-ELV-001" })).toHaveAttribute("href", "/reports/1");   // his own report: the full page
+    await userEvent.click(screen.getByRole("button", { name: "05-ELV-002" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).getByText("شرح همکار")).toBeInTheDocument();
+    expect(within(dlg).getByText(/برای شما ۴۵ دقیقه کار در این گزارش ثبت شده است/)).toBeInTheDocument();
+    expect(m.calls.filter((c) => c.path === "/reports/2")).toHaveLength(1);
+  });
+
+  it("no footnote when he did not take part; the main chip is marked", async () => {
+    mockFetch({
+      ...routes("USER"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [restricted] })),
+      "GET /reports/2": () => json(200, { ...detail(), participants: [] }),
+    });
+    renderApp("/episodes/9");
+    await userEvent.click(await screen.findByRole("button", { name: "05-ELV-002" }));
+    expect(await screen.findByText("شرح همکار")).toBeInTheDocument();
+    expect(screen.queryByText(/برای شما/)).not.toBeInTheDocument();
+    expect(screen.getByTitle("عامل اصلی")).toHaveTextContent("خرابی قطعه");
+  });
+
+  it("shows the total labor only when the server sends it", async () => {
+    mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [own], person_minutes_total: 150 })) });
+    renderApp("/episodes/9");
+    expect(await screen.findByText("جمع ساعت کار")).toBeInTheDocument();
+    expect(screen.getByText("۲ ساعت و ۳۰ دقیقه")).toBeInTheDocument();
+  });
+
+  it("a missing or forbidden episode is an error, not a blank page", async () => {
+    mockFetch({ ...routes("USER"), "GET /failure-summary/episodes/9": () => json(404, { detail: "episode_not_found" }) });
+    renderApp("/episodes/9");
+    expect(await screen.findByText("توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.")).toBeInTheDocument();   // localized, not «خطا (episode_not_found)»
+  });
+
+  it("a failed reload of the same episode never shows its earlier details as current", async () => {
+    let calls9 = 0;
+    mockFetch({
+      "GET /failure-summary/episodes/9": () => (++calls9 === 1 ? json(200, episode({ reports: [] })) : json(500, { detail: "boom" })),
+      "GET /failure-summary/episodes/10": () => json(500, { detail: "boom" }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/episodes/9"]}>
+        <Routes><Route path="/episodes/:id" element={<><EpisodeDetailPage /><Link to="/episodes/10">to10</Link><Link to="/episodes/9">to9</Link></>} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("شروع توقف")).toBeInTheDocument();   // loaded once: `useLoad` now holds it as `data`
+    await userEvent.click(screen.getByText("to10"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("to9"));                        // same id as the held data, but this load fails
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("شروع توقف")).not.toBeInTheDocument();
+  });
+
+  it("closes the report dialog when the route moves to another episode (the selection belongs to the episode that supplied it)", async () => {
+    const m = mockFetch({
+      "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [restricted] })),
+      "GET /failure-summary/episodes/10": () => json(200, episode({ id: 10, reports: [] })),
+      "GET /reports/2": () => json(200, detail()),
+    });
+    render(
+      <MemoryRouter initialEntries={["/episodes/9"]}>
+        <Routes><Route path="/episodes/:id" element={<><EpisodeDetailPage /><Link to="/episodes/10">next</Link></>} /></Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "05-ELV-002" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");   // keep the selection state but let the link be clicked: the dialog is modal
+    await userEvent.click(await screen.findByRole("button", { name: "05-ELV-002" }));
+    await screen.findByRole("dialog");
+    await userEvent.click(screen.getByText("next", { exact: false }), { pointerEventsCheck: 0 });
+    expect(await screen.findByText("گزارشی برای نمایش نیست.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(m.calls.filter((c) => c.path === "/reports/2")).toHaveLength(2);   // no third read: nothing reopened it
+  });
+});
+
+describe("stopped list limit", () => {
+  it("asks for the supported maximum and warns when the answer reaches it", async () => {
+    const one: StoppedItem = { id: 1, equipment: eq, group: grp, started_at: ts, start_entered_at_restore: false, downtime_so_far_minutes: 5, causes: [], opening_report: null };
+    const m = mockFetch({ ...routes("USER"), "GET /failure-summary/stopped": () => json(200, Array.from({ length: 200 }, (_, i) => ({ ...one, id: i + 1 }))) });
+    renderApp("/stopped");
+    expect(await screen.findByText(/فقط قدیمی‌ترین ۲۰۰ توقف|فقط قدیمی‌ترین 200 توقف/)).toBeInTheDocument();
+    expect(m.calls.find((c) => c.path === "/failure-summary/stopped")?.query.get("limit")).toBe("200");
+  });
+});
+
+describe("equipment failure card on the history of one equipment", () => {
+  it("never shows another equipment's state under the new one while it loads", async () => {
+    const ok = (id: number, code: string, st: "OK" | "STOPPED") => ({ equipment: { id, code }, state: st, open_episode: null, recent_closed: [] });
+    let release: (r: Response) => void = () => {};
+    mockFetch({
+      "GET /failure-summary/equipment/5": () => json(200, ok(5, "ELV-5", "STOPPED")),
+      "GET /failure-summary/equipment/6": () => new Promise<Response>((r) => { release = r; }),
+    });
+    const ui = (id: number) => <MemoryRouter><EquipmentFailureCard equipmentId={id} /></MemoryRouter>;
+    const { rerender } = render(ui(5));
+    expect(await screen.findByText("متوقف")).toBeInTheDocument();
+    rerender(ui(6));
+    expect(screen.queryByLabelText("وضعیت خرابی تجهیز")).not.toBeInTheDocument();
+    release(json(200, ok(6, "ELV-6", "OK")));
+    expect(await screen.findByText("در حال کار")).toBeInTheDocument();
+  });
+
+  const state = (o: Partial<EquipmentFailureState>): EquipmentFailureState => ({ equipment: eq, state: "OK", open_episode: null, recent_closed: [], ...o });
+  const list = { "GET /reports": () => json(200, { items: [], next_cursor: null, other_group_reports_may_exist: false }) };
+
+  it("shows the stop so far with a link, and the last closed episodes", async () => {
+    mockFetch({
+      ...routes("EXPERT"), ...list,
+      "GET /failure-summary/equipment/5": () => json(200, state({ state: "STOPPED", open_episode: episode(), recent_closed: [episode({ id: 3, is_open: false, ended_at: ts, downtime_minutes: 60, downtime_so_far_minutes: null, reports: null })] })),
+    });
+    renderApp("/reports?equipment_id=5&equipment=ELV-5");
+    const card = await screen.findByLabelText("وضعیت خرابی تجهیز");
+    expect(within(card).getByText("متوقف")).toBeInTheDocument();
+    expect(within(card).getByText("ELV-5")).toBeInTheDocument();   // the card names the equipment itself
+    expect(within(card).getByRole("link", { name: "جزئیات توقف" })).toHaveAttribute("href", "/episodes/9");
+    expect(within(card).getByText("۱ ساعت")).toBeInTheDocument();
+  });
+
+  it("a hidden open episode is stated, never invented", async () => {
+    mockFetch({ ...routes("USER"), ...list, "GET /failure-summary/equipment/5": () => json(200, state({ state: "STOPPED" })) });
+    renderApp("/reports?equipment_id=5&equipment=ELV-5");
+    expect(await screen.findByText("جزئیات این توقف برای شما قابل نمایش نیست.")).toBeInTheDocument();
+  });
+
+  it("a failing summary does not break the history", async () => {
+    mockFetch({ ...routes("USER"), ...list, "GET /failure-summary/equipment/5": () => json(404, { detail: "equipment_not_found" }) });
+    renderApp("/reports?equipment_id=5&equipment=ELV-5");
+    expect(await screen.findByText("گزارشی پیدا نشد.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("وضعیت خرابی تجهیز")).not.toBeInTheDocument();
+  });
+});

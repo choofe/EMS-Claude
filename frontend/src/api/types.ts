@@ -375,3 +375,42 @@ export interface SameNameCheck {
   matches_total: number;
   matches: { full_name: string; personnel_code: number | null; group_codes: string[]; is_active: boolean; has_profile: boolean; mobile: string | null }[];
 }
+
+/** Failure summary (redesign-failure-summary, docs/report-creation.md). Rows follow the reports-list visibility rule. */
+export interface EpisodeChip { item_id: number | null; name: string | null; text: string | null }
+export interface SummaryReport extends ReportListItem { episode_role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT" }
+export interface EpisodeSummary {
+  id: number;
+  equipment: { id: number; code: string };
+  group: { id: number; code: string; name: string };
+  started_at: string;
+  ended_at: string | null;
+  is_open: boolean;
+  start_entered_at_restore: boolean;
+  downtime_minutes: number;
+  /** Open episode only: downtime up to NOW (display; label «تا اکنون»). */
+  downtime_so_far_minutes: number | null;
+  causes: EpisodeChip[];   // the first one is the main cause
+  actions: EpisodeChip[];
+  /** Null in the compact entries of `recent_closed`. */
+  reports: SummaryReport[] | null;
+  reports_complete: boolean | null;
+  my_minutes_total: number | null;
+  person_minutes_total: number | null;
+}
+export interface StoppedItem {
+  id: number;
+  equipment: { id: number; code: string };
+  group: { id: number; code: string; name: string };
+  started_at: string;
+  start_entered_at_restore: boolean;
+  downtime_so_far_minutes: number;
+  causes: EpisodeChip[];
+  opening_report: { id: number; report_number: string } | null;
+}
+export interface EquipmentFailureState {
+  equipment: { id: number; code: string };
+  state: "STOPPED" | "OK";
+  open_episode: EpisodeSummary | null;   // null while STOPPED when the viewer may not see that episode
+  recent_closed: EpisodeSummary[];
+}
