@@ -4,9 +4,9 @@ One place that says which columns exist, who may ask for them, whether they are 
 list can be sorted by them. A future per-user column choice only has to store a subset of `key`s. Hiding a column is
 COSMETIC: the API never puts into a row what the viewer may not see (see report_views), whatever columns are chosen.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from app.core.permissions import Capability as C, Principal
+from app.core.permissions import Capability as C, Principal, Scope
 
 
 @dataclass(frozen=True)
@@ -35,5 +35,14 @@ COLUMNS: tuple[Column, ...] = (
 SORTABLE = tuple(c.key for c in COLUMNS if c.sortable)
 
 
+def can_sort_by(principal: Principal, key: str) -> bool:
+    """The creation time is hidden in a colleague's report for a viewer without full labor visibility (a USER). Sorting or
+    paging by it would still let him recover that time (a crafted cursor can bisect it), so he may not sort by it."""
+    if key not in SORTABLE:
+        return False
+    return key != "created_at" or principal.scope(C.LABOR_VIEW) in (Scope.ALL, Scope.GROUPS)
+
+
 def columns_for(principal: Principal) -> list[Column]:
-    return [c for c in COLUMNS if c.capability is None or principal.can(c.capability)]
+    return [replace(c, sortable=c.sortable and can_sort_by(principal, c.key))
+            for c in COLUMNS if c.capability is None or principal.can(c.capability)]

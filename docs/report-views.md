@@ -53,4 +53,4 @@ equipment history, the detail and the failure summary alike (they all use `repor
 - The detail's `participants` still holds his OWN row (the UI shows it as «my labor time»); nobody else's.
 - `my_minutes_total` of an episode summary is computed from his own participant rows, not from the restricted rows.
 - Not restricted: the creator of the report, and EXPERT (own groups), MANAGEMENT and AUDITOR (`restricted: false`).
-- Sorting by `created_at` stays available (it reveals only the order of creation, not the time).
+- A viewer without full labor visibility (a USER) may NOT sort by `created_at` (`422 invalid_sort`; `sortable: false` in the column registry): the cursor would carry the hidden time and a crafted cursor could bisect it (CodeRabbit finding on PR #40).
