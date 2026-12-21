@@ -133,15 +133,21 @@ async def test_labor_is_visible_exactly_as_in_the_reports_list(api, db, world, k
     view = {who: (await api.get(f"/failure-summary/episodes/{ep}", who)).json() for who in ("ali", "bob", "exp", "boss", "aud")}
     restore = lambda s: next(r for r in s["reports"] if r["episode_role"] == "RESTORE")  # noqa: E731
     # a USER who is only a participant of a report created by someone else sees his OWN row and nothing else
-    assert restore(view["bob"])["my_minutes"] == 90 and restore(view["bob"])["total_minutes"] is None and restore(view["bob"])["people_count"] is None
+    assert restore(view["bob"])["my_minutes"] is None and restore(view["bob"])["total_minutes"] is None and restore(view["bob"])["people_count"] is None  # restricted row: no minutes in it
     assert view["bob"]["my_minutes_total"] == 90 and view["bob"]["person_minutes_total"] is None
-    assert restore(view["ali"])["my_minutes"] == 60 and restore(view["ali"])["total_minutes"] is None  # he did not create it
+    assert restore(view["ali"])["my_minutes"] is None and restore(view["ali"])["total_minutes"] is None  # he did not create it
     assert view["ali"]["person_minutes_total"] is None
     # the opening report (created by ali, nobody on it) is fully visible to him but the restore is not -> no episode total
     for who in ("exp", "boss", "aud"):
         assert restore(view[who])["total_minutes"] == 150 and view[who]["person_minutes_total"] == 150, who
     assert "participants" not in restore(view["bob"]) and "participants" not in view["ali"]
-    assert [r["my_minutes"] for r in view["ali"]["reports"]] == [0, 60] or [r["my_minutes"] for r in view["ali"]["reports"]] == [None, 60]
+    assert [r["my_minutes"] for r in view["ali"]["reports"]] == [None, None]
+    # redesign-visibility: a colleague's report carries no end time, creation time or lock state for a USER (start + end = hours)
+    for who in ("ali", "bob"):
+        row = restore(view[who])
+        assert row["restricted"] is True and row["ended_at"] is None and row["created_at"] is None and row["is_locked"] is None, who
+    assert restore(view["exp"])["restricted"] is False and restore(view["exp"])["ended_at"] is not None
+    assert next(r for r in view["ali"]["reports"] if r["episode_role"] == "OPEN")["restricted"] is False  # his own report
     assert all(r["total_minutes"] is None for r in view["bob"]["reports"] if r["episode_role"] == "RESTORE")
 
 

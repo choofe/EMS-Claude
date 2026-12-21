@@ -228,14 +228,17 @@ export interface ReportListItem {
   ended_at: string | null;
   /** Date-only report: `event_datetime` is a placeholder, show the date only. */
   time_unknown: boolean;
-  created_at: string;
+  /** Null for a `restricted` row. */
+  created_at: string | null;
+  /** True: a colleague's report seen without labor visibility; end time, creation time, lock state and minutes are null. */
+  restricted: boolean;
   group: { id: number; code: string; name: string };
   report_type: { id: number; code: string; name_fa: string; is_failure: boolean; kind: string | null };
   equipment: { id: number; code: string } | null;
   is_general: boolean;
   creator: { id: number; full_name: string };
   description_summary: string;
-  is_locked: boolean;
+  is_locked: boolean | null;
   my_minutes: number | null;
   total_minutes: number | null;
   people_count: number | null;

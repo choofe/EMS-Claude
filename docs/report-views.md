@@ -39,3 +39,18 @@ USER labor panel (own minutes in non-member groups, 60-day window) belongs to Ph
 ## Redesign `Ra` additions
 
 List items and the detail also carry `ended_at` (end of the report's work session, nullable), `time_unknown` (date-only report: `event_datetime` is a placeholder, show the date only) and `report_type.kind` (built-in kind code, `null` for manager-created types). See `report-creation.md`.
+
+## Restricted rows (`redesign-visibility`)
+
+Decided by Amin on 2026-12-20; it amends Master Prompt Sections 9, 12 and 19. A viewer who may not see all labor of a
+report (`can_see_all_labor` is false: a USER looking at a colleague's report) gets a RESTRICTED row, in the list, the
+equipment history, the detail and the failure summary alike (they all use `report_views._item`):
+
+- Present: `id`, `report_number`, `event_datetime`, `time_unknown`, `group`, `report_type`, `equipment`, `is_general`,
+  `creator`, `description_summary` (and `description` in the detail), `restricted: true`.
+- `null`: `created_at`, `ended_at`, `is_locked`, `locked_at`, `my_minutes`, `total_minutes`, `people_count`. The start
+  together with the end, or with the creation time, would let him estimate working hours.
+- The detail's `participants` still holds his OWN row (the UI shows it as «my labor time»); nobody else's.
+- `my_minutes_total` of an episode summary is computed from his own participant rows, not from the restricted rows.
+- Not restricted: the creator of the report, and EXPERT (own groups), MANAGEMENT and AUDITOR (`restricted: false`).
+- A viewer without full labor visibility (a USER) may NOT sort by `created_at` (`422 invalid_sort`; `sortable: false` in the column registry): the cursor would carry the hidden time and a crafted cursor could bisect it (CodeRabbit finding on PR #40).
