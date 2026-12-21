@@ -142,7 +142,8 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
             full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible)
             complete = len(visible) == total_counts.get(ep.id, 0)
             item.update(reports=rows, reports_complete=complete,
-                        my_minutes_total=sum(x["my_minutes"] or 0 for x in rows),
+                        # the viewer's OWN minutes only (his footnote), taken from his own participant rows: a restricted row carries none
+                        my_minutes_total=sum(p.minutes for r in visible for p in parts[r.id] if p.user_id == principal.user_id),
                         person_minutes_total=sum(x["total_minutes"] for x in rows) if complete and full else None)
         out.append(item)
     return out

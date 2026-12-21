@@ -32,8 +32,8 @@ class ReportListItem(BaseModel):
     id: int
     report_number: str
     event_datetime: datetime
-    created_at: datetime
-    ended_at: datetime | None = None  # end of this report's work session
+    created_at: datetime | None  # None for a `restricted` row
+    ended_at: datetime | None = None  # end of this report's work session; None for a `restricted` row
     time_unknown: bool = False  # date-only report: event_datetime is a placeholder, show the date only
     group: GroupRef
     report_type: TypeRef
@@ -41,7 +41,12 @@ class ReportListItem(BaseModel):
     is_general: bool
     creator: PersonRef
     description_summary: str
-    is_locked: bool
+    is_locked: bool | None  # None for a `restricted` row
+    # True: a colleague's report seen by a viewer who may not see its labor (a USER). Only the identifying fields and the
+    # description are filled; `created_at`, `ended_at`, `is_locked` and every minute/people field are None, because the
+    # start together with the end (or the creation time) would let him estimate working hours. His own row stays in
+    # `participants` of the detail.
+    restricted: bool = False
     my_minutes: int | None  # the viewer's own labor row, if he participates
     total_minutes: int | None  # only where the viewer may see ALL labor rows of this report
     people_count: int | None

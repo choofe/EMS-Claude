@@ -28,7 +28,7 @@ const mins = (v: number | null) => (v === null ? "—" : formatMinutes(v));
 const CELLS: Record<string, (r: ReportListItem) => ReactNode> = {
   report_number: (r) => <Button component={RouterLink} to={`/reports/${r.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.report_number}</Ltr></Button>,
   event_datetime: (r) => formatEventTime(r.event_datetime, r.time_unknown),
-  created_at: (r) => formatJalaliDateTime(r.created_at),
+  created_at: (r) => (r.created_at ? formatJalaliDateTime(r.created_at) : "—"),
   report_type: (r) => r.report_type.name_fa,
   group: (r) => r.group.name,
   equipment: (r) => (r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />),

@@ -24,8 +24,10 @@ async def make(db, number, equip, grp, creator, parts=(), day=0, **over):
 async def data(db, world):
     """ELV reports: a1 by ali (ali 60 + exp 30), x1 by exp (exp 45 + ali 20 + omid 10). DOOR report: d1 by omid (omid 15)."""
     w = world
-    w.a1 = await make(db, "05-ELV-001", w.e1, w.elv, w.ali, [(w.ali, 60), (w.exp, 30)], day=1)
-    w.x1 = await make(db, "05-ELV-002", w.e1, w.elv, w.exp, [(w.exp, 45), (w.ali, 20), (w.omid, 10)], day=2)
+    w.a1 = await make(db, "05-ELV-001", w.e1, w.elv, w.ali, [(w.ali, 60), (w.exp, 30)], day=1,
+                    ended_at=T0 + timedelta(days=1, hours=2))
+    w.x1 = await make(db, "05-ELV-002", w.e1, w.elv, w.exp, [(w.exp, 45), (w.ali, 20), (w.omid, 10)], day=2,
+                    ended_at=T0 + timedelta(days=2, hours=4))
     w.d1r = await make(db, "05-DOOR-001", w.d1, w.door, w.omid, [(w.omid, 15)], day=3)
     await db.commit()
     return w
@@ -67,9 +69,9 @@ async def test_user_sees_only_his_own_row_on_a_colleagues_report(api, data):
     body = r.json()
     assert [(p["user_id"], p["minutes"], p["is_me"]) for p in body["participants"]] == [(data.ali.id, 20, True)]
     assert body["participants_complete"] is False
-    assert body["total_minutes"] is None and body["people_count"] is None and body["my_minutes"] == 20
+    assert body["total_minutes"] is None and body["people_count"] is None and body["my_minutes"] is None  # restricted: own row only in `participants`
     row = next(i for i in (await api.get("/reports", "ali")).json()["items"] if i["id"] == data.x1.id)
-    assert row["total_minutes"] is None and row["people_count"] is None and row["my_minutes"] == 20
+    assert row["total_minutes"] is None and row["people_count"] is None and row["my_minutes"] is None
 
 
 async def test_user_sees_no_participants_when_he_is_not_in_a_colleagues_report(db, api, world):
@@ -207,3 +209,34 @@ async def test_list_never_carries_other_peoples_minutes_for_a_user(api, data):
     for item in (await api.get("/reports?limit=100", "ali")).json()["items"]:
         if item["id"] != data.a1.id:  # ali created only a1
             assert item["total_minutes"] is None and item["people_count"] is None
+
+
+HIDDEN = ("created_at", "ended_at", "is_locked", "my_minutes", "total_minutes", "people_count")
+
+
+async def test_a_colleagues_report_is_restricted_for_a_user_everywhere(api, data):
+    """redesign-visibility: start + end would reveal working hours, so a USER gets identification and description only."""
+    detail = (await api.get(f"/reports/{data.x1.id}", "ali")).json()  # created by exp
+    listed = next(i for i in (await api.get("/reports", "ali")).json()["items"] if i["id"] == data.x1.id)
+    history = next(i for i in (await api.get(f"/reports?equipment_id={data.e1.id}", "ali")).json()["items"] if i["id"] == data.x1.id)
+    for row in (detail, listed, history):
+        assert row["restricted"] is True
+        assert all(row[k] is None for k in HIDDEN), row
+        assert row["report_number"] == "05-ELV-002" and row["creator"]["id"] == data.exp.id and row["event_datetime"]
+        assert row["description_summary"]
+    assert detail["description"] and detail["locked_at"] is None
+
+
+async def test_a_users_own_report_is_complete(api, data):
+    detail = (await api.get(f"/reports/{data.a1.id}", "ali")).json()
+    listed = next(i for i in (await api.get("/reports", "ali")).json()["items"] if i["id"] == data.a1.id)
+    for row in (detail, listed):
+        assert row["restricted"] is False and row["created_at"] and row["ended_at"]
+        assert row["my_minutes"] == 60 and row["total_minutes"] == 90 and row["people_count"] == 2
+
+
+async def test_expert_management_and_auditor_are_never_restricted(api, data):
+    for who in ("exp", "boss", "aud"):
+        row = (await api.get(f"/reports/{data.x1.id}", who)).json()
+        assert row["restricted"] is False and row["ended_at"] and row["created_at"] and row["total_minutes"] == 75, who
+        assert row["people_count"] == 3 and row["participants_complete"] is True, who

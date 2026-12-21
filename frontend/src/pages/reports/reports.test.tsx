@@ -23,7 +23,7 @@ const COLUMNS = [
   col("my_minutes", "زمان من"), col("total_minutes", "جمع زمان کار", { default_visible: false }),
 ];
 const item = (o: Partial<ReportListItem> = {}): ReportListItem => ({
-  id: 1, report_number: "05-ELV-001", event_datetime: ts, ended_at: null, time_unknown: false, created_at: ts, group: { id: 1, code: "ELV", name: "آسانسور" },
+  id: 1, report_number: "05-ELV-001", event_datetime: ts, ended_at: null, time_unknown: false, restricted: false, created_at: ts, group: { id: 1, code: "ELV", name: "آسانسور" },
   report_type: { id: 5, code: "MINOR", name_fa: "خرابی جزئی", is_failure: true, kind: null }, equipment: { id: 10, code: "ELV-001" }, is_general: false,
   creator: { id: 2, full_name: "علی رضایی" }, description_summary: "تعویض فیوز", is_locked: false, my_minutes: 90, total_minutes: null, people_count: null, ...o,
 });
@@ -324,5 +324,24 @@ describe("date-only reports", () => {
     renderApp("/reports");
     expect(await screen.findByText(/۱۴۰۵\/۰۱\/۰۱ \(ساعت نامشخص\)/)).toBeInTheDocument();
     expect(screen.queryByText(/۰۸:۰۰/)).not.toBeInTheDocument();
+  });
+});
+
+describe("restricted rows (a colleague's report seen by a USER)", () => {
+  const restricted = item({ restricted: true, created_at: null, ended_at: null, is_locked: null, my_minutes: null, total_minutes: null, people_count: null });
+
+  it("renders the list without a creation time or minutes and without breaking on nulls", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports": () => json(200, page([restricted])) });
+    renderApp("/reports");
+    expect(await screen.findByText("تعویض فیوز")).toBeInTheDocument();
+    expect(screen.queryByText(/زمان من:/)).not.toBeInTheDocument();
+  });
+
+  it("renders the detail with the description and no creation time, lock chip or end time", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports/1": () => json(200, detail({ ...restricted, participants: [{ user_id: 1, full_name: "مدیر سامانه", minutes: 20, is_me: true }] })) });
+    renderApp("/reports/1");
+    expect(await screen.findByText("شرح کامل گزارش")).toBeInTheDocument();
+    expect(screen.queryByText("زمان ثبت")).not.toBeInTheDocument();
+    expect(screen.queryByText(/قفل‌شده/)).not.toBeInTheDocument();
   });
 });

@@ -4,7 +4,12 @@ Visibility is decided HERE, in the query, never by the UI:
 - report scope = `reports.group_id` (frozen snapshot) against REPORT_VIEW: GROUPS -> the caller's groups, ALL -> everything;
   a report outside it is simply absent (list) or 404 (detail). Soft-deleted reports are hidden from everybody until 7d.
 - labor rows: a viewer sees ALL rows of a report only when LABOR_VIEW allows (USER: reports he created; EXPERT: reports
-  of his groups; MANAGEMENT/AUDITOR: all). In any visible report he always sees his OWN row, and nobody else's.
+  of his groups; MANAGEMENT/AUDITOR: all). In any visible report he always sees his OWN row (in the detail), and nobody
+  else's.
+- RESTRICTED rows (redesign-visibility, Amin 2026-12-20): a viewer who may not see all labor of a report (a USER looking
+  at a colleague's report) gets only number, type, group, equipment, start, creator and the description. The end time, the
+  creation time, the lock state and every minute/people figure are None: start plus end would reveal working hours.
+  This one function (`_item`) serves the list, the detail, the equipment history and the failure summary.
 """
 import base64
 import json
@@ -68,17 +73,19 @@ def _summary(text: str) -> str:
 def _item(principal: Principal, r: Report, rows: list[ReportParticipant]) -> dict:
     mine = next((p.minutes for p in rows if p.user_id == principal.user_id), None)
     full = can_see_all_labor(principal, r.group_id, r.created_by)
+    restricted = not full
     return {
-        "id": r.id, "report_number": r.report_number, "event_datetime": r.event_datetime, "created_at": r.created_at,
-        "ended_at": r.ended_at, "time_unknown": r.time_unknown,
+        "id": r.id, "report_number": r.report_number, "event_datetime": r.event_datetime,
+        "created_at": None if restricted else r.created_at,
+        "ended_at": None if restricted else r.ended_at, "time_unknown": r.time_unknown, "restricted": restricted,
         "group": {"id": r.group.id, "code": r.group.code, "name": r.group.name},
         "report_type": {"id": r.report_type.id, "code": r.report_type.code, "name_fa": r.report_type.name_fa,
                         "is_failure": r.report_type.is_failure, "kind": r.report_type.kind},
         "equipment": {"id": r.equipment.id, "code": r.equipment.equipment_code} if r.equipment else None,
         "is_general": r.is_general,
         "creator": {"id": r.creator.id, "full_name": r.creator.full_name},
-        "description_summary": _summary(r.description), "is_locked": r.is_locked,
-        "my_minutes": mine,
+        "description_summary": _summary(r.description), "is_locked": None if restricted else r.is_locked,
+        "my_minutes": None if restricted else mine,
         "total_minutes": sum(p.minutes for p in rows) if full else None,
         "people_count": len(rows) if full else None,
     }
@@ -170,7 +177,7 @@ async def get_report(db: AsyncSession, principal: Principal, report_id: int) -> 
     full = can_see_all_labor(principal, r.group_id, r.created_by)
     shown = rows if full else [p for p in rows if p.user_id == principal.user_id]
     names = {u.id: u.full_name for u in (await db.execute(select(User).where(User.id.in_([p.user_id for p in shown])))).scalars()} if shown else {}
-    return {**_item(principal, r, rows), "description": r.description, "locked_at": r.locked_at,
+    return {**_item(principal, r, rows), "description": r.description, "locked_at": r.locked_at if full else None,
             "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes,
                               "is_me": p.user_id == principal.user_id} for p in sorted(shown, key=lambda p: names[p.user_id])],
             "participants_complete": full}

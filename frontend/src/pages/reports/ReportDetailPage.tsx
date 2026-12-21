@@ -44,7 +44,7 @@ export function ReportDetailPage() {
         <Field label="گروه">{r.group.name} (<Ltr>{r.group.code}</Ltr>)</Field>
         <Field label="تجهیز">{r.equipment ? <Button component={RouterLink} to={`/reports?equipment_id=${r.equipment.id}&equipment=${encodeURIComponent(r.equipment.code)}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.equipment.code}</Ltr></Button> : "—"}</Field>
         <Field label="زمان رخداد">{formatEventTime(r.event_datetime, r.time_unknown)}</Field>
-        <Field label="زمان ثبت">{formatJalaliDateTime(r.created_at)}</Field>
+        {r.created_at && <Field label="زمان ثبت">{formatJalaliDateTime(r.created_at)}</Field>}
         <Field label="ثبت‌کننده">{r.creator.full_name}</Field>
         <Divider sx={{ my: 1.5 }} />
         <Typography variant="subtitle2" gutterBottom>شرح</Typography>
