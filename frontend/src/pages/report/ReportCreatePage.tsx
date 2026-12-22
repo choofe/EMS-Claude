@@ -243,8 +243,9 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   useEffect(() => {
     if (openId === undefined || !form.outcome || form.expectedEpisodeId === openId) return;
     // labor already on screen stays on screen: entered rows are never hidden silently
-    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f), outcome: "", expectedEpisodeId: null }));
-    setNotice("وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.");
+    // the chips were chosen for another stop: they must not be recorded on this one
+    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f), outcome: "", expectedEpisodeId: null, causes: [], actions: [] }));
+    setNotice(`وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.${form.causes.length + form.actions.length ? " عامل و اقدام انتخاب‌شده پاک شد." : ""}`);
   }, [openId, form.outcome, form.expectedEpisodeId]);
   const role = failureRole(type, form);
 

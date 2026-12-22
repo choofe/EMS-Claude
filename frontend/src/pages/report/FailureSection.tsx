@@ -11,7 +11,7 @@ import { needsAction, needsCause, type Chip, type FailureRole } from "./reportFo
 /** The equipment's open stop as the server sees it now. `state` is null until it is known for THIS equipment. */
 export function useFailureState(equipmentId: number | null) {
   const load = useLoad(async () => (equipmentId === null ? null : reportsApi.failureState(equipmentId)), [equipmentId]);
-  const state: FailureState | null = !load.loading && load.data?.equipment_id === equipmentId ? load.data : null;
+  const state: FailureState | null = !load.loading && !load.error && load.data?.equipment_id === equipmentId ? load.data : null;
   return { state, loading: load.loading, error: load.error, reload: load.reload };
 }
 
@@ -29,7 +29,7 @@ export function FailureSection(p: {
   const lists = useLoad(() => Promise.all([reportsApi.failureTypes(p.groupId), reportsApi.restoreActions(p.groupId)]), [p.groupId]);
   const [changed, setChanged] = useState(false);
   useEffect(() => { if (!p.outcome) setChanged(false); }, [p.outcome]);
-  if (error) return <Stack gap={1}><ErrorAlert error={error} /><Button onClick={reload}>تلاش دوباره</Button></Stack>;
+  if (error) return <Stack gap={1}><ErrorAlert error={error} />{p.errors.outcome && <Alert severity="error">{p.errors.outcome}</Alert>}<Button onClick={reload}>تلاش دوباره</Button></Stack>;
   if (loading || !state) return <Loading />;
   const open = state.open_episode;
   const labels = open ? LABELS.open : LABELS.running;

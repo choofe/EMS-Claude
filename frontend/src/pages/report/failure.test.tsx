@@ -153,9 +153,42 @@ describe("failure form page", () => {
     await submit();
     expect(await screen.findByText(/وضعیت توقف این تجهیز تغییر کرده است/)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "رفع خرابی شد" })).not.toBeChecked();
+    expect(screen.getByText(/عامل و اقدام انتخاب‌شده پاک شد/)).toBeInTheDocument();
     expect(screen.getByText(/متوقف است\./)).toBeInTheDocument();
     await submit();
     expect(await screen.findByText("وضعیت تجهیز بعد از این کار را انتخاب کنید.")).toBeInTheDocument();
+    expect(created(m)).toHaveLength(1);
+  });
+
+  it("chips chosen for one stop are not carried to the stop that replaced it", async () => {
+    routes({ "GET /reports/failure-state": () => json(200, { equipment_id: 9, open_episode: { ...openStop, id: 71 } }) },
+      { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts,
+        payload: { report_type_id: 1, equipment_id: 9, description: "ادامه", failure_outcome: "RESTORED", expected_episode_id: 70, restore_actions: [{ item_id: 1, other_text: null }] } }] });
+    renderApp("/reports/new");
+    await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی شد" }));
+    const actions = await screen.findByRole("group", { name: "اقدام رفع خرابی" });
+    expect(await within(actions).findByRole("button", { name: "+ تعویض قطعه" })).toBeInTheDocument(); // offered again, not selected
+  });
+
+  it("a failed re-read after a 409 leaves no old state to submit against", async () => {
+    let posted = false;
+    const m = routes({
+      "GET /reports/failure-state": () => (posted ? json(500, { detail: "x" }) : json(200, { equipment_id: 9, open_episode: openStop })),
+      "POST /reports": () => { posted = true; return json(409, { detail: { code: "failure_state_changed", open_episode_id: 71 } }); },
+    });
+    renderApp("/reports/new");
+    await startFailure();
+    await userEvent.click(await screen.findByRole("radio", { name: /هنوز متوقف است/ }));
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "کار");
+    await userEvent.clear(screen.getByLabelText("تاریخ رویداد (شمسی)"));
+    await userEvent.type(screen.getByLabelText("تاریخ رویداد (شمسی)"), "1404/12/27");
+    await userEvent.clear(screen.getByLabelText("ساعت رویداد"));
+    await userEvent.type(screen.getByLabelText("ساعت رویداد"), "12:00");
+    await userEvent.type(screen.getByLabelText("ساعت پایان کار"), "13:00");
+    await submit();
+    expect(await screen.findByRole("button", { name: "تلاش دوباره" })).toBeInTheDocument();
+    await submit();
+    expect(await screen.findByText(/هنوز از سرور دریافت نشده است/)).toBeInTheDocument();
     expect(created(m)).toHaveLength(1);
   });
 
