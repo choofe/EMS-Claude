@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
+import type { Draft, EntryConfig, ReportType } from "../../api/types";
+import { buildCreateBody, emptyState, fromDraftPayload, toDraftPayload, validate, type FormState } from "./reportForm";
+
+beforeEach(() => resetClientState());
+afterEach(() => resetClientState());
+
+const ts = "2026-03-20T20:30:00";
+const cfg: EntryConfig = {
+  favorites_only: false, max_favorite_people: 25, default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30,
+  max_description_length: 5000, future_tolerance_minutes: 5, groups: [{ id: 1, code: "ELV", name: "آسانسور" }],
+};
+const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 1, code: "FAILURE", name_fa: "خرابی", is_failure: true, labor_mode: "OPTIONAL", equipment_mode: "REQUIRED", help_fa: null, is_system: true, kind: "FAILURE", followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });
+const monitoring = rtype({ id: 2, code: "MONITORING", name_fa: "پایش", kind: "MONITORING", is_failure: false, labor_mode: "REQUIRED" });
+const equip = { id: 9, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, created_at: ts, updated_at: ts };
+const ali = makeUser({ id: 2, username: "ali", full_name: "علی رضایی", role_code: "USER", role_label_fa: "کاربر", group_ids: [1] });
+const item = (id: number, name: string) => ({ id, name, group_id: null, is_active: true });
+const openStop = { id: 70, started_at: "2026-03-18T06:30:00Z", start_entered_at_restore: false };
+
+const at = (o: Partial<FormState> = {}): FormState => ({ ...emptyState(), typeId: 1, equipment: equip, dateText: "1404/12/27", timeText: "10:00", description: "x", ...o });
+const now = new Date("2026-03-25T00:00:00Z");
+const fields = (s: FormState, t = rtype(), started: string | null = null) => validate(s, t, cfg, now, started).map((i) => i.field);
+const worker = { key: "a", userId: 2, name: "علی", hours: "0", minutes: "30" };
+
+describe("failure form logic", () => {
+  it("asks for an outcome, then only what the situation needs", () => {
+    expect(fields(at())).toEqual(["outcome"]);
+    expect(fields(at({ outcome: "STOPPED" }))).toEqual(["causes"]); // a plain stop: no end, no labor
+    expect(fields(at({ outcome: "STOPPED", expectedEpisodeId: 70 }))).toEqual(["end", "labor"]); // work session, still stopped
+    expect(fields(at({ outcome: "RESTORED", expectedEpisodeId: 70 }))).toEqual(["end", "actions", "labor"]);
+    expect(fields(at({ outcome: "RESTORED" }))).toEqual(["end", "causes", "actions", "labor"]); // fixed on the spot
+  });
+
+  it("checks the session: end after start, minutes within it, not before the stop began", () => {
+    const base = { outcome: "RESTORED" as const, expectedEpisodeId: 70, actions: [{ itemId: 1, text: "" }], labor: [worker] };
+    expect(fields(at({ ...base, endTimeText: "09:00" }))).toEqual(["end"]);
+    expect(fields(at({ ...base, endTimeText: "10:20" }))).toEqual(["labor"]); // 30 minutes in a 20-minute session
+    expect(fields(at({ ...base, endTimeText: "11:00" }))).toEqual([]);
+    expect(fields(at({ ...base, endTimeText: "11:00" }), rtype(), "2026-03-19T00:00:00Z")).toEqual(["datetime"]);
+  });
+
+  it("sends only the chips the situation takes, in order, with the state the author saw", () => {
+    const s = at({ outcome: "RESTORED", expectedEpisodeId: 70, endTimeText: "11:00", labor: [worker],
+      causes: [{ itemId: 5, text: "" }], actions: [{ itemId: null, text: "روانکاری" }, { itemId: 1, text: "" }] });
+    const body = buildCreateBody(s, rtype(), null);
+    expect(body).toMatchObject({ failure_outcome: "RESTORED", expected_episode_id: 70, restore_actions: [{ other_text: "روانکاری" }, { item_id: 1 }] });
+    expect(body).not.toHaveProperty("failure_causes");
+    expect(body.ended_at).toBeDefined();
+    expect(buildCreateBody(s, monitoring, null)).not.toHaveProperty("failure_outcome"); // hidden data is never sent
+  });
+
+  it("a draft keeps every new field; a date-only report never shows its placeholder time", () => {
+    const s = at({ outcome: "STOPPED", expectedEpisodeId: 70, endTimeText: "11:00", causes: [{ itemId: 5, text: "" }, { itemId: null, text: "کابل" }] });
+    const back = fromDraftPayload(toDraftPayload(s), { equipment: equip, names: {} });
+    expect(back).toMatchObject({ outcome: "STOPPED", expectedEpisodeId: 70, endTimeText: "11:00", causes: s.causes });
+    const dateOnly = at({ typeId: 2, timeText: "", timeUnknown: true, labor: [worker] });
+    expect(fields(dateOnly, monitoring)).toEqual([]);
+    expect(buildCreateBody(dateOnly, monitoring, null)).toMatchObject({ time_unknown: true });
+    expect(fromDraftPayload(toDraftPayload(dateOnly), { equipment: equip, names: {} })).toMatchObject({ timeUnknown: true, timeText: "" });
+  });
+});
+
+function routes(over: Record<string, () => Response> = {}, o: { drafts?: Draft[] } = {}) {
+  return mockFetch({
+    "POST /auth/refresh": () => json(200, tokenBody(ali)),
+    "GET /reports/entry-config": () => json(200, cfg),
+    "GET /report-types": () => json(200, [rtype(), monitoring]),
+    "GET /reports/drafts": () => json(200, o.drafts ?? []),
+    "GET /reports/equipment-quick-pick": () => json(200, { recent: [], frequent: [] }),
+    "GET /equipment": () => json(200, { items: [equip], total: 1, limit: 20, offset: 0 }),
+    "GET /equipment/9": () => json(200, equip),
+    "GET /reports/participant-candidates": () => json(200, [{ id: 2, full_name: "علی رضایی" }]),
+    "GET /reports/failure-state": () => json(200, { equipment_id: 9, open_episode: null }),
+    "GET /failure-types": () => json(200, [item(5, "خرابی قطعه"), item(6, "خارج شدن از تنظیم")]),
+    "GET /restore-actions": () => json(200, [item(1, "تعویض قطعه")]),
+    "POST /reports/heartbeat": () => json(200, { ok: true, server_time: ts }),
+    "POST /reports/drafts": () => json(201, { id: 1, payload: {}, version: 1, created_at: ts, updated_at: ts }),
+    ...over,
+  } as Parameters<typeof mockFetch>[0]);
+}
+async function startFailure() {
+  await userEvent.click(await screen.findByRole("radio", { name: /خرابی/ }));
+  await userEvent.click(await screen.findByRole("combobox", { name: /^تجهیز/ }));
+  await userEvent.click(await screen.findByRole("option", { name: /ELV-001/ }));
+}
+const submit = () => userEvent.click(screen.getByRole("button", { name: "ثبت گزارش" }));
+const created = (m: ReturnType<typeof mockFetch>) => m.calls.filter((c) => c.method === "POST" && c.path === "/reports");
+
+describe("failure form page", () => {
+  it("a plain stop: main cause can be changed, nothing about labor is asked, the chips go in order", async () => {
+    const m = routes({ "POST /reports": () => json(201, { id: 1, report_number: "05-ELV-001", created_at: ts }) });
+    renderApp("/reports/new");
+    await startFailure();
+    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    const causes = await screen.findByRole("group", { name: "عامل خرابی" });
+    await userEvent.click(await within(causes).findByRole("button", { name: "+ خرابی قطعه" }));
+    await userEvent.click(within(causes).getByRole("button", { name: "+ خارج شدن از تنظیم" }));
+    await userEvent.click(within(causes).getByRole("button", { name: "خارج شدن از تنظیم" })); // make it the main one
+    expect(within(causes).getByRole("button", { name: "عامل اصلی: خارج شدن از تنظیم" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "اقدام رفع خرابی" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "ردیف 1" })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "توقف");
+    await submit();
+    await waitFor(() => expect(created(m)).toHaveLength(1));
+    expect(created(m)[0].body).toMatchObject({ failure_outcome: "STOPPED", expected_episode_id: null, failure_causes: [{ item_id: 6 }, { item_id: 5 }] });
+  });
+
+  it("changing the choice warns, and restoring on the spot asks for labor", async () => {
+    routes();
+    renderApp("/reports/new");
+    await startFailure();
+    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    expect(screen.queryByText(/انتخاب را برگردانید/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "همان‌جا رفع شد" }));
+    expect(screen.getByText(/اگر تجهیز هنوز متوقف است/)).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "ردیف 1" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "تجهیز متوقف است" }));
+    expect(screen.getByRole("group", { name: "ردیف 1" })).toBeInTheDocument(); // rows on screen are never hidden silently
+  });
+
+  it("a stale state (409) re-reads the equipment and asks for the choice again", async () => {
+    let stopped = false;
+    const m = routes({
+      "GET /reports/failure-state": () => json(200, { equipment_id: 9, open_episode: stopped ? openStop : null }),
+      "POST /reports": () => { stopped = true; return json(409, { detail: { code: "failure_state_changed", open_episode_id: 70 } }); },
+    });
+    renderApp("/reports/new");
+    await startFailure();
+    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ خرابی قطعه" }));
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "توقف");
+    await submit();
+    expect(await screen.findByText(/وضعیت توقف این تجهیز تغییر کرده است/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "رفع خرابی شد" })).not.toBeChecked();
+    expect(screen.getByText(/متوقف است\./)).toBeInTheDocument();
+    await submit();
+    expect(await screen.findByText("وضعیت تجهیز بعد از این کار را انتخاب کنید.")).toBeInTheDocument();
+    expect(created(m)).toHaveLength(1);
+  });
+
+  it("a restored draft whose stop was closed meanwhile does not keep its old choice", async () => {
+    routes({}, { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts,
+      payload: { report_type_id: 1, equipment_id: 9, description: "ادامه", failure_outcome: "RESTORED", expected_episode_id: 70 } }] });
+    renderApp("/reports/new");
+    expect(await screen.findByRole("radio", { name: "همان‌جا رفع شد" })).not.toBeChecked();
+    expect(screen.getByText(/وضعیت توقف این تجهیز تغییر کرده است/)).toBeInTheDocument();
+  });
+});

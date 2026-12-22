@@ -8,12 +8,16 @@
  *   NONE - not available at all. Data the author already entered stays in memory when the type changes, but the NEW type
  *   decides what is shown and what is sent — hidden data is never sent (and the author is told it is hidden).
  */
-import type { DraftPayload, EntryConfig, Mode, ReportCreateBody, ReportType } from "../../api/types";
+import type { DraftPayload, EntryConfig, FailureOutcome, Mode, ReportCreateBody, ReportType, TagIn } from "../../api/types";
 import { dateTimeFromTexts, textsFromDate } from "../../lib/jalali";
 import { MAX_MINUTES, splitMinutes, toMinutes } from "../../lib/labor";
 
 export interface EquipmentOption { id: number; equipment_code: string; group_id: number; group_code: string; description: string | null }
 export interface LaborRow { key: string; userId: number | null; name: string; hours: string; minutes: string }
+
+export interface Chip { itemId: number | null; text: string }
+export const MAX_CHIPS = 3;
+export const MAX_CHIP_TEXT = 50;
 
 export interface FormState {
   equipment: EquipmentOption | null;
@@ -26,9 +30,16 @@ export interface FormState {
   laborOpened: boolean; // OPTIONAL labor: the author pressed «اضافه کردن ساعات افراد - اختیاری»
   equipmentOpened: boolean; // OPTIONAL equipment: the author pressed «افزودن تجهیز - اختیاری»
   authorRemoved: boolean; // the author's own row was deleted from the labor list (drives the warning)
+  endDateText: string; // end of THIS report's work session; both end boxes empty = not given
+  endTimeText: string;
+  timeUnknown: boolean; // MONITORING only: just the date is known
+  outcome: FailureOutcome | ""; // FAILURE only
+  expectedEpisodeId: number | null; // the open episode the author saw when choosing the outcome
+  causes: Chip[]; // the first one is the main cause
+  actions: Chip[];
 }
 
-export type IssueField = "type" | "equipment" | "group" | "datetime" | "description" | "labor";
+export type IssueField = "type" | "equipment" | "group" | "datetime" | "end" | "outcome" | "causes" | "actions" | "description" | "labor";
 export interface Issue { field: IssueField; message: string }
 
 let rowSeq = 0;
@@ -38,16 +49,38 @@ export function emptyState(now: Date = new Date()): FormState {
   return {
     equipment: null, groupId: "", typeId: "", ...textsFromDate(now), description: "", labor: [],
     laborOpened: false, equipmentOpened: false, authorRemoved: false,
+    endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, causes: [], actions: [],
   };
 }
 
-export const laborMode = (t: ReportType | undefined): Mode => t?.labor_mode ?? "REQUIRED";
+export const isFailure = (t: ReportType | undefined) => t?.kind === "FAILURE";
+export const isMonitoring = (t: ReportType | undefined) => t?.kind === "MONITORING";
+
+/** The four situations of a failure report (docs/report-creation.md); null until an outcome is chosen. */
+export type FailureRole = "OPEN" | "SESSION" | "RESTORE" | "INSTANT";
+export function failureRole(t: ReportType | undefined, s: FormState): FailureRole | null {
+  if (!isFailure(t) || !s.outcome) return null;
+  const restored = s.outcome === "RESTORED";
+  if (s.expectedEpisodeId !== null) return restored ? "RESTORE" : "SESSION";
+  return restored ? "INSTANT" : "OPEN";
+}
+export const needsCause = (role: FailureRole | null) => role === "OPEN" || role === "INSTANT";
+export const needsAction = (role: FailureRole | null) => role === "RESTORE" || role === "INSTANT";
+/** Every failure situation except a plain stop needs the end of the work and at least one person. */
+const needsSession = (role: FailureRole | null) => role !== null && role !== "OPEN";
+
+export function laborMode(t: ReportType | undefined, s?: FormState): Mode {
+  if (s && needsSession(failureRole(t, s))) return "REQUIRED";
+  return t?.labor_mode ?? "REQUIRED";
+}
+export const sessionVisible = (t: ReportType | undefined) => !!t && t.labor_mode !== "NONE";
+export const timeUnknown = (t: ReportType | undefined, s: FormState) => isMonitoring(t) && s.timeUnknown;
 export const equipmentMode = (t: ReportType | undefined): Mode => t?.equipment_mode ?? "REQUIRED";
 
 /** Is the labor section on screen? */
 export function laborVisible(t: ReportType | undefined, s: FormState): boolean {
   if (!t) return false;
-  const mode = laborMode(t);
+  const mode = laborMode(t, s);
   return mode === "REQUIRED" || (mode === "OPTIONAL" && s.laborOpened);
 }
 
@@ -71,6 +104,24 @@ export function participantContext(t: ReportType | undefined, s: FormState): { e
 }
 
 export const rowMinutes = (r: LaborRow) => toMinutes(r.hours, r.minutes);
+
+/** The start instant. A date-only report is sent as 08:00 of its date (the server stores exactly that). */
+const startOf = (t: ReportType | undefined, s: FormState) => dateTimeFromTexts(s.dateText, timeUnknown(t, s) ? "08:00" : s.timeText);
+
+/** The end instant: null = not given, "invalid" = half typed. An empty end date means the start date. */
+export function endOf(s: FormState): Date | null | "invalid" {
+  if (!s.endDateText.trim() && !s.endTimeText.trim()) return null;
+  return dateTimeFromTexts(s.endDateText.trim() ? s.endDateText : s.dateText, s.endTimeText) ?? "invalid";
+}
+
+const sentEnd = (t: ReportType | undefined, s: FormState): Date | null => {
+  if (!sessionVisible(t) || timeUnknown(t, s)) return null;
+  const end = endOf(s);
+  return end === "invalid" ? null : end;
+};
+
+const toTag = (c: Chip): TagIn => (c.itemId !== null ? { item_id: c.itemId } : { other_text: c.text });
+const fromTag = (x: TagIn): Chip => ("item_id" in x ? { itemId: x.item_id, text: "" } : { itemId: null, text: x.other_text });
 
 export function authorRow(author: { id: number; full_name: string }, minutes: number): LaborRow {
   return { key: newRowKey(), userId: author.id, name: author.full_name, ...splitMinutes(minutes) };
@@ -102,7 +153,7 @@ export function hiddenByTypeChange(prev: ReportType | undefined, next: ReportTyp
   return out;
 }
 
-export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConfig, now: Date = new Date()): Issue[] {
+export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConfig, now: Date = new Date(), episodeStartedAt: string | null = null): Issue[] {
   const issues: Issue[] = [];
   if (!t) issues.push({ field: "type", message: "نوع گزارش را انتخاب کنید." });
 
@@ -111,9 +162,32 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
     if (needsGroup(t, s) && s.groupId === "") issues.push({ field: "group", message: "گروه را انتخاب کنید." });
   }
 
-  const when = dateTimeFromTexts(s.dateText, s.timeText);
-  if (!when) issues.push({ field: "datetime", message: "تاریخ (مثلاً ۱۴۰۵/۰۷/۲۵) و ساعت (مثلاً ۱۴:۳۰) را درست وارد کنید." });
-  else if (when.getTime() > now.getTime() + cfg.future_tolerance_minutes * 60_000) issues.push({ field: "datetime", message: "زمان رویداد نمی‌تواند در آینده باشد." });
+  const when = startOf(t, s);
+  const latest = now.getTime() + cfg.future_tolerance_minutes * 60_000;
+  if (timeUnknown(t, s)) {
+    if (!when) issues.push({ field: "datetime", message: "تاریخ را درست وارد کنید (مثلاً ۱۴۰۵/۰۷/۲۵)." });
+    else if (when.getTime() > dateTimeFromTexts(textsFromDate(now).dateText, "08:00")!.getTime()) issues.push({ field: "datetime", message: "تاریخ رویداد نمی‌تواند در آینده باشد." });
+  } else if (!when) issues.push({ field: "datetime", message: "تاریخ (مثلاً ۱۴۰۵/۰۷/۲۵) و ساعت (مثلاً ۱۴:۳۰) را درست وارد کنید." });
+  else if (when.getTime() > latest) issues.push({ field: "datetime", message: "زمان رویداد نمی‌تواند در آینده باشد." });
+
+  const role = failureRole(t, s);
+  let sessionMinutes: number | null = null;
+  if (sessionVisible(t) && !timeUnknown(t, s)) {
+    const end = endOf(s);
+    if (end === "invalid") issues.push({ field: "end", message: "تاریخ و ساعت پایان کار را درست وارد کنید." });
+    else if (end === null) { if (needsSession(role)) issues.push({ field: "end", message: "پایان این کار را وارد کنید." }); }
+    else if (when && end.getTime() <= when.getTime()) issues.push({ field: "end", message: "پایان کار باید بعد از شروع آن باشد." });
+    else if (end.getTime() > latest) issues.push({ field: "end", message: "پایان کار نمی‌تواند در آینده باشد." });
+    else if (when) sessionMinutes = Math.floor((end.getTime() - when.getTime()) / 60_000);
+  }
+  if (isFailure(t)) {
+    if (!role) issues.push({ field: "outcome", message: "وضعیت تجهیز بعد از این کار را انتخاب کنید." });
+    else if (s.expectedEpisodeId !== null && episodeStartedAt && when && when.getTime() < new Date(episodeStartedAt).getTime()) {
+      issues.push({ field: "datetime", message: "شروع این کار نمی‌تواند پیش از شروع توقف باشد؛ اصلاح زمان توقف با مدیر است." });
+    }
+    if (needsCause(role) && s.causes.length === 0) issues.push({ field: "causes", message: "عامل خرابی را انتخاب کنید." });
+    if (needsAction(role) && s.actions.length === 0) issues.push({ field: "actions", message: "اقدام رفع خرابی را انتخاب کنید." });
+  }
 
   const desc = s.description.trim();
   if (!desc) issues.push({ field: "description", message: "توضیحات را بنویسید." });
@@ -131,8 +205,9 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
       else if (m > cfg.max_participant_minutes) issues.push({ field: "labor", message: `ساعت کار «${r.name}» بیش از ۲۴ ساعت است.` });
       if (seen.has(r.userId!)) issues.push({ field: "labor", message: `«${r.name}» بیش از یک بار در فهرست آمده است.` });
       seen.add(r.userId!);
+      if (m !== null && sessionMinutes !== null && m > sessionMinutes) issues.push({ field: "labor", message: `ساعت کار «${r.name}» از مدت این کار (از شروع تا پایان) بیشتر است.` });
     }
-    if (laborMode(t) === "REQUIRED" && named.length === 0) {
+    if (laborMode(t, s) === "REQUIRED" && named.length === 0) {
       issues.push({ field: "labor", message: "ساعت کاری وارد نشده است. تا ثبت ساعت و حداقل یک نفر، گزارش ثبت نمی‌شود." });
     }
     if (named.length > cfg.max_participants) issues.push({ field: "labor", message: "تعداد افراد از حد مجاز بیشتر است." });
@@ -146,7 +221,7 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
  * `draftId` links the submission to a draft when non-null; `clientRequestId` supplies the optional idempotency key.
  */
 export function buildCreateBody(s: FormState, t: ReportType, draftId: number | null, clientRequestId?: string): ReportCreateBody {
-  const when = dateTimeFromTexts(s.dateText, s.timeText);
+  const when = startOf(t, s);
   if (!when || s.typeId === "") throw new Error("invalid form");
   const body: ReportCreateBody = {
     report_type_id: s.typeId,
@@ -159,6 +234,16 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
   const eq = effectiveEquipment(t, s);
   if (eq) body.equipment_id = eq.id;
   else if (s.groupId !== "") body.group_id = s.groupId;
+  const end = sentEnd(t, s);
+  if (end) body.ended_at = end.toISOString();
+  if (timeUnknown(t, s)) body.time_unknown = true;
+  const role = failureRole(t, s);
+  if (role) {
+    body.failure_outcome = s.outcome as FailureOutcome;
+    body.expected_episode_id = s.expectedEpisodeId;
+    if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
+    if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
+  }
   if (draftId !== null) body.draft_id = draftId;
   if (clientRequestId) body.client_request_id = clientRequestId;
   return body;
@@ -172,12 +257,20 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
  * Incomplete fields are allowed: invalid dates become null and labor minutes are clamped to 0..MAX_MINUTES.
  */
 export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_INFINITY): DraftPayload {
-  const when = dateTimeFromTexts(s.dateText, s.timeText);
+  // the type is not known here: a date-only choice is stored as such and only honoured for MONITORING when sent
+  const when = dateTimeFromTexts(s.dateText, s.timeUnknown ? "08:00" : s.timeText);
+  const end = endOf(s);
   return {
     equipment_id: s.equipment?.id ?? null,
     group_id: s.equipment ? null : s.groupId === "" ? null : s.groupId,
     report_type_id: s.typeId === "" ? null : s.typeId,
     event_datetime: when ? when.toISOString() : null,
+    ended_at: end === null || end === "invalid" ? null : end.toISOString(),
+    time_unknown: s.timeUnknown,
+    failure_outcome: s.outcome || null,
+    expected_episode_id: s.expectedEpisodeId,
+    failure_causes: s.causes.map(toTag),
+    restore_actions: s.actions.map(toTag),
     description: (s.description.length > maxDescription * 2 ? s.description.trim() : s.description) || null,
     participants: s.labor.map((r) => ({ user_id: r.userId, name: r.name || null, minutes: Math.min(Math.max(rowMinutes(r) ?? 0, 0), MAX_MINUTES) })),
   };
@@ -208,5 +301,11 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     })),
     laborOpened: (p.participants ?? []).length > 0,
     equipmentOpened: resolve.equipment !== null,
+    ...(p.ended_at ? { endDateText: textsFromDate(new Date(p.ended_at)).dateText, endTimeText: textsFromDate(new Date(p.ended_at)).timeText } : {}),
+    ...(p.time_unknown ? { timeUnknown: true, timeText: "" } : {}), // the stored 08:00 is a placeholder, never a real time
+    outcome: p.failure_outcome ?? "",
+    expectedEpisodeId: p.expected_episode_id ?? null,
+    causes: (p.failure_causes ?? []).map(fromTag),
+    actions: (p.restore_actions ?? []).map(fromTag),
   };
 }

@@ -149,6 +149,14 @@ All of it is in the users page row menu (MANAGEMENT only; AUDITOR sees no menu).
 
 Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser: `ReasonFields`. Persian messages added for `reason_required`, `reason_note_required`, `invalid_reason_note`, `user_has_no_profile`. Tests: `pages/users/usersEdit.test.tsx`.
 
+### Failure fields and the session end (redesign-form)
+- **Session end**: two more boxes (Jalali date, time) for every type that has a session (`labor_mode` not `NONE`); an empty end date means the start date. Client checks mirror the server (after the start, not in the future, nobody's minutes above the session length). `MONITORING` has «ساعت نامشخص» (date only; the stored 08:00 is never shown as a time).
+- **Failure report** (`FailureSection.tsx`): after the equipment is chosen the page reads `GET /reports/failure-state`; the author picks stopped / restored (changing the choice shows a hint). The four situations decide what is mandatory (`failureRole` in `reportForm.ts`): a situation other than a plain stop requires the end and at least one person, so labor is shown as required.
+- **Chips** (`TagPicker.tsx`): up to 3 causes / actions from `/failure-types` and `/restore-actions` of the equipment's group, or short free text; the first is the main one and tapping another chip makes it the main one.
+- **Stale state**: the chosen outcome is kept together with `expected_episode_id`; if the server's state differs (restored draft, `409 failure_state_changed`) the choice is cleared and asked again. Entered labor stays visible.
+- **Drafts**: the server draft and the local copy carry the end, `time_unknown`, the outcome, the seen episode and the chips; a local copy written by an older version is completed with empty fields.
+- **Not yet**: the summary of the running stop, the button on an open episode and the «Monitoring report?» hint (`redesign-form-context`).
+
 ## Episode screens (`redesign-failure-screens`)
 
 Read-only screens over the failure summary API (`/failure-summary`, see `report-creation.md`); no backend change.

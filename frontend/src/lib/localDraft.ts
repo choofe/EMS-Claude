@@ -8,7 +8,7 @@
  * every other user's copy is removed the moment a different user signs in (shared computers).
  * A second slot holds the version that was just replaced by a restore/choice, so «واگرد» can bring it back.
  */
-import { newRowKey, type FormState } from "../pages/report/reportForm";
+import { emptyState, newRowKey, type FormState } from "../pages/report/reportForm";
 
 const MAIN = "ems.reportForm.";
 const UNDO = "ems.reportForm.undo.";
@@ -36,7 +36,8 @@ function read(key: string, userId: number): LocalSnapshot | null {
     if (!raw) return null;
     const snap = JSON.parse(raw) as LocalSnapshot;
     if (snap?.v !== 1 || snap.userId !== userId || !snap.form || typeof snap.savedAt !== "string") return null;
-    return { ...snap, form: { ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })) } };
+    // a copy written by an older version lacks the newer fields: they start empty
+    return { ...snap, form: { ...emptyState(), ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })) } };
   } catch { return null; }
 }
 
