@@ -110,9 +110,10 @@ export interface QuickEquipment { id: number; equipment_code: string; group_id: 
 export interface QuickPick { recent: QuickEquipment[]; frequent: QuickEquipment[] }
 export type FailureOutcome = "STOPPED" | "RESTORED";
 /** One chip of a failure episode: exactly one of a list item and a free text. */
-export type TagIn = { item_id: number } | { other_text: string };
+// the server returns a stored draft with BOTH keys, the unused one null
+export type TagIn = { item_id: number; other_text?: null } | { item_id?: null; other_text: string };
 export interface FailureState { equipment_id: number; open_episode: { id: number; started_at: string; start_entered_at_restore: boolean } | null }
-export interface EpisodeListItem { id: number; group_id: number | null; name: string; is_active: boolean }
+export interface TagItem { id: number; group_id: number | null; name: string; is_active: boolean }
 export interface DraftPayload {
   ended_at?: string | null;
   time_unknown?: boolean;

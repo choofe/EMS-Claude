@@ -33,7 +33,7 @@ export function FailureSection(p: {
   if (loading || !state) return <Loading />;
   const open = state.open_episode;
   const labels = open ? LABELS.open : LABELS.running;
-  const [causeItems, actionItems] = lists.data ?? [[], []];
+  const [causeItems, actionItems] = lists.data ?? [];
   return (
     <Stack gap={2}>
       {open && <Alert severity="warning">این تجهیز از {formatJalaliDateTime(open.started_at)} متوقف است.</Alert>}
@@ -51,7 +51,7 @@ export function FailureSection(p: {
           {p.outcome === "RESTORED" ? "«رفع شد» را انتخاب کردید. اگر تجهیز هنوز متوقف است، انتخاب را برگردانید." : "«متوقف» را انتخاب کردید. اگر تجهیز کار می‌کند، انتخاب را برگردانید."}
         </Alert>
       )}
-      <ErrorAlert error={lists.error} />
+      {lists.error !== null && lists.error !== undefined && <Stack gap={1}><ErrorAlert error={lists.error} /><Button onClick={lists.reload}>دریافت دوبارهٔ فهرست‌ها</Button></Stack>}
       {needsCause(p.role) && <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={causeItems} value={p.causes} onChange={p.onCauses} error={p.errors.causes} />}
       {needsAction(p.role) && <TagPicker label="اقدام رفع خرابی" mainLabel="اقدام اصلی" items={actionItems} value={p.actions} onChange={p.onActions} error={p.errors.actions} />}
     </Stack>

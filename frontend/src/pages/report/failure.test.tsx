@@ -52,6 +52,11 @@ describe("failure form logic", () => {
     expect(buildCreateBody(s, monitoring, null)).not.toHaveProperty("failure_outcome"); // hidden data is never sent
   });
 
+  it("reads chips back from the server's shape, where the unused key is null", () => {
+    const back = fromDraftPayload({ failure_causes: [{ item_id: null, other_text: "کابل" }, { item_id: 5, other_text: null }] } as never, { equipment: equip, names: {} });
+    expect(back.causes).toEqual([{ itemId: null, text: "کابل" }, { itemId: 5, text: "" }]);
+  });
+
   it("a draft keeps every new field; a date-only report never shows its placeholder time", () => {
     const s = at({ outcome: "STOPPED", expectedEpisodeId: 70, endTimeText: "11:00", causes: [{ itemId: 5, text: "" }, { itemId: null, text: "کابل" }] });
     const back = fromDraftPayload(toDraftPayload(s), { equipment: equip, names: {} });
@@ -119,6 +124,19 @@ describe("failure form page", () => {
     expect(await screen.findByRole("group", { name: "ردیف 1" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: "تجهیز متوقف است" }));
     expect(screen.getByRole("group", { name: "ردیف 1" })).toBeInTheDocument(); // rows on screen are never hidden silently
+  });
+
+  it("a failed list load offers a retry and never calls a chosen item invalid", async () => {
+    let fail = true;
+    routes({ "GET /failure-types": () => (fail ? json(500, { detail: "x" }) : json(200, [item(5, "خرابی قطعه")])) },
+      { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts,
+        payload: { report_type_id: 1, equipment_id: 9, description: "ادامه", failure_outcome: "STOPPED", expected_episode_id: null, failure_causes: [{ item_id: 5, other_text: null }] } }] });
+    renderApp("/reports/new");
+    const retry = await screen.findByRole("button", { name: "دریافت دوبارهٔ فهرست‌ها" });
+    expect(screen.queryByText(/مورد نامعتبر/)).not.toBeInTheDocument();
+    fail = false;
+    await userEvent.click(retry);
+    expect(await screen.findByRole("button", { name: "عامل اصلی: خرابی قطعه" })).toBeInTheDocument();
   });
 
   it("a stale state (409) re-reads the equipment and asks for the choice again", async () => {

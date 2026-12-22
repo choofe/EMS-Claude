@@ -121,7 +121,7 @@ const sentEnd = (t: ReportType | undefined, s: FormState): Date | null => {
 };
 
 const toTag = (c: Chip): TagIn => (c.itemId !== null ? { item_id: c.itemId } : { other_text: c.text });
-const fromTag = (x: TagIn): Chip => ("item_id" in x ? { itemId: x.item_id, text: "" } : { itemId: null, text: x.other_text });
+const fromTag = (x: TagIn): Chip => (x.item_id != null ? { itemId: x.item_id, text: "" } : { itemId: null, text: x.other_text ?? "" });
 
 export function authorRow(author: { id: number; full_name: string }, minutes: number): LaborRow {
   return { key: newRowKey(), userId: author.id, name: author.full_name, ...splitMinutes(minutes) };

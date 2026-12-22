@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Button, Chip as MuiChip, Stack, TextField, Typography } from "@mui/material";
-import type { EpisodeListItem } from "../../api/types";
+import type { TagItem } from "../../api/types";
 import { toPersianDigits } from "../../lib/dates";
 import { MAX_CHIPS, MAX_CHIP_TEXT, type Chip } from "./reportForm";
 
 /** Up to three causes or restore actions, from the managed list or as short free text. The FIRST one is the main one. */
-export function TagPicker(p: { label: string; mainLabel: string; items: EpisodeListItem[]; value: Chip[]; onChange: (v: Chip[]) => void; error?: string }) {
+export function TagPicker(p: { label: string; mainLabel: string; items: TagItem[] | undefined; value: Chip[]; onChange: (v: Chip[]) => void; error?: string }) {
   const [other, setOther] = useState("");
   const full = p.value.length >= MAX_CHIPS;
-  const nameOf = (c: Chip) => (c.itemId === null ? c.text : p.items.find((i) => i.id === c.itemId)?.name ?? "مورد نامعتبر");
-  const free = p.items.filter((i) => !p.value.some((c) => c.itemId === i.id));
+  const nameOf = (c: Chip) => (c.itemId === null ? c.text : p.items ? p.items.find((i) => i.id === c.itemId)?.name ?? "مورد نامعتبر" : "مورد انتخاب‌شده");
+  const free = (p.items ?? []).filter((i) => !p.value.some((c) => c.itemId === i.id));
   const text = other.trim();
   const addOther = () => {
     if (!text || full || p.value.some((c) => c.itemId === null && c.text === text)) return;
