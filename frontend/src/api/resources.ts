@@ -1,5 +1,6 @@
 import { request } from "./http";
-import type { Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+import type {
+  TagItem, FailureState, Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -133,6 +134,9 @@ export const reportsApi = {
   columns: () => request<ReportColumn[]>("/reports/columns"),
   detail: (id: number) => request<ReportDetail>(`/reports/${id}`),
   entryConfig: () => request<EntryConfig>("/reports/entry-config"),
+  failureState: (equipmentId: number) => request<FailureState>("/reports/failure-state", { query: { equipment_id: equipmentId } }),
+  failureTypes: (groupId: number) => request<TagItem[]>("/failure-types", { query: { group_id: groupId } }),
+  restoreActions: (groupId: number) => request<TagItem[]>("/restore-actions", { query: { group_id: groupId } }),
   candidates: (q: { equipment_id?: number; group_id?: number; q?: string; limit?: number; favorites_only?: boolean }) =>
     request<Candidate[]>("/reports/participant-candidates", { query: q }),
   suggestions: (q: { equipment_id?: number; group_id?: number }) =>

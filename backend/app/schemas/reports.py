@@ -100,6 +100,11 @@ class DraftPayload(_Request):
     time_unknown: bool = False
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH * 2)
     participants: list[DraftParticipant] = Field(default_factory=list, max_length=MAX_PARTICIPANTS)
+    # FAILURE form (redesign-form). Stored as typed and never trusted: creation re-reads the state and validates every rule.
+    failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
+    expected_episode_id: int | None = None  # the open episode the author saw when choosing the outcome
+    failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
+    restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
 
 
 class DraftCreate(_Request):

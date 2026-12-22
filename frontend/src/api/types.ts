@@ -108,7 +108,19 @@ export interface Candidate { id: number; full_name: string; is_favorite?: boolea
 export interface Suggestions { suggestions: Candidate[] }
 export interface QuickEquipment { id: number; equipment_code: string; group_id: number; group_code: string; description: string | null }
 export interface QuickPick { recent: QuickEquipment[]; frequent: QuickEquipment[] }
+export type FailureOutcome = "STOPPED" | "RESTORED";
+/** One chip of a failure episode: exactly one of a list item and a free text. */
+// the server returns a stored draft with BOTH keys, the unused one null
+export type TagIn = { item_id: number; other_text?: null } | { item_id?: null; other_text: string };
+export interface FailureState { equipment_id: number; open_episode: { id: number; started_at: string; start_entered_at_restore: boolean } | null }
+export interface TagItem { id: number; group_id: number | null; name: string; is_active: boolean }
 export interface DraftPayload {
+  ended_at?: string | null;
+  time_unknown?: boolean;
+  failure_outcome?: FailureOutcome | null;
+  expected_episode_id?: number | null;
+  failure_causes?: TagIn[];
+  restore_actions?: TagIn[];
   equipment_id?: number | null;
   group_id?: number | null;
   report_type_id?: number | null;
@@ -118,6 +130,12 @@ export interface DraftPayload {
 }
 export interface Draft { id: number; payload: DraftPayload; version: number; created_at: string; updated_at: string }
 export interface ReportCreateBody {
+  ended_at?: string | null;
+  time_unknown?: boolean;
+  failure_outcome?: FailureOutcome | null;
+  expected_episode_id?: number | null;
+  failure_causes?: TagIn[];
+  restore_actions?: TagIn[];
   equipment_id?: number;
   group_id?: number;
   report_type_id: number;

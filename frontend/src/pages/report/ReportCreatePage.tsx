@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import SaveIcon from "@mui/icons-material/SaveOutlined";
 import { ApiError } from "../../api/http";
 import { equipmentApi, reportTypesApi, reportsApi } from "../../api/resources";
@@ -12,13 +12,14 @@ import { dueForSave } from "../../lib/saveSchedule";
 import { useLoad } from "../../lib/useLoad";
 import { errorMessage } from "../../i18n/messages";
 import { DateTimeField } from "./DateTimeField";
+import { FailureSection, useFailureState } from "./FailureSection";
 import { LaborSection } from "./LaborSection";
 import { EquipmentPicker } from "./pickers";
 import { FavoritesToast, useFavorites } from "./favorites";
 import { TypePicker, typeSummary } from "./TypePicker";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
-  laborMode, laborVisible, needsGroup, participantContext, toDraftPayload, validate, withDefaultLabor,
+  failureRole, isFailure, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
   type EquipmentOption, type FormState, type Issue,
 } from "./reportForm";
 
@@ -236,9 +237,21 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
 
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }));
 
+  const failure = useFailureState(isFailure(type) && eq ? eq.id : null);
+  const openId = failure.state ? failure.state.open_episode?.id ?? null : undefined; // undefined: not known (yet)
+  // The outcome means something only against the state it was chosen for (a restored draft, a 409): otherwise ask again.
+  useEffect(() => {
+    if (openId === undefined || !form.outcome || form.expectedEpisodeId === openId) return;
+    // labor already on screen stays on screen: entered rows are never hidden silently
+    // the chips were chosen for another stop: they must not be recorded on this one
+    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f), outcome: "", expectedEpisodeId: null, causes: [], actions: [] }));
+    setNotice(`وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.${form.causes.length + form.actions.length ? " عامل و اقدام انتخاب‌شده پاک شد." : ""}`);
+  }, [openId, form.outcome, form.expectedEpisodeId]);
+  const role = failureRole(type, form);
+
   function chooseType(id: number) {
     const next = types.find((t) => t.id === id);
-    const moved = { ...form, typeId: id };
+    const moved = { ...form, typeId: id, timeUnknown: false };
     setTypeNotices(hiddenByTypeChange(type, next, moved));
     setForm(withDefaultLabor(moved, next, author, cfg.default_labor_minutes));
     setChangingType(false);
@@ -309,7 +322,8 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   async function submit(force = false) {
     if (opRef.current) return; // Enter pressed twice / double tap / a discard is running
     setServerError(null);
-    const found = validate(form, type, cfg);
+    const found = validate(form, type, cfg, new Date(), failure.state?.open_episode?.started_at ?? null);
+    if (isFailure(type) && eq && !failure.state) found.push({ field: "outcome", message: "وضعیت توقف تجهیز هنوز از سرور دریافت نشده است." });
     setIssues(found);
     if (found.length || !type) return;
     opRef.current = "submit";
@@ -341,6 +355,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         // create a second one — the author must say so explicitly.
         draftRef.current = null; halted.current = true; setSubmitGone(true);
       } else halted.current = false;
+      if (e instanceof ApiError && e.code === "failure_state_changed") failure.reload();
     } finally {
       opRef.current = null;
       setSubmitting(false);
@@ -451,7 +466,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         <>
           {equipmentVisible(type, form) ? (
             <EquipmentPicker value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
-              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId })} />
+              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, causes: [], actions: [] } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>
           ) : null}
@@ -463,7 +478,27 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
             </TextField>
           )}
 
-          <DateTimeField dateText={form.dateText} timeText={form.timeText} error={issueOf("datetime")} onChange={(v) => patch(v)} />
+          {isFailure(type) && eq && (
+            <FailureSection key={eq.id} ctrl={failure} outcome={form.outcome} role={role} groupId={eq.group_id} causes={form.causes} actions={form.actions}
+              errors={{ outcome: issueOf("outcome"), causes: issueOf("causes"), actions: issueOf("actions") }}
+              onOutcome={(outcome) => setForm((f) => {
+                const next = { ...f, outcome, expectedEpisodeId: openId ?? null, laborOpened: f.laborOpened || laborVisible(type, f) };
+                return withDefaultLabor(next, type, author, cfg.default_labor_minutes);
+              })}
+              onCauses={(causes) => patch({ causes })} onActions={(actions) => patch({ actions })} />
+          )}
+
+          {isMonitoring(type) && (
+            <FormControlLabel control={<Checkbox checked={form.timeUnknown} onChange={(e) => patch({ timeUnknown: e.target.checked })} />} label="ساعت نامشخص (فقط تاریخ)" />
+          )}
+          <DateTimeField dateText={form.dateText} timeText={form.timeText} error={issueOf("datetime")} onChange={(v) => patch(v)} dateOnly={timeUnknown(type, form)}
+            hint={isFailure(type) ? (role === "OPEN" ? "شروع همین کار؛ شروع توقف هم همین زمان ثبت می‌شود" : "شروع همین کار، نه شروع خرابی") : undefined} />
+          {sessionVisible(type) && !timeUnknown(type, form) && (
+            <DateTimeField dateText={form.endDateText} timeText={form.endTimeText} error={issueOf("end")}
+              labels={{ group: "پایان کار", date: "تاریخ پایان کار", time: "ساعت پایان کار" }}
+              hint={role && role !== "OPEN" ? "الزامی؛ تاریخ خالی یعنی همان روز شروع" : "اختیاری؛ تاریخ خالی یعنی همان روز شروع"}
+              onChange={(v) => patch({ endDateText: v.dateText, endTimeText: v.timeText })} />
+          )}
 
           <TextField id="report-description" label="شرح گزارش" multiline minRows={4} value={form.description} onChange={(e) => patch({ description: e.target.value })}
             error={!!issueOf("description") || descLen > cfg.max_description_length}
@@ -478,11 +513,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               </>
             )} />
 
-          {laborMode(type) === "OPTIONAL" && !form.laborOpened && (
+          {laborMode(type, form) === "OPTIONAL" && !form.laborOpened && (
             <Box><Button variant="outlined" onClick={openLabor}>اضافه کردن ساعات افراد - اختیاری</Button></Box>
           )}
           {laborVisible(type, form) && (
-            <LaborSection mode={laborMode(type)} rows={form.labor} context={context} author={author} authorRemoved={form.authorRemoved} favorites={favorites} maxMinutes={cfg.max_participant_minutes}
+            <LaborSection mode={laborMode(type, form)} rows={form.labor} context={context} author={author} authorRemoved={form.authorRemoved} favorites={favorites} maxMinutes={cfg.max_participant_minutes}
               defaultMinutes={cfg.default_labor_minutes} maxParticipants={cfg.max_participants} error={laborIssues || undefined}
               onChange={(rows, removed) => patch({ labor: rows, authorRemoved: removed ? form.authorRemoved || removed.userId === author.id : form.authorRemoved && !rows.some((r) => r.userId === author.id) })} />
           )}
