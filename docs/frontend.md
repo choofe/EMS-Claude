@@ -155,7 +155,7 @@ Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser:
 - **Chips** (`TagPicker.tsx`): up to 3 causes / actions from `/failure-types` and `/restore-actions` of the equipment's group, or short free text; the first is the main one and tapping another chip makes it the main one.
 - **Stale state**: the chosen outcome is kept together with `expected_episode_id`; if the server's state differs (restored draft, `409 failure_state_changed`) the choice is cleared and asked again. Entered labor stays visible.
 - **Drafts**: the server draft and the local copy carry the end, `time_unknown`, the outcome, the seen episode and the chips; a local copy written by an older version is completed with empty fields.
-- **Deploy the frontend and the backend together**: an older API refuses the new draft keys (drafts stop saving), and an older page (tab left open, frontend rollback) that saves a newer draft drops them.
+- **Deploy the frontend and the backend together**: an older API refuses the new draft keys (drafts stop saving), and an older page (tab left open, frontend rollback) that saves a newer draft drops them. Deploying does not reload open tabs: at a cutover or a frontend rollback, every open tab must be refreshed before drafts are written again.
 - **Not yet**: the summary of the running stop, the button on an open episode and the «Monitoring report?» hint (`redesign-form-context`).
 
 ## Episode screens (`redesign-failure-screens`)

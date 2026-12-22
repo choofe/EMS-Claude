@@ -53,7 +53,8 @@ describe("failure form logic", () => {
   });
 
   it("reads chips back from the server's shape, where the unused key is null", () => {
-    const back = fromDraftPayload({ failure_causes: [{ item_id: null, other_text: "کابل" }, { item_id: 5, other_text: null }] } as never, { equipment: equip, names: {} });
+    expect(fromDraftPayload({ expected_episode_id: 70, restore_actions: [{ item_id: 1 }] }, { equipment: equip, names: {} }).actions).toEqual([]);
+    const back = fromDraftPayload({ failure_outcome: "STOPPED", failure_causes: [{ item_id: null, other_text: "کابل" }, { item_id: 5, other_text: null }] } as never, { equipment: equip, names: {} });
     expect(back.causes).toEqual([{ itemId: null, text: "کابل" }, { itemId: 5, text: "" }]);
   });
 

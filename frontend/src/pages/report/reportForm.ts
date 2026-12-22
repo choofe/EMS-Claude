@@ -305,7 +305,8 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     ...(p.time_unknown ? { timeUnknown: true, timeText: "" } : {}), // the stored 08:00 is a placeholder, never a real time
     outcome: p.failure_outcome ?? "",
     expectedEpisodeId: p.expected_episode_id ?? null,
-    causes: (p.failure_causes ?? []).map(fromTag),
-    actions: (p.restore_actions ?? []).map(fromTag),
+    // without an outcome there is no way to tell which stop the chips were chosen for: they are dropped
+    causes: p.failure_outcome ? (p.failure_causes ?? []).map(fromTag) : [],
+    actions: p.failure_outcome ? (p.restore_actions ?? []).map(fromTag) : [],
   };
 }
