@@ -151,7 +151,7 @@ export function ReportsListPage() {
       {equipmentId && (
         <Chip sx={{ mb: 1.5 }} color="primary" label={`تاریخچه تجهیز ${equipmentLabel || equipmentId}`} onDelete={() => setParams({}, { replace: true })} />
       )}
-      {equipmentId && <EquipmentFailureCard equipmentId={equipmentId} />}
+      {equipmentId && <EquipmentFailureCard equipmentId={equipmentId} canFile={canReport(user)} />}
       <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 1.5 }}>
         <Badge color="primary" badgeContent={activeFilters} invisible={activeFilters === 0}>
           <Button variant={showFilters ? "contained" : "outlined"} size="small" startIcon={<FilterIcon />} aria-expanded={showFilters} onClick={() => setFiltersOpen(!showFilters)}>فیلتر و مرتب‌سازی</Button>

@@ -12,7 +12,7 @@ afterEach(() => { vi.useRealTimers(); resetClientState(); });
 const ts = "2026-03-20T20:30:00";
 const cfg = (o: Partial<EntryConfig> = {}): EntryConfig => ({
   favorites_only: false, max_favorite_people: 25,
-  default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5,
+  default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5, failure_advisory_minutes: 20,
   groups: [{ id: 1, code: "ELV", name: "آسانسور" }], ...o,
 });
 const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR", name_fa: "تعمیر خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });

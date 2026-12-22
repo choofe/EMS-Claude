@@ -156,7 +156,9 @@ Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser:
 - **Stale state**: the chosen outcome is kept together with `expected_episode_id`; if the server's state differs (restored draft, `409 failure_state_changed`) the choice is cleared and asked again. Entered labor stays visible.
 - **Drafts**: the server draft and the local copy carry the end, `time_unknown`, the outcome, the seen episode and the chips; a local copy written by an older version is completed with empty fields.
 - **Deploy the frontend and the backend together**: an older API refuses the new draft keys (drafts stop saving), and an older page (tab left open, frontend rollback) that saves a newer draft drops them. Deploying does not reload open tabs: at a cutover or a frontend rollback, every open tab must be refreshed before drafts are written again.
-- **Not yet**: the summary of the running stop, the button on an open episode and the «Monitoring report?» hint (`redesign-form-context`).
+- **Running stop** (`StopContext.tsx`, redesign-form-context): choosing a stopped equipment shows when it stopped, the opening report and the two latest others (only what `/failure-summary/equipment/{id}` returns to this viewer). Other report kinds are offered «تغییر به گزارش خرابی»; typed text is kept.
+- **Button on an open episode** (episode page and equipment card, not for AUDITOR): `/reports/new?stopped_equipment=ID`. A blank form becomes a failure report for that equipment; a form that already holds something is never overwritten: the author keeps it or discards it explicitly.
+- **Short stop hint**: restored on the spot and shorter than `failure_advisory_minutes` → a Monitoring report is suggested (advice only).
 
 ## Episode screens (`redesign-failure-screens`)
 

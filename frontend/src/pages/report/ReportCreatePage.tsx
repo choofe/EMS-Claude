@@ -10,6 +10,7 @@ import { formatJalaliDateTime, parseServerDate, toPersianDigits } from "../../li
 import { clearAllFor, clearLocal, clearUndo, loadLocal, loadUndo, makeSnapshot, saveLocal, saveUndo, type LocalSnapshot } from "../../lib/localDraft";
 import { dueForSave } from "../../lib/saveSchedule";
 import { useLoad } from "../../lib/useLoad";
+import { dateTimeFromTexts } from "../../lib/jalali";
 import { errorMessage } from "../../i18n/messages";
 import { DateTimeField } from "./DateTimeField";
 import { FailureSection, useFailureState } from "./FailureSection";
@@ -17,9 +18,11 @@ import { LaborSection } from "./LaborSection";
 import { EquipmentPicker } from "./pickers";
 import { FavoritesToast, useFavorites } from "./favorites";
 import { TypePicker, typeSummary } from "./TypePicker";
+import { StopContext } from "./StopContext";
+import { useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
-  failureRole, isFailure, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
+  endOf, failureRole, isFailure, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
   type EquipmentOption, type FormState, type Issue,
 } from "./reportForm";
 
@@ -249,6 +252,24 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   }, [openId, form.outcome, form.expectedEpisodeId]);
   const role = failureRole(type, form);
 
+  const failureType = types.find(isFailure);
+  const monitoringType = types.find(isMonitoring);
+  const prefill = useStopPrefill({
+    ready: !choice, blank: isBlank(form),
+    sameAsAsked: (id) => isFailure(type) && form.equipment?.id === id,
+    fill: (equipment) => {
+      if (!failureType) return;
+      skipChange.current = true; // nothing typed yet: not worth a local copy or a draft
+      setForm({ ...emptyState(), typeId: failureType.id, equipment });
+    },
+    unavailable: () => setNotice("این تجهیز برای ثبت گزارش در دسترس شما نیست."),
+  });
+  // a restore shorter than the advisory threshold, reported as a stop that opened and closed at once
+  const end = endOf(form);
+  const start = dateTimeFromTexts(form.dateText, form.timeText);
+  const shortStop = role === "INSTANT" && start !== null && end instanceof Date && end > start
+    && end.getTime() - start.getTime() < cfg.failure_advisory_minutes * 60_000;
+
   function chooseType(id: number) {
     const next = types.find((t) => t.id === id);
     const moved = { ...form, typeId: id, timeUnknown: false };
@@ -443,6 +464,15 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         </Alert>
       )}
       {notice && <Alert severity="warning" onClose={() => setNotice(null)}>{notice}</Alert>}
+      {prefill.waiting && (
+        <Alert severity="warning">
+          یک گزارش نیمه‌تمام دارید. برای ثبت گزارش توقف، آن را دور بیندازید یا همان را ادامه دهید.
+          <Stack direction="row" gap={1} sx={{ mt: 1 }}>
+            <Button color="inherit" size="small" variant="outlined" onClick={prefill.keep}>ادامهٔ گزارش نیمه‌تمام</Button>
+            <Button color="inherit" size="small" onClick={() => void discardDraft()}>دورانداختن آن و گزارش توقف</Button>
+          </Stack>
+        </Alert>
+      )}
       {typeNotices.map((n) => <Alert key={n} severity="info" onClose={() => setTypeNotices((l) => l.filter((x) => x !== n))}>{n}</Alert>)}
 
       {showChooser ? (
@@ -478,6 +508,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
             </TextField>
           )}
 
+          {eq && (
+            <StopContext key={`${eq.id}:${openId ?? ""}`} equipmentId={eq.id}
+              onFileFailure={!isFailure(type) && failureType ? () => chooseType(failureType.id) : undefined} />
+          )}
+
           {isFailure(type) && eq && (
             <FailureSection key={eq.id} ctrl={failure} outcome={form.outcome} role={role} groupId={eq.group_id} causes={form.causes} actions={form.actions}
               errors={{ outcome: issueOf("outcome"), causes: issueOf("causes"), actions: issueOf("actions") }}
@@ -498,6 +533,12 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               labels={{ group: "پایان کار", date: "تاریخ پایان کار", time: "ساعت پایان کار" }}
               hint={role && role !== "OPEN" ? "الزامی؛ تاریخ خالی یعنی همان روز شروع" : "اختیاری؛ تاریخ خالی یعنی همان روز شروع"}
               onChange={(v) => patch({ endDateText: v.dateText, endTimeText: v.timeText })} />
+          )}
+
+          {shortStop && (
+            <Alert severity="info" action={monitoringType && <Button color="inherit" size="small" onClick={() => chooseType(monitoringType.id)}>تغییر به پایش</Button>}>
+              این توقف کوتاه‌تر از {toPersianDigits(String(cfg.failure_advisory_minutes))} دقیقه است. اگر تجهیز عملاً متوقف نشده، گزارش «پایش» مناسب‌تر است. ثبت همین گزارش هم مجاز است.
+            </Alert>
           )}
 
           <TextField id="report-description" label="شرح گزارش" multiline minRows={4} value={form.description} onChange={(e) => patch({ description: e.target.value })}
