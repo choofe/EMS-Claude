@@ -84,6 +84,15 @@ describe("episode detail", () => {
     expect(screen.getByTitle("عامل اصلی")).toHaveTextContent("خرابی قطعه");
   });
 
+  it("marks a report for checking only when the server sends an overlap", async () => {
+    const later = rep({ id: 3, report_number: "05-ELV-003", episode_role: "SESSION", overlaps_with: [{ id: 1, report_number: "05-ELV-001" }] });
+    mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [rep({ overlaps_with: [] }), later, restricted] })) });
+    renderApp("/episodes/9");
+    const marks = await screen.findAllByText(/هم‌پوشانی دارد/);
+    expect(marks).toHaveLength(1);
+    expect(marks[0].closest(".MuiAlert-root")).toHaveTextContent("برای بررسی: زمان این گزارش با گزارش 05-ELV-001 هم‌پوشانی دارد.");
+  });
+
   it("shows the total labor only when the server sends it", async () => {
     mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [own], person_minutes_total: 150 })) });
     renderApp("/episodes/9");

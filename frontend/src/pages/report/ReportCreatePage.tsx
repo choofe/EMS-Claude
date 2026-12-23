@@ -22,7 +22,7 @@ import { StopContext } from "./StopContext";
 import { useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
-  endOf, failureRole, isFailure, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
+  endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
   type EquipmentOption, type FormState, type Issue,
 } from "./reportForm";
 
@@ -248,7 +248,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     if (openId === undefined || !form.outcome || form.expectedEpisodeId === openId) return;
     // labor already on screen stays on screen: entered rows are never hidden silently
     // the chips were chosen for another stop: they must not be recorded on this one
-    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f), outcome: "", expectedEpisodeId: null, causes: [], actions: [] }));
+    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f) || (f.noticeOnly && f.labor.length > 0), outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [] }));
     setNotice(`وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.${form.causes.length + form.actions.length ? " عامل و اقدام انتخاب‌شده پاک شد." : ""}`);
   }, [openId, form.outcome, form.expectedEpisodeId]);
   const role = failureRole(type, form);
@@ -506,7 +506,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         <>
           {equipmentVisible(type, form) ? (
             <EquipmentPicker locked={prefill.asked !== null && form.equipment?.id === prefill.asked} value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
-              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, causes: [], actions: [] } : {}) })} />
+              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [] } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>
           ) : null}
@@ -530,6 +530,8 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
                 const next = { ...f, outcome, expectedEpisodeId: openId ?? null, laborOpened: f.laborOpened || laborVisible(type, f) };
                 return withDefaultLabor(next, type, author, cfg.default_labor_minutes);
               })}
+              noticeOnly={form.noticeOnly}
+              onNoticeOnly={(noticeOnly) => setForm((f) => withDefaultLabor({ ...f, noticeOnly }, type, author, cfg.default_labor_minutes))}
               onCauses={(causes) => patch({ causes })} onActions={(actions) => patch({ actions })} />
           )}
 
@@ -537,11 +539,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
             <FormControlLabel control={<Checkbox checked={form.timeUnknown} onChange={(e) => patch({ timeUnknown: e.target.checked })} />} label="ساعت نامشخص (فقط تاریخ)" />
           )}
           <DateTimeField dateText={form.dateText} timeText={form.timeText} error={issueOf("datetime")} onChange={(v) => patch(v)} dateOnly={timeUnknown(type, form)}
-            hint={isFailure(type) ? (role === "OPEN" ? "شروع همین کار؛ شروع توقف هم همین زمان ثبت می‌شود" : "شروع همین کار، نه شروع خرابی") : undefined} />
-          {sessionVisible(type) && !timeUnknown(type, form) && (
+            hint={isFailure(type) ? (isNotice(type, form) ? "زمان توقف تجهیز" : role === "OPEN" ? "شروع همین کار؛ شروع توقف هم همین زمان ثبت می‌شود" : "شروع همین کار، نه شروع خرابی") : undefined} />
+          {sessionVisible(type, form) && !timeUnknown(type, form) && (
             <DateTimeField dateText={form.endDateText} timeText={form.endTimeText} error={issueOf("end")}
               labels={{ group: "پایان کار", date: "تاریخ پایان کار", time: "ساعت پایان کار" }}
-              hint={role && role !== "OPEN" ? "الزامی؛ تاریخ خالی یعنی همان روز شروع" : "اختیاری؛ تاریخ خالی یعنی همان روز شروع"}
+              hint={role ? "الزامی؛ تاریخ خالی یعنی همان روز شروع" : "اختیاری؛ تاریخ خالی یعنی همان روز شروع"}
               onChange={(v) => patch({ endDateText: v.dateText, endTimeText: v.timeText })} />
           )}
 

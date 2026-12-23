@@ -48,6 +48,8 @@ class ReportCreate(_Request):
     # the server reads the real state itself and answers 409 failure_state_changed when they differ. Rejected for other kinds.
     failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
     expected_episode_id: int | None = None
+    # Only on the report that OPENS an episode: it only announces the stop, so it has no end and no participants.
+    stop_notice_only: bool = False
     # Chips (redesign-lists): causes when the report OPENS an episode (OPEN, INSTANT), actions when it CLOSES one (RESTORE,
     # INSTANT); the first of each is the main one; the service enforces the 1..3 count (the cap here only bounds the payload).
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
@@ -103,6 +105,7 @@ class DraftPayload(_Request):
     # FAILURE form (redesign-form). Stored as typed and never trusted: creation re-reads the state and validates every rule.
     failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
     expected_episode_id: int | None = None  # the open episode the author saw when choosing the outcome
+    stop_notice_only: bool = False
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
 

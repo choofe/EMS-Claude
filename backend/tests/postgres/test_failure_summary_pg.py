@@ -18,7 +18,7 @@ def principal(role, uid=0, groups=()):
 
 async def test_summary_on_postgres_scopes_and_labor(committed_engine):
     maker, gid, eid, tid, users = await seed(committed_engine)
-    ep = (await file_failure(maker, users[0], gid, eid, tid, "STOPPED", None, 6))["episode_id"]
+    ep = (await file_failure(maker, users[0], gid, eid, tid, "STOPPED", None, 6, 5))["episode_id"]
     async with maker() as s:
         other = await h.make_group(s, "OTH", "Other")
         await s.commit()

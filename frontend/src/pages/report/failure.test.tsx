@@ -28,7 +28,8 @@ const worker = { key: "a", userId: 2, name: "علی", hours: "0", minutes: "30" 
 describe("failure form logic", () => {
   it("asks for an outcome, then only what the situation needs", () => {
     expect(fields(at())).toEqual(["outcome"]);
-    expect(fields(at({ outcome: "STOPPED" }))).toEqual(["causes"]); // a plain stop: no end, no labor
+    expect(fields(at({ outcome: "STOPPED" }))).toEqual(["end", "causes", "labor"]); // opening a stop with work
+    expect(fields(at({ outcome: "STOPPED", noticeOnly: true }))).toEqual(["causes"]); // only announcing it
     expect(fields(at({ outcome: "STOPPED", expectedEpisodeId: 70 }))).toEqual(["end", "labor"]); // work session, still stopped
     expect(fields(at({ outcome: "RESTORED", expectedEpisodeId: 70 }))).toEqual(["end", "actions", "labor"]);
     expect(fields(at({ outcome: "RESTORED" }))).toEqual(["end", "causes", "actions", "labor"]); // fixed on the spot
@@ -40,6 +41,19 @@ describe("failure form logic", () => {
     expect(fields(at({ ...base, endTimeText: "10:20" }))).toEqual(["labor"]); // 30 minutes in a 20-minute session
     expect(fields(at({ ...base, endTimeText: "11:00" }))).toEqual([]);
     expect(fields(at({ ...base, endTimeText: "11:00" }), rtype(), "2026-03-19T00:00:00Z")).toEqual(["datetime"]);
+  });
+
+  it("a notice sends no end and no labor; the flag counts only while the report opens a stop", () => {
+    const s = at({ outcome: "STOPPED", noticeOnly: true, endTimeText: "11:00", labor: [worker], causes: [{ itemId: 5, text: "" }] });
+    const body = buildCreateBody(s, rtype(), null);
+    expect(body).toMatchObject({ stop_notice_only: true, participants: [] });
+    expect(body).not.toHaveProperty("ended_at");
+    const back = fromDraftPayload(toDraftPayload(s), { equipment: equip, names: {} });
+    expect(back).toMatchObject({ noticeOnly: true, endTimeText: "11:00" }); // hidden input is kept for unticking
+    const session = buildCreateBody({ ...s, expectedEpisodeId: 70 }, rtype(), null);
+    expect(session).not.toHaveProperty("stop_notice_only");
+    expect(session.participants).toHaveLength(1);
+    expect(session.ended_at).toBeDefined();
   });
 
   it("sends only the chips the situation takes, in order, with the state the author saw", () => {
@@ -97,11 +111,14 @@ const submit = () => userEvent.click(screen.getByRole("button", { name: "ثبت 
 const created = (m: ReturnType<typeof mockFetch>) => m.calls.filter((c) => c.method === "POST" && c.path === "/reports");
 
 describe("failure form page", () => {
-  it("a plain stop: main cause can be changed, nothing about labor is asked, the chips go in order", async () => {
+  it("a notice-only stop: main cause can be changed, nothing about labor is asked, the chips go in order", async () => {
     const m = routes({ "POST /reports": () => json(201, { id: 1, report_number: "05-ELV-001", created_at: ts }) });
     renderApp("/reports/new");
     await startFailure();
     await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    expect(await screen.findByRole("group", { name: "ردیف 1" })).toBeInTheDocument(); // opening with work: end and labor
+    await userEvent.click(screen.getByRole("checkbox", { name: "فقط اعلام توقف" }));
+    expect(screen.queryByRole("group", { name: "پایان کار" })).not.toBeInTheDocument();
     const causes = await screen.findByRole("group", { name: "عامل خرابی" });
     await userEvent.click(await within(causes).findByRole("button", { name: "+ خرابی قطعه" }));
     await userEvent.click(within(causes).getByRole("button", { name: "+ خارج شدن از تنظیم" }));
@@ -112,7 +129,7 @@ describe("failure form page", () => {
     await userEvent.type(screen.getByLabelText("شرح گزارش"), "توقف");
     await submit();
     await waitFor(() => expect(created(m)).toHaveLength(1));
-    expect(created(m)[0].body).toMatchObject({ failure_outcome: "STOPPED", expected_episode_id: null, failure_causes: [{ item_id: 6 }, { item_id: 5 }] });
+    expect(created(m)[0].body).toMatchObject({ stop_notice_only: true, participants: [], failure_outcome: "STOPPED", expected_episode_id: null, failure_causes: [{ item_id: 6 }, { item_id: 5 }] });
   });
 
   it("changing the choice warns, and restoring on the spot asks for labor", async () => {
@@ -150,6 +167,7 @@ describe("failure form page", () => {
     renderApp("/reports/new");
     await startFailure();
     await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "فقط اعلام توقف" }));
     await userEvent.click(await screen.findByRole("button", { name: "+ خرابی قطعه" }));
     await userEvent.type(screen.getByLabelText("شرح گزارش"), "توقف");
     await submit();

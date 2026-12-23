@@ -35,6 +35,8 @@ def fb(world, kinds, outcome="STOPPED", expected=None, start_h=4, end_h=None, pe
             "participants": [{"user_id": world.ali.id, "minutes": 60}] if people else []}
     if end_h is not None:
         data["ended_at"] = (NOW() - timedelta(hours=end_h)).isoformat()
+    if outcome == "STOPPED" and expected is None and end_h is None and not people:
+        data["stop_notice_only"] = True  # «only announcing the stop»: the one failure report without end and labor
     data.update(over)
     return data
 

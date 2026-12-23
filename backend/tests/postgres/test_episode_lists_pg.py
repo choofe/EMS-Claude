@@ -95,7 +95,7 @@ def _principal(user, gid):
 
 async def _file(maker, user, gid, eid, tid, item_id):
     body = ReportCreate(equipment_id=eid, report_type_id=tid, event_datetime=NOW() - timedelta(hours=3), description="lock test",
-                        participants=[ParticipantIn(user_id=user[0], minutes=30)], failure_outcome="STOPPED", expected_episode_id=None,
+                        stop_notice_only=True, failure_outcome="STOPPED", expected_episode_id=None,
                         failure_causes=[TagIn(item_id=item_id)])
     async with maker() as s:
         try:
