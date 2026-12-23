@@ -93,7 +93,7 @@ async def _fingerprint(db: AsyncSession, ids: list[int]) -> tuple:
 
 
 async def _episodes_with_context(db: AsyncSession, principal: Principal, episodes: list[FailureEpisode], *,
-                                 with_reports: bool) -> list[dict]:
+                                 with_reports: bool, with_marks: bool = True) -> list[dict]:
     """Build the summaries from several reads and publish them only if the episode's END and its number of active reports did
     not change meanwhile, retrying a few times: a response never shows an open episode beside its committed RESTORE report,
     nor a «complete» flag that was true only for an older read. This is a guard against those two torn states, NOT a
@@ -103,7 +103,7 @@ async def _episodes_with_context(db: AsyncSession, principal: Principal, episode
     out: list[dict] = []
     for _ in range(3):
         before = await _fingerprint(db, ids)
-        out = await _build(db, principal, episodes, with_reports=with_reports)
+        out = await _build(db, principal, episodes, with_reports=with_reports, with_marks=with_marks)
         if await _fingerprint(db, ids) == before:
             return out
         if ids:
@@ -127,7 +127,7 @@ def _overlaps(principal: Principal, reports: list[Report]) -> dict[int, list[dic
 
 
 async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureEpisode], *,
-                 with_reports: bool) -> list[dict]:
+                 with_reports: bool, with_marks: bool) -> list[dict]:
     hours, now = await get_operating_hours(db), utcnow()
     cutoff = stats_cutoff(now)
     chips = await _chips(db, [e.id for e in episodes])
@@ -154,7 +154,7 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
                 "causes": chips.get((ep.id, episode_tags.CAUSE), []), "actions": chips.get((ep.id, episode_tags.ACTION), []),
                 **_figures(ep, hours, now, cutoff)}
         if with_reports:
-            overlaps = _overlaps(principal, visible)
+            overlaps = _overlaps(principal, visible) if with_marks else {r.id: None for r in visible}
             rows = [{**_item(principal, r, parts[r.id]), "episode_role": r.episode_role, "overlaps_with": overlaps[r.id]}
                     for r in visible]
             full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible)
@@ -178,7 +178,8 @@ async def stopped_list(db: AsyncSession, principal: Principal, limit: int = MAX_
     """Open episodes the viewer may see, the oldest first."""
     eps = list((await db.execute(select(FailureEpisode).where(FailureEpisode.ended_at.is_(None), _episode_visible(principal))
                                  .order_by(FailureEpisode.started_at, FailureEpisode.id).limit(min(limit, MAX_STOPPED)))).scalars())
-    full = await _episodes_with_context(db, principal, eps, with_reports=True)
+    # The list shows no overlap marks: do not compare the report pairs of every stopped episode for nothing.
+    full = await _episodes_with_context(db, principal, eps, with_reports=True, with_marks=False)
     out = []
     for f in full:
         opener = next((r for r in f["reports"] if r["episode_role"] == "OPEN"), None)

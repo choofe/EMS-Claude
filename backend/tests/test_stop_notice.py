@@ -117,3 +117,16 @@ async def test_an_expert_is_not_told_about_a_report_of_another_group(api, db, wo
     await db.commit()
     got = await rows(api, "exp", ep)
     assert a["id"] not in got and got[b["id"]] == []
+
+
+async def test_the_stopped_list_does_not_compare_report_pairs(api, db, world, kinds, monkeypatch):
+    from app.services import failure_summary
+
+    await three_sessions(api, world, kinds)
+
+    def never(*_args):
+        raise AssertionError("overlap work on a read that discards it")
+
+    monkeypatch.setattr(failure_summary, "_overlaps", never)
+    r = await api.get("/failure-summary/stopped", "boss")
+    assert r.status_code == 200 and len(r.json()) == 1, r.text
