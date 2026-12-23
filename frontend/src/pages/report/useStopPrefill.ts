@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { equipmentApi } from "../../api/resources";
 import type { EquipmentOption } from "./reportForm";
@@ -18,15 +18,23 @@ export function useStopPrefill(o: {
   const asked = Number(params.get("stopped_equipment")) || null;
   const [waiting, setWaiting] = useState(false);
   const done = () => { setWaiting(false); setParams({}, { replace: true }); };
+  const latest = useRef(o);
+  latest.current = o; // the lookup below may finish long after the form has changed
   useEffect(() => {
-    if (!o.ready || asked === null) return;
-    if (!o.blank) { if (o.sameAsAsked(asked)) done(); else setWaiting(true); return; }
+    if (asked === null) { setWaiting(false); return; } // left the request (e.g. the menu link): nothing to decide any more
+    if (!o.ready) return;
+    const keepWhatIsThere = () => { if (latest.current.sameAsAsked(asked)) done(); else setWaiting(true); };
+    if (!o.blank) { keepWhatIsThere(); return; }
     let alive = true;
-    equipmentApi.get(asked).then((e) => { if (!alive) return; if (e.is_active) o.fill(e); else o.unavailable(); done(); })
-      .catch(() => { if (!alive) return; o.unavailable(); done(); });
+    equipmentApi.get(asked).then((e) => {
+      if (!alive) return;
+      if (!latest.current.blank) { keepWhatIsThere(); return; } // typed meanwhile: never overwritten
+      if (e.is_active) latest.current.fill(e); else latest.current.unavailable();
+      done();
+    }).catch(() => { if (!alive) return; latest.current.unavailable(); done(); });
     return () => { alive = false; };
     // decided once per request and when the two-versions question is answered; later edits must not re-trigger it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, o.ready]);
-  return { waiting, keep: done };
+  return { waiting, asked, keep: done };
 }

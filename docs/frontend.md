@@ -174,4 +174,4 @@ Read-only screens over the failure summary API (`/failure-summary`, see `report-
 - `EquipmentFailureCard` — above the history of one equipment (`/reports?equipment_id=`): working / stopped since…, a link to the open
   episode and the last 5 closed ones. A STOPPED state without an open episode means the viewer may not see it (stated, not invented).
   A failed load hides the card; the history keeps working.
-- Not here: the button «افزودن گزارش فعالیت/رفع» on an open episode (needs `redesign-form`).
+- The button «افزودن گزارش فعالیت/رفع» on an open episode: see «Failure fields and the session end» (`redesign-form-context`).

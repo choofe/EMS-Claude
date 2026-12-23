@@ -262,6 +262,43 @@ describe("around a running stop", () => {
     expect(m.calls.some((c) => c.method === "DELETE")).toBe(true);
   });
 
+  it("text typed while the equipment is still loading is never replaced", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    routes({ ...stopped, "GET /equipment/9": (() => new Promise<Response>((r) => { answer = r; })) as never });
+    renderApp("/reports/new?stopped_equipment=9");
+    await userEvent.click(await screen.findByRole("radio", { name: /پایش/ }));
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "تازه");
+    answer(json(200, equip));
+    expect(await screen.findByText(/گزارش نیمه‌تمام دارید/)).toBeInTheDocument();
+    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("تازه");
+  });
+
+  it("keeps the unfinished report when the stopped equipment cannot be opened", async () => {
+    const m = routes({ ...stopped, "GET /equipment/9": () => json(404, { detail: "equipment_not_found" }) }, { drafts: [unfinished] });
+    renderApp("/reports/new?stopped_equipment=9");
+    await userEvent.click(await screen.findByRole("button", { name: "دورانداختن آن و گزارش توقف" }));
+    expect(await screen.findByText(/دست‌نخورده ماند/)).toBeInTheDocument();
+    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("کار دیروز");
+    expect(m.calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  it("a failed delete keeps the form and says so", async () => {
+    routes({ ...stopped, "DELETE /reports/drafts/1": () => json(500, { detail: "x" }) }, { drafts: [unfinished] });
+    renderApp("/reports/new?stopped_equipment=9");
+    await userEvent.click(await screen.findByRole("button", { name: "دورانداختن آن و گزارش توقف" }));
+    expect(await screen.findByText(/دورانداختن پیش‌نویس انجام نشد/)).toBeInTheDocument();
+    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("کار دیروز");
+  });
+
+  it("leaving the stop request through the menu removes the question", async () => {
+    routes(stopped, { drafts: [unfinished] });
+    renderApp("/reports/new?stopped_equipment=9");
+    expect(await screen.findByText(/گزارش نیمه‌تمام دارید/)).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("link", { name: "ثبت گزارش" })[0]);
+    await waitFor(() => expect(screen.queryByText(/گزارش نیمه‌تمام دارید/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("کار دیروز");
+  });
+
   it("a short restore on the spot suggests Monitoring, without blocking", async () => {
     routes();
     renderApp("/reports/new");

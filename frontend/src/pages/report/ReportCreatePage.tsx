@@ -386,12 +386,30 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   async function discardDraft() {
     if (opRef.current) return; // a pending submit uses this very draft; a second discard would race with the first
     opRef.current = "discard"; setDiscarding(true);
+    const wasHalted = halted.current;
     halted.current = true;
     await Promise.race([chain.current, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
-    if (draftRef.current) await reportsApi.deleteDraft(draftRef.current.id).catch(() => undefined);
+    if (draftRef.current) {
+      try {
+        await reportsApi.deleteDraft(draftRef.current.id);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "draft_not_found")) { // already gone is as good as deleted
+          halted.current = wasHalted; opRef.current = null; setDiscarding(false);
+          setNotice(`دورانداختن پیش‌نویس انجام نشد: ${errorMessage(e)}`);
+          return;
+        }
+      }
+    }
     draftRef.current = null;
     clearAllFor(uid);
     onReload();
+  }
+
+  /** Discard the unfinished report for the asked one — only once that one is known to be fileable. */
+  async function discardForStop() {
+    const ok = prefill.asked !== null && await equipmentApi.get(prefill.asked).then((e) => e.is_active).catch(() => false);
+    if (ok) await discardDraft();
+    else setNotice("تجهیز توقف در دسترس نیست؛ گزارش نیمه‌تمام دست‌نخورده ماند.");
   }
 
   const blocked = save.kind === "gone" || submitGone;
@@ -469,7 +487,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           یک گزارش نیمه‌تمام دارید. برای ثبت گزارش توقف، آن را دور بیندازید یا همان را ادامه دهید.
           <Stack direction="row" gap={1} sx={{ mt: 1 }}>
             <Button color="inherit" size="small" variant="outlined" onClick={prefill.keep}>ادامهٔ گزارش نیمه‌تمام</Button>
-            <Button color="inherit" size="small" onClick={() => void discardDraft()}>دورانداختن آن و گزارش توقف</Button>
+            <Button color="inherit" size="small" onClick={() => void discardForStop()}>دورانداختن آن و گزارش توقف</Button>
           </Stack>
         </Alert>
       )}
