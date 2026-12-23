@@ -158,6 +158,7 @@ Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser:
 - **Deploy the frontend and the backend together**: an older API refuses the new draft keys (drafts stop saving), and an older page (tab left open, frontend rollback) that saves a newer draft drops them. Deploying does not reload open tabs: at a cutover or a frontend rollback, every open tab must be refreshed before drafts are written again.
 - **Running stop** (`StopContext.tsx`, redesign-form-context): choosing a stopped equipment shows when it stopped, the opening report and the two latest others (only what `/failure-summary/equipment/{id}` returns to this viewer). Other report kinds are offered «تغییر به گزارش خرابی»; typed text is kept.
 - **Button on an open episode** (episode page and equipment card, not for AUDITOR): `/reports/new?stopped_equipment=ID`. A blank form becomes a failure report for that equipment; a form that already holds something is never overwritten: the form says so, and the author goes on with it or discards it with the usual «دورانداختن پیش‌نویس» button.
+- **Locked equipment**: a form opened from a stop cannot change its equipment while the request stays in the address (it survives a reload); another report starts from the «ثبت گزارش» menu.
 - **Short stop hint**: restored on the spot and shorter than `failure_advisory_minutes` → a Monitoring report is suggested (advice only).
 
 ## Episode screens (`redesign-failure-screens`)

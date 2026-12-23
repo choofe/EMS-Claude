@@ -257,7 +257,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const monitoringType = types.find(isMonitoring);
   const prefill = useStopPrefill({
     ready: !choice, blank: isBlank(form),
-    sameAsAsked: (id) => isFailure(type) && form.equipment?.id === id,
+    sameAsAsked: (id) => form.equipment?.id === id,
     fill: (equipment) => {
       if (!failureType) return;
       skipChange.current = true; // nothing typed yet: not worth a local copy or a draft
@@ -505,7 +505,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       {type && !showChooser && (
         <>
           {equipmentVisible(type, form) ? (
-            <EquipmentPicker value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
+            <EquipmentPicker locked={prefill.asked !== null && form.equipment?.id === prefill.asked} value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
               onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, causes: [], actions: [] } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>

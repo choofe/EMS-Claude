@@ -26,7 +26,7 @@ function useDebouncedOptions<T>(input: string, load: (q: string) => Promise<T[]>
 }
 
 export function EquipmentPicker(p: {
-  value: EquipmentOption | null; onChange: (e: EquipmentOption | null) => void; optional: boolean; quick: QuickPick | null; error?: string;
+  value: EquipmentOption | null; onChange: (e: EquipmentOption | null) => void; optional: boolean; quick: QuickPick | null; error?: string; locked?: boolean;
 }) {
   const [input, setInput] = useState(p.value?.equipment_code ?? ""); // a restored draft already has a value at mount
   const { options, loading } = useDebouncedOptions<EquipmentOption>(
@@ -36,6 +36,7 @@ export function EquipmentPicker(p: {
   return (
     <Stack gap={1}>
       <Autocomplete<EquipmentOption>
+        disabled={p.locked}
         value={p.value} options={options} loading={loading} filterOptions={(o) => o}
         isOptionEqualToValue={(a, b) => a.id === b.id}
         getOptionLabel={(o) => o.equipment_code}
@@ -46,7 +47,7 @@ export function EquipmentPicker(p: {
           <li {...props} key={o.id}><Stack><Ltr>{o.equipment_code}</Ltr>{o.description && <Typography variant="caption" color="text.secondary">{o.description}</Typography>}</Stack></li>
         )}
         renderInput={(params) => (
-          <TextField {...params} label={p.optional ? "تجهیز (اختیاری)" : "تجهیز"} error={!!p.error} helperText={p.error ?? "بخشی از کد را بنویسید"}
+          <TextField {...params} label={p.optional ? "تجهیز (اختیاری)" : "تجهیز"} error={!!p.error} helperText={p.error ?? (p.locked ? "تجهیزِ توقف است و قابل تغییر نیست؛ برای تجهیز دیگر از منوی «ثبت گزارش» وارد شوید." : "بخشی از کد را بنویسید")}
             slotProps={{ htmlInput: { ...params.inputProps, dir: "ltr" }, input: { ...params.InputProps, endAdornment: <>{loading && <CircularProgress size={16} />}{params.InputProps.endAdornment}</> } }} />
         )}
       />

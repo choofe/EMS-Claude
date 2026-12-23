@@ -241,6 +241,25 @@ describe("around a running stop", () => {
     expect(screen.queryByText(/گزارش نیمه‌تمام/)).not.toBeInTheDocument();
   });
 
+  it("the equipment of a form opened from a stop is locked until the author leaves through the menu", async () => {
+    routes(stopped);
+    renderApp("/reports/new?stopped_equipment=9");
+    const box = await screen.findByRole("combobox", { name: /^تجهیز/ });
+    expect(box).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "تغییر نوع" }));
+    await userEvent.click(screen.getByRole("radio", { name: /پایش/ }));
+    expect(screen.getByRole("combobox", { name: /^تجهیز/ })).toBeDisabled(); // changing the kind keeps it
+    await userEvent.click(screen.getAllByRole("link", { name: "ثبت گزارش" })[0]);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /^تجهیز/ })).toBeEnabled());
+  });
+
+  it("a restored draft of the same stop is locked too", async () => {
+    routes(stopped, { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts, payload: { report_type_id: 1, equipment_id: 9, description: "ادامه" } }] });
+    renderApp("/reports/new?stopped_equipment=9");
+    await waitFor(async () => expect(await screen.findByRole("combobox", { name: /^تجهیز/ })).toBeDisabled());
+    expect(screen.queryByText(/گزارش نیمه‌تمام دارید/)).not.toBeInTheDocument();
+  });
+
   const unfinished: Draft = { id: 1, version: 1, created_at: ts, updated_at: ts, payload: { report_type_id: 2, description: "کار دیروز" } };
 
   it("never overwrites an unfinished report silently: keeping it leaves it as it was", async () => {
