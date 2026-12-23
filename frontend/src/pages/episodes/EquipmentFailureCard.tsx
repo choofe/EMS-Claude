@@ -1,7 +1,8 @@
-import { Alert, Chip, Paper, Stack, Typography } from "@mui/material";
+import { Alert, Button, Chip, Paper, Stack, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
 import { failureSummaryApi } from "../../api/resources";
 import { Ltr } from "../../components/common";
+import { stopReportPath } from "../report/useStopPrefill";
 import { formatJalaliDateTime } from "../../lib/dates";
 import { downtimeText } from "../../lib/episodes";
 import { useLoad } from "../../lib/useLoad";
@@ -11,7 +12,7 @@ import { EpisodeChips } from "./EpisodeChips";
  * Failure state of one equipment (shown above its history): working / stopped since…, and its last episodes the viewer may
  * see. A failed load is silent: the history below must keep working without it.
  */
-export function EquipmentFailureCard({ equipmentId }: { equipmentId: number }) {
+export function EquipmentFailureCard({ equipmentId, canFile = false }: { equipmentId: number; canFile?: boolean }) {
   const { data } = useLoad(() => failureSummaryApi.equipment(equipmentId).catch(() => null), [equipmentId]);
   if (!data || data.equipment.id !== equipmentId) return null;   // useLoad keeps the previous response while the next loads
   const open = data.open_episode;
@@ -22,6 +23,7 @@ export function EquipmentFailureCard({ equipmentId }: { equipmentId: number }) {
         {data.state === "OK" ? <Chip size="small" color="success" label="در حال کار" /> : <Chip size="small" color="error" label="متوقف" />}
         {open && <Typography variant="body2">از {formatJalaliDateTime(open.started_at)} ({downtimeText(open)}) · <RouterLink to={`/episodes/${open.id}`}>جزئیات توقف</RouterLink></Typography>}
         {data.state === "STOPPED" && !open && <Typography variant="body2" color="text.secondary">جزئیات این توقف برای شما قابل نمایش نیست.</Typography>}
+        {data.state === "STOPPED" && canFile && <Button size="small" variant="outlined" component={RouterLink} to={stopReportPath(data.equipment.id)}>افزودن گزارش فعالیت/رفع</Button>}
       </Stack>
       {data.recent_closed.length > 0 && (
         <Stack gap={0.5} sx={{ mt: 1 }}>

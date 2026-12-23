@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Link, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
+import { AuthProvider } from "../../auth/AuthProvider";
 import { EpisodeDetailPage } from "./EpisodeDetailPage";
 import { EquipmentFailureCard } from "./EquipmentFailureCard";
 import type { EpisodeSummary, EquipmentFailureState, ReportDetail, StoppedItem, SummaryReport } from "../../api/types";
@@ -103,9 +104,9 @@ describe("episode detail", () => {
       "GET /failure-summary/episodes/10": () => json(500, { detail: "boom" }),
     });
     render(
-      <MemoryRouter initialEntries={["/episodes/9"]}>
+      <AuthProvider><MemoryRouter initialEntries={["/episodes/9"]}>
         <Routes><Route path="/episodes/:id" element={<><EpisodeDetailPage /><Link to="/episodes/10">to10</Link><Link to="/episodes/9">to9</Link></>} /></Routes>
-      </MemoryRouter>,
+      </MemoryRouter></AuthProvider>,
     );
     expect(await screen.findByText("شروع توقف")).toBeInTheDocument();   // loaded once: `useLoad` now holds it as `data`
     await userEvent.click(screen.getByText("to10"));
@@ -122,9 +123,9 @@ describe("episode detail", () => {
       "GET /reports/2": () => json(200, detail()),
     });
     render(
-      <MemoryRouter initialEntries={["/episodes/9"]}>
+      <AuthProvider><MemoryRouter initialEntries={["/episodes/9"]}>
         <Routes><Route path="/episodes/:id" element={<><EpisodeDetailPage /><Link to="/episodes/10">next</Link></>} /></Routes>
-      </MemoryRouter>,
+      </MemoryRouter></AuthProvider>,
     );
     await userEvent.click(await screen.findByRole("button", { name: "05-ELV-002" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -193,4 +194,28 @@ describe("equipment failure card on the history of one equipment", () => {
     expect(await screen.findByText("گزارشی پیدا نشد.")).toBeInTheDocument();
     expect(screen.queryByLabelText("وضعیت خرابی تجهیز")).not.toBeInTheDocument();
   });
+});
+
+describe("filing from a running stop", () => {
+  const name = "افزودن گزارش فعالیت/رفع";
+  it("is offered on an open episode to those who may file, not to an AUDITOR or on a closed one", async () => {
+    mockFetch({ ...routes("USER"), "GET /failure-summary/episodes/9": () => json(200, episode()) });
+    renderApp("/episodes/9");
+    expect(await screen.findByRole("link", { name })).toHaveAttribute("href", "/reports/new?stopped_equipment=5");
+  });
+  it.each([["AUDITOR", true], ["USER", false]])("no button for %s (open: %s)", async (role, open) => {
+    mockFetch({ ...routes(role), "GET /failure-summary/episodes/9": () => json(200, episode({ is_open: open, ended_at: open ? null : ts })) });
+    renderApp("/episodes/9");
+    expect(await screen.findByText("گزارش‌های این توقف")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+  });
+});
+
+it("the equipment card offers the same button only when the viewer may file", async () => {
+  const state: EquipmentFailureState = { equipment: eq, state: "STOPPED", open_episode: episode(), recent_closed: [] };
+  mockFetch({ "GET /failure-summary/equipment/5": () => json(200, state) });
+  const { rerender } = render(<MemoryRouter><EquipmentFailureCard equipmentId={5} canFile /></MemoryRouter>);
+  expect(await screen.findByRole("link", { name: "افزودن گزارش فعالیت/رفع" })).toHaveAttribute("href", "/reports/new?stopped_equipment=5");
+  rerender(<MemoryRouter><EquipmentFailureCard equipmentId={5} /></MemoryRouter>);
+  expect(screen.queryByRole("link", { name: "افزودن گزارش فعالیت/رفع" })).not.toBeInTheDocument();
 });

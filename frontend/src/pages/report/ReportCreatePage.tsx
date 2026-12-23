@@ -10,6 +10,7 @@ import { formatJalaliDateTime, parseServerDate, toPersianDigits } from "../../li
 import { clearAllFor, clearLocal, clearUndo, loadLocal, loadUndo, makeSnapshot, saveLocal, saveUndo, type LocalSnapshot } from "../../lib/localDraft";
 import { dueForSave } from "../../lib/saveSchedule";
 import { useLoad } from "../../lib/useLoad";
+import { dateTimeFromTexts } from "../../lib/jalali";
 import { errorMessage } from "../../i18n/messages";
 import { DateTimeField } from "./DateTimeField";
 import { FailureSection, useFailureState } from "./FailureSection";
@@ -17,9 +18,11 @@ import { LaborSection } from "./LaborSection";
 import { EquipmentPicker } from "./pickers";
 import { FavoritesToast, useFavorites } from "./favorites";
 import { TypePicker, typeSummary } from "./TypePicker";
+import { StopContext } from "./StopContext";
+import { useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
-  failureRole, isFailure, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
+  endOf, failureRole, isFailure, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
   type EquipmentOption, type FormState, type Issue,
 } from "./reportForm";
 
@@ -125,6 +128,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   formRef.current = form;
   const draftRef = useRef<{ id: number; version: number } | null>(boot.draft && restore.kind !== "none" && !(restore.kind === "local" && restore.goneFromServer) ? { id: boot.draft.id, version: boot.draft.version } : null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const staleDraft = useRef(false); // a save found the draft changed or gone elsewhere: autosave must stay off
   const halted = useRef(restore.kind === "choose" || (restore.kind === "local" && restore.goneFromServer)); // no autosave while a decision is pending
   const dirty = useRef(restore.kind === "local" && boot.draft?.version !== (restore.snap.baseVersion ?? -1)); // local copy newer than the server
   const dirtySince = useRef<number | null>(dirty.current ? Date.now() : null);
@@ -167,10 +171,10 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         return true;
       } catch (e) {
         if (e instanceof ApiError && (e.code === "draft_version_conflict" || e.code === "draft_limit_reached")) {
-          halted.current = true; setSave({ kind: "conflict" });
+          halted.current = true; staleDraft.current = true; setSave({ kind: "conflict" });
         } else if (e instanceof ApiError && e.code === "draft_not_found") {
           // Submitted/deleted elsewhere. NEVER recreate it from this (stale) tab: that resurrected drafts of reports already sent.
-          halted.current = true; draftRef.current = null; setSave({ kind: "gone" });
+          halted.current = true; staleDraft.current = true; draftRef.current = null; setSave({ kind: "gone" });
         } else setSave({ kind: "error", error: e });
         return false;
       }
@@ -248,6 +252,24 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     setNotice(`وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.${form.causes.length + form.actions.length ? " عامل و اقدام انتخاب‌شده پاک شد." : ""}`);
   }, [openId, form.outcome, form.expectedEpisodeId]);
   const role = failureRole(type, form);
+
+  const failureType = types.find(isFailure);
+  const monitoringType = types.find(isMonitoring);
+  const prefill = useStopPrefill({
+    ready: !choice, blank: isBlank(form),
+    sameAsAsked: (id) => form.equipment?.id === id,
+    fill: (equipment) => {
+      if (!failureType) return;
+      skipChange.current = true; // nothing typed yet: not worth a local copy or a draft
+      setForm({ ...emptyState(), typeId: failureType.id, equipment });
+    },
+    unavailable: () => setNotice("این تجهیز برای ثبت گزارش در دسترس شما نیست."),
+  });
+  // a restore shorter than the advisory threshold, reported as a stop that opened and closed at once
+  const end = endOf(form);
+  const start = dateTimeFromTexts(form.dateText, form.timeText);
+  const shortStop = role === "INSTANT" && start !== null && end instanceof Date && end > start
+    && end.getTime() - start.getTime() < cfg.failure_advisory_minutes * 60_000;
 
   function chooseType(id: number) {
     const next = types.find((t) => t.id === id);
@@ -347,6 +369,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       submitted.current = true; dirty.current = false; dirtySince.current = null; clearTimeout(localTimer.current); // no stale write may resurrect it
       clearAllFor(uid); setUndo(null);
       writeLastType(uid, type.id);
+      prefill.keep(); // the request (and a lookup still running for it) belongs to the report just filed
       setCreated(report);
     } catch (e) {
       setServerError(e);
@@ -365,9 +388,20 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   async function discardDraft() {
     if (opRef.current) return; // a pending submit uses this very draft; a second discard would race with the first
     opRef.current = "discard"; setDiscarding(true);
+    const wasHalted = halted.current;
     halted.current = true;
     await Promise.race([chain.current, new Promise((r) => setTimeout(r, SAVE_WAIT_MS))]);
-    if (draftRef.current) await reportsApi.deleteDraft(draftRef.current.id).catch(() => undefined);
+    if (draftRef.current) {
+      try {
+        await reportsApi.deleteDraft(draftRef.current.id);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "draft_not_found")) { // already gone is as good as deleted
+          halted.current = wasHalted || staleDraft.current; opRef.current = null; setDiscarding(false);
+          setNotice(`دورانداختن پیش‌نویس انجام نشد: ${errorMessage(e)}`);
+          return;
+        }
+      }
+    }
     draftRef.current = null;
     clearAllFor(uid);
     onReload();
@@ -443,6 +477,12 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         </Alert>
       )}
       {notice && <Alert severity="warning" onClose={() => setNotice(null)}>{notice}</Alert>}
+      {prefill.waiting && (
+        <Alert severity="warning" action={<Button color="inherit" size="small" onClick={prefill.keep}>ادامهٔ گزارش نیمه‌تمام</Button>}>
+          یک گزارش نیمه‌تمام دارید و گزارش توقف باز نشد تا آن از بین نرود.
+          {restore.kind === "server" || restore.kind === "local" ? " اگر آن را نمی‌خواهید، «دورانداختن پیش‌نویس» را بزنید." : " اول آن را ثبت کنید و بعد دوباره دکمهٔ توقف را بزنید."}
+        </Alert>
+      )}
       {typeNotices.map((n) => <Alert key={n} severity="info" onClose={() => setTypeNotices((l) => l.filter((x) => x !== n))}>{n}</Alert>)}
 
       {showChooser ? (
@@ -465,7 +505,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       {type && !showChooser && (
         <>
           {equipmentVisible(type, form) ? (
-            <EquipmentPicker value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
+            <EquipmentPicker locked={prefill.asked !== null && form.equipment?.id === prefill.asked} value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
               onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, causes: [], actions: [] } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>
@@ -476,6 +516,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               helperText={issueOf("group") ?? "این گزارش بدون تجهیز ثبت می‌شود؛ گروه گزارش را مشخص کنید."}>
               {cfg.groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name} ({g.code})</MenuItem>)}
             </TextField>
+          )}
+
+          {eq && (
+            <StopContext key={`${eq.id}:${openId ?? ""}`} equipmentId={eq.id}
+              onFileFailure={!isFailure(type) && failureType ? () => chooseType(failureType.id) : undefined} />
           )}
 
           {isFailure(type) && eq && (
@@ -498,6 +543,12 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               labels={{ group: "پایان کار", date: "تاریخ پایان کار", time: "ساعت پایان کار" }}
               hint={role && role !== "OPEN" ? "الزامی؛ تاریخ خالی یعنی همان روز شروع" : "اختیاری؛ تاریخ خالی یعنی همان روز شروع"}
               onChange={(v) => patch({ endDateText: v.dateText, endTimeText: v.timeText })} />
+          )}
+
+          {shortStop && (
+            <Alert severity="info" action={monitoringType && <Button color="inherit" size="small" onClick={() => chooseType(monitoringType.id)}>تغییر به پایش</Button>}>
+              این توقف کوتاه‌تر از {toPersianDigits(String(cfg.failure_advisory_minutes))} دقیقه است. اگر تجهیز عملاً متوقف نشده، گزارش «پایش» مناسب‌تر است. ثبت همین گزارش هم مجاز است.
+            </Alert>
           )}
 
           <TextField id="report-description" label="شرح گزارش" multiline minRows={4} value={form.description} onChange={(e) => patch({ description: e.target.value })}

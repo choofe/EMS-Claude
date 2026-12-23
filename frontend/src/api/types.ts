@@ -102,6 +102,7 @@ export interface EntryConfig {
   max_participants: number;
   max_description_length: number;
   future_tolerance_minutes: number;
+  failure_advisory_minutes: number; // 0 = no hint
   groups: { id: number; code: string; name: string }[];
 }
 export interface Candidate { id: number; full_name: string; is_favorite?: boolean }

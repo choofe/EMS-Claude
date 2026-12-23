@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Chip, Divider, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { failureSummaryApi } from "../../api/resources";
+import { useAuth } from "../../auth/AuthProvider";
 import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
+import { canReport } from "../../lib/access";
+import { stopReportPath } from "../report/useStopPrefill";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { downtimeText, ROLE_LABEL } from "../../lib/episodes";
 import { formatMinutes } from "../../lib/labor";
@@ -21,6 +24,7 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
  */
 export function EpisodeDetailPage() {
   const id = Number(useParams().id);
+  const { user } = useAuth();
   const valid = Number.isInteger(id) && id > 0;
   const { data, error, loading } = useLoad(() => (valid ? failureSummaryApi.episode(id) : Promise.reject(new Error("bad id"))), [id]);
   const [openReport, setOpenReport] = useState<number | null>(null);
@@ -46,6 +50,7 @@ export function EpisodeDetailPage() {
         <Field label="عامل"><EpisodeChips chips={e.causes} /></Field>
         <Field label="اقدام رفع"><EpisodeChips chips={e.actions} /></Field>
         {e.person_minutes_total !== null && <Field label="جمع ساعت کار">{formatMinutes(e.person_minutes_total)}</Field>}
+        {e.is_open && canReport(user) && <Button variant="contained" sx={{ mt: 1 }} component={RouterLink} to={stopReportPath(e.equipment.id)}>افزودن گزارش فعالیت/رفع</Button>}
         <Divider sx={{ my: 1.5 }} />
         <Typography variant="subtitle2" gutterBottom>گزارش‌های این توقف</Typography>
         {e.reports_complete === false && <Alert severity="info" sx={{ mb: 1 }}>برخی گزارش‌های این توقف برای شما قابل نمایش نیست.</Alert>}
