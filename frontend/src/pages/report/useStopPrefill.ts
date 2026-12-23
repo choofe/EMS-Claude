@@ -36,5 +36,5 @@ export function useStopPrefill(o: {
     // decided once per request and when the two-versions question is answered; later edits must not re-trigger it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, o.ready]);
-  return { waiting, asked, keep: done };
+  return { waiting, keep: done };
 }

@@ -128,6 +128,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   formRef.current = form;
   const draftRef = useRef<{ id: number; version: number } | null>(boot.draft && restore.kind !== "none" && !(restore.kind === "local" && restore.goneFromServer) ? { id: boot.draft.id, version: boot.draft.version } : null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const staleDraft = useRef(false); // a save found the draft changed or gone elsewhere: autosave must stay off
   const halted = useRef(restore.kind === "choose" || (restore.kind === "local" && restore.goneFromServer)); // no autosave while a decision is pending
   const dirty = useRef(restore.kind === "local" && boot.draft?.version !== (restore.snap.baseVersion ?? -1)); // local copy newer than the server
   const dirtySince = useRef<number | null>(dirty.current ? Date.now() : null);
@@ -170,10 +171,10 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         return true;
       } catch (e) {
         if (e instanceof ApiError && (e.code === "draft_version_conflict" || e.code === "draft_limit_reached")) {
-          halted.current = true; setSave({ kind: "conflict" });
+          halted.current = true; staleDraft.current = true; setSave({ kind: "conflict" });
         } else if (e instanceof ApiError && e.code === "draft_not_found") {
           // Submitted/deleted elsewhere. NEVER recreate it from this (stale) tab: that resurrected drafts of reports already sent.
-          halted.current = true; draftRef.current = null; setSave({ kind: "gone" });
+          halted.current = true; staleDraft.current = true; draftRef.current = null; setSave({ kind: "gone" });
         } else setSave({ kind: "error", error: e });
         return false;
       }
@@ -368,6 +369,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       submitted.current = true; dirty.current = false; dirtySince.current = null; clearTimeout(localTimer.current); // no stale write may resurrect it
       clearAllFor(uid); setUndo(null);
       writeLastType(uid, type.id);
+      prefill.keep(); // the request (and a lookup still running for it) belongs to the report just filed
       setCreated(report);
     } catch (e) {
       setServerError(e);
@@ -394,7 +396,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         await reportsApi.deleteDraft(draftRef.current.id);
       } catch (e) {
         if (!(e instanceof ApiError && e.code === "draft_not_found")) { // already gone is as good as deleted
-          halted.current = wasHalted; opRef.current = null; setDiscarding(false);
+          halted.current = wasHalted || staleDraft.current; opRef.current = null; setDiscarding(false);
           setNotice(`دورانداختن پیش‌نویس انجام نشد: ${errorMessage(e)}`);
           return;
         }
@@ -403,13 +405,6 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     draftRef.current = null;
     clearAllFor(uid);
     onReload();
-  }
-
-  /** Discard the unfinished report for the asked one — only once that one is known to be fileable. */
-  async function discardForStop() {
-    const ok = prefill.asked !== null && await equipmentApi.get(prefill.asked).then((e) => e.is_active).catch(() => false);
-    if (ok) await discardDraft();
-    else setNotice("تجهیز توقف در دسترس نیست؛ گزارش نیمه‌تمام دست‌نخورده ماند.");
   }
 
   const blocked = save.kind === "gone" || submitGone;
@@ -483,12 +478,9 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       )}
       {notice && <Alert severity="warning" onClose={() => setNotice(null)}>{notice}</Alert>}
       {prefill.waiting && (
-        <Alert severity="warning">
-          یک گزارش نیمه‌تمام دارید. برای ثبت گزارش توقف، آن را دور بیندازید یا همان را ادامه دهید.
-          <Stack direction="row" gap={1} sx={{ mt: 1 }}>
-            <Button color="inherit" size="small" variant="outlined" onClick={prefill.keep}>ادامهٔ گزارش نیمه‌تمام</Button>
-            <Button color="inherit" size="small" onClick={() => void discardForStop()}>دورانداختن آن و گزارش توقف</Button>
-          </Stack>
+        <Alert severity="warning" action={<Button color="inherit" size="small" onClick={prefill.keep}>ادامهٔ گزارش نیمه‌تمام</Button>}>
+          یک گزارش نیمه‌تمام دارید و گزارش توقف باز نشد تا آن از بین نرود.
+          {restore.kind === "server" || restore.kind === "local" ? " اگر آن را نمی‌خواهید، «دورانداختن پیش‌نویس» را بزنید." : " اول آن را ثبت کنید و بعد دوباره دکمهٔ توقف را بزنید."}
         </Alert>
       )}
       {typeNotices.map((n) => <Alert key={n} severity="info" onClose={() => setTypeNotices((l) => l.filter((x) => x !== n))}>{n}</Alert>)}

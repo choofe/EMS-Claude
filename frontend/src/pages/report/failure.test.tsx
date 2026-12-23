@@ -252,14 +252,14 @@ describe("around a running stop", () => {
     expect(m.calls.some((c) => c.method === "DELETE")).toBe(false);
   });
 
-  it("discarding it on request starts the failure report", async () => {
+  it("discarding it with the usual button then opens the failure report", async () => {
     let drafts: Draft[] = [unfinished];
-    const m = routes({ ...stopped, "GET /reports/drafts": () => json(200, drafts), "DELETE /reports/drafts/1": () => { drafts = []; return json(200, { ok: true }); } });
+    routes({ ...stopped, "GET /reports/drafts": () => json(200, drafts), "DELETE /reports/drafts/1": () => { drafts = []; return json(200, { ok: true }); } });
     renderApp("/reports/new?stopped_equipment=9");
-    await userEvent.click(await screen.findByRole("button", { name: "دورانداختن آن و گزارش توقف" }));
+    expect(await screen.findByText(/گزارش توقف باز نشد/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "دورانداختن پیش‌نویس" }));
     expect(await screen.findByRole("radio", { name: "رفع خرابی شد" })).toBeInTheDocument();
     expect(screen.getByLabelText("شرح گزارش")).toHaveValue("");
-    expect(m.calls.some((c) => c.method === "DELETE")).toBe(true);
   });
 
   it("text typed while the equipment is still loading is never replaced", async () => {
@@ -273,21 +273,39 @@ describe("around a running stop", () => {
     expect(screen.getByLabelText("شرح گزارش")).toHaveValue("تازه");
   });
 
-  it("keeps the unfinished report when the stopped equipment cannot be opened", async () => {
-    const m = routes({ ...stopped, "GET /equipment/9": () => json(404, { detail: "equipment_not_found" }) }, { drafts: [unfinished] });
-    renderApp("/reports/new?stopped_equipment=9");
-    await userEvent.click(await screen.findByRole("button", { name: "دورانداختن آن و گزارش توقف" }));
-    expect(await screen.findByText(/دست‌نخورده ماند/)).toBeInTheDocument();
-    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("کار دیروز");
-    expect(m.calls.some((c) => c.method === "DELETE")).toBe(false);
+  it("a failed delete keeps the form, says so, and does not undo a conflict halt raised meanwhile", async () => {
+    let answerSave: (r: Response) => void = () => undefined;
+    const m = routes({ "PUT /reports/drafts/1": (() => new Promise<Response>((r) => { answerSave = r; })) as never,
+      "DELETE /reports/drafts/1": () => json(500, { detail: "x" }) }, { drafts: [unfinished] });
+    renderApp("/reports/new");
+    await userEvent.type(await screen.findByLabelText("شرح گزارش"), " و امروز");
+    await userEvent.click(screen.getByRole("button", { name: "ذخیرهٔ پیش‌نویس" }));
+    await userEvent.click(screen.getByRole("button", { name: "دورانداختن پیش‌نویس" }));
+    answerSave(json(409, { detail: "draft_version_conflict" }));
+    expect(await screen.findByText(/دورانداختن پیش‌نویس انجام نشد/)).toBeInTheDocument();
+    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("کار دیروز و امروز");
+    const saves = m.count("PUT /reports/drafts/1");
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await new Promise((r) => setTimeout(r, 50)); // a save would be sent on the next ticks
+    expect(m.count("PUT /reports/drafts/1")).toBe(saves);
   });
 
-  it("a failed delete keeps the form and says so", async () => {
-    routes({ ...stopped, "DELETE /reports/drafts/1": () => json(500, { detail: "x" }) }, { drafts: [unfinished] });
+  it("a lookup that returns after the report was filed raises no question on the next form", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    routes({ "GET /equipment/9": (() => new Promise<Response>((r) => { answer = r; })) as never,
+      "POST /reports": () => json(201, { id: 1, report_number: "05-ELV-001", created_at: ts }) });
     renderApp("/reports/new?stopped_equipment=9");
-    await userEvent.click(await screen.findByRole("button", { name: "دورانداختن آن و گزارش توقف" }));
-    expect(await screen.findByText(/دورانداختن پیش‌نویس انجام نشد/)).toBeInTheDocument();
-    expect(screen.getByLabelText("شرح گزارش")).toHaveValue("کار دیروز");
+    await userEvent.click(await screen.findByRole("radio", { name: /پایش/ }));
+    await userEvent.click(await screen.findByRole("combobox", { name: /^تجهیز/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /ELV-001/ }));
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "بازدید");
+    await submit();
+    expect(await screen.findByText(/گزارش ثبت شد/)).toBeInTheDocument();
+    answer(json(200, equip));
+    await userEvent.click(screen.getByRole("button", { name: "ثبت گزارش جدید" }));
+    expect(screen.queryByText(/گزارش نیمه‌تمام دارید/)).not.toBeInTheDocument();
   });
 
   it("leaving the stop request through the menu removes the question", async () => {
