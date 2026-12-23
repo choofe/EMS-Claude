@@ -119,6 +119,7 @@ export interface DraftPayload {
   ended_at?: string | null;
   time_unknown?: boolean;
   failure_outcome?: FailureOutcome | null;
+  stop_notice_only?: boolean;
   expected_episode_id?: number | null;
   failure_causes?: TagIn[];
   restore_actions?: TagIn[];
@@ -134,6 +135,7 @@ export interface ReportCreateBody {
   ended_at?: string | null;
   time_unknown?: boolean;
   failure_outcome?: FailureOutcome | null;
+  stop_notice_only?: boolean;
   expected_episode_id?: number | null;
   failure_causes?: TagIn[];
   restore_actions?: TagIn[];
@@ -397,7 +399,10 @@ export interface SameNameCheck {
 
 /** Failure summary (redesign-failure-summary, docs/report-creation.md). Rows follow the reports-list visibility rule. */
 export interface EpisodeChip { item_id: number | null; name: string | null; text: string | null }
-export interface SummaryReport extends ReportListItem { episode_role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT" }
+export interface SummaryReport extends ReportListItem {
+  episode_role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT";
+  overlaps_with?: { id: number; report_number: string }[] | null; // null/absent: the viewer gets no such information
+}
 export interface EpisodeSummary {
   id: number;
   equipment: { id: number; code: string };

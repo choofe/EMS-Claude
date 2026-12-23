@@ -37,9 +37,11 @@ async def file_failure(maker, user, group_id, equip_id, type_id, outcome, expect
     uid, uname, fname = user
     p = Principal(user_id=uid, username=uname, full_name=fname, role_code="USER", role_label_fa="USER",
                   group_ids=frozenset({group_id}), must_change_password=False)
+    notice = outcome == "STOPPED" and expected is None and end_h is None  # only announcing the stop: no end, no labor
     body = ReportCreate(equipment_id=equip_id, report_type_id=type_id, event_datetime=NOW() - timedelta(hours=start_h),
                         ended_at=None if end_h is None else NOW() - timedelta(hours=end_h), description="concurrent",
-                        participants=[ParticipantIn(user_id=uid, minutes=30)], failure_outcome=outcome, expected_episode_id=expected, client_request_id=key)
+                        participants=[] if notice else [ParticipantIn(user_id=uid, minutes=30)], stop_notice_only=notice,
+                        failure_outcome=outcome, expected_episode_id=expected, client_request_id=key)
     async with maker() as s:
         try:  # chips follow the role (the migration's demo items are the first rows of each list)
             if expected is None:

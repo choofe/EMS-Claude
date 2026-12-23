@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Alert, Button, Chip, Divider, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { failureSummaryApi } from "../../api/resources";
@@ -59,7 +59,8 @@ export function EpisodeDetailPage() {
             <TableHead><TableRow><TableCell>گزارش</TableCell><TableCell>نقش</TableCell><TableCell>شروع</TableCell><TableCell>ثبت‌کننده</TableCell></TableRow></TableHead>
             <TableBody>
               {e.reports.map((r) => (
-                <TableRow key={r.id} hover>
+                <Fragment key={r.id}>
+                <TableRow hover>
                   <TableCell>
                     {r.restricted
                       ? <Button size="small" sx={{ minWidth: 0 }} onClick={() => setOpenReport(r.id)}><Ltr>{r.report_number}</Ltr></Button>
@@ -69,6 +70,16 @@ export function EpisodeDetailPage() {
                   <TableCell>{formatEventTime(r.event_datetime, r.time_unknown)}</TableCell>
                   <TableCell>{r.creator.full_name}</TableCell>
                 </TableRow>
+                {!!r.overlaps_with?.length && (
+                  <TableRow>
+                    <TableCell colSpan={4}>
+                      <Alert severity="warning" variant="outlined">
+                        برای بررسی: زمان این گزارش با {r.overlaps_with.map((o, i) => <Fragment key={o.id}>{i > 0 ? "، " : "گزارش "}<Ltr>{o.report_number}</Ltr></Fragment>)} هم‌پوشانی دارد.
+                      </Alert>
+                    </TableCell>
+                  </TableRow>
+                )}
+                </Fragment>
               ))}
             </TableBody>
           </Table>

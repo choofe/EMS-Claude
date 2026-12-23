@@ -310,7 +310,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
 
     is_failure_kind = rtype.kind == "FAILURE"
     if not is_failure_kind and (body.failure_outcome is not None or body.expected_episode_id is not None
-                                or body.failure_causes or body.restore_actions):
+                                or body.failure_causes or body.restore_actions or body.stop_notice_only):
         raise DomainError("failure_outcome_not_allowed", 422)
 
     user_ids = [p.user_id for p in body.participants]
@@ -346,7 +346,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         plan = await failure_episodes.plan_failure(db, equipment.id, group_id=group.id, outcome=body.failure_outcome,
                                                    expected_episode_id=body.expected_episode_id, event=event, ended=ended,
                                                    participant_count=len(body.participants),
-                                                   causes=body.failure_causes, actions=body.restore_actions)
+                                                   causes=body.failure_causes, actions=body.restore_actions,
+                                                   notice_only=body.stop_notice_only)
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
 
@@ -385,7 +386,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                         "participant_count": len(body.participants),
                         "total_minutes": sum(p.minutes for p in body.participants),
                         "from_draft": body.draft_id is not None,
-                        "episode_id": report.episode_id, "episode_role": report.episode_role})
+                        "episode_id": report.episode_id, "episode_role": report.episode_role,
+                        "stop_notice_only": body.stop_notice_only})
     try:
         await db.commit()
     except IntegrityError:

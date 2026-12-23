@@ -35,6 +35,7 @@ export interface FormState {
   timeUnknown: boolean; // MONITORING only: just the date is known
   outcome: FailureOutcome | ""; // FAILURE only
   expectedEpisodeId: number | null; // the open episode the author saw when choosing the outcome
+  noticeOnly: boolean; // FAILURE, opening a stop: only announce it (no end, no labor)
   causes: Chip[]; // the first one is the main cause
   actions: Chip[];
 }
@@ -49,7 +50,7 @@ export function emptyState(now: Date = new Date()): FormState {
   return {
     equipment: null, groupId: "", typeId: "", ...textsFromDate(now), description: "", labor: [],
     laborOpened: false, equipmentOpened: false, authorRemoved: false,
-    endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, causes: [], actions: [],
+    endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [],
   };
 }
 
@@ -66,14 +67,17 @@ export function failureRole(t: ReportType | undefined, s: FormState): FailureRol
 }
 export const needsCause = (role: FailureRole | null) => role === "OPEN" || role === "INSTANT";
 export const needsAction = (role: FailureRole | null) => role === "RESTORE" || role === "INSTANT";
-/** Every failure situation except a plain stop needs the end of the work and at least one person. */
-const needsSession = (role: FailureRole | null) => role !== null && role !== "OPEN";
+/** The report that only announces a stop. The flag counts only while the report would open an episode. */
+export const isNotice = (t: ReportType | undefined, s: FormState) => s.noticeOnly && failureRole(t, s) === "OPEN";
+/** Every failure report except that notice needs the end of the work and at least one person. */
+const needsSession = (t: ReportType | undefined, s: FormState) => failureRole(t, s) !== null && !isNotice(t, s);
 
 export function laborMode(t: ReportType | undefined, s?: FormState): Mode {
-  if (s && needsSession(failureRole(t, s))) return "REQUIRED";
+  if (s && isNotice(t, s)) return "NONE";
+  if (s && needsSession(t, s)) return "REQUIRED";
   return t?.labor_mode ?? "REQUIRED";
 }
-export const sessionVisible = (t: ReportType | undefined) => !!t && t.labor_mode !== "NONE";
+export const sessionVisible = (t: ReportType | undefined, s: FormState) => !!t && t.labor_mode !== "NONE" && !isNotice(t, s);
 export const timeUnknown = (t: ReportType | undefined, s: FormState) => isMonitoring(t) && s.timeUnknown;
 export const equipmentMode = (t: ReportType | undefined): Mode => t?.equipment_mode ?? "REQUIRED";
 
@@ -115,7 +119,7 @@ export function endOf(s: FormState): Date | null | "invalid" {
 }
 
 const sentEnd = (t: ReportType | undefined, s: FormState): Date | null => {
-  if (!sessionVisible(t) || timeUnknown(t, s)) return null;
+  if (!sessionVisible(t, s) || timeUnknown(t, s)) return null;
   const end = endOf(s);
   return end === "invalid" ? null : end;
 };
@@ -172,10 +176,10 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
 
   const role = failureRole(t, s);
   let sessionMinutes: number | null = null;
-  if (sessionVisible(t) && !timeUnknown(t, s)) {
+  if (sessionVisible(t, s) && !timeUnknown(t, s)) {
     const end = endOf(s);
     if (end === "invalid") issues.push({ field: "end", message: "تاریخ و ساعت پایان کار را درست وارد کنید." });
-    else if (end === null) { if (needsSession(role)) issues.push({ field: "end", message: "پایان این کار را وارد کنید." }); }
+    else if (end === null) { if (needsSession(t, s)) issues.push({ field: "end", message: "پایان این کار را وارد کنید." }); }
     else if (when && end.getTime() <= when.getTime()) issues.push({ field: "end", message: "پایان کار باید بعد از شروع آن باشد." });
     else if (end.getTime() > latest) issues.push({ field: "end", message: "پایان کار نمی‌تواند در آینده باشد." });
     else if (when) sessionMinutes = Math.floor((end.getTime() - when.getTime()) / 60_000);
@@ -241,6 +245,7 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
   if (role) {
     body.failure_outcome = s.outcome as FailureOutcome;
     body.expected_episode_id = s.expectedEpisodeId;
+    if (isNotice(t, s)) body.stop_notice_only = true;
     if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
     if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
   }
@@ -269,6 +274,7 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
     time_unknown: s.timeUnknown,
     failure_outcome: s.outcome || null,
     expected_episode_id: s.expectedEpisodeId,
+    stop_notice_only: s.noticeOnly,
     failure_causes: s.causes.map(toTag),
     restore_actions: s.actions.map(toTag),
     description: (s.description.length > maxDescription * 2 ? s.description.trim() : s.description) || null,
@@ -305,6 +311,7 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     ...(p.time_unknown ? { timeUnknown: true, timeText: "" } : {}), // the stored 08:00 is a placeholder, never a real time
     outcome: p.failure_outcome ?? "",
     expectedEpisodeId: p.expected_episode_id ?? null,
+    noticeOnly: !!(p.failure_outcome && p.stop_notice_only),
     // without an outcome there is no way to tell which stop the chips were chosen for: they are dropped
     causes: p.failure_outcome ? (p.failure_causes ?? []).map(fromTag) : [],
     actions: p.failure_outcome ? (p.restore_actions ?? []).map(fromTag) : [],

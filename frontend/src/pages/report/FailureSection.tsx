@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, FormControl, FormControlLabel, FormHelperText, FormLabel, Radio, RadioGroup, Stack } from "@mui/material";
+import { Alert, Button, Checkbox, FormControl, FormControlLabel, FormHelperText, FormLabel, Radio, RadioGroup, Stack } from "@mui/material";
 import { reportsApi } from "../../api/resources";
 import type { FailureOutcome, FailureState } from "../../api/types";
 import { ErrorAlert, Loading } from "../../components/common";
@@ -22,7 +22,7 @@ const LABELS = {
 
 export function FailureSection(p: {
   ctrl: ReturnType<typeof useFailureState>; outcome: FailureOutcome | ""; role: FailureRole | null; groupId: number;
-  causes: Chip[]; actions: Chip[]; errors: { outcome?: string; causes?: string; actions?: string };
+  causes: Chip[]; actions: Chip[]; noticeOnly: boolean; onNoticeOnly: (v: boolean) => void; errors: { outcome?: string; causes?: string; actions?: string };
   onOutcome: (o: FailureOutcome) => void; onCauses: (v: Chip[]) => void; onActions: (v: Chip[]) => void;
 }) {
   const { state, error, loading, reload } = p.ctrl;
@@ -50,6 +50,12 @@ export function FailureSection(p: {
         <Alert severity="info">
           {p.outcome === "RESTORED" ? "«رفع شد» را انتخاب کردید. اگر تجهیز هنوز متوقف است، انتخاب را برگردانید." : "«متوقف» را انتخاب کردید. اگر تجهیز کار می‌کند، انتخاب را برگردانید."}
         </Alert>
+      )}
+      {p.role === "OPEN" && (
+        <div>
+          <FormControlLabel control={<Checkbox checked={p.noticeOnly} onChange={(e) => p.onNoticeOnly(e.target.checked)} />} label="فقط اعلام توقف" />
+          <FormHelperText>{p.noticeOnly ? "بدون پایان کار و ساعت افراد ثبت می‌شود." : "اگر کاری انجام نشده و فقط توقف را خبر می‌دهید، این گزینه را بزنید."}</FormHelperText>
+        </div>
       )}
       {lists.error !== null && lists.error !== undefined && <Stack gap={1}><ErrorAlert error={lists.error} /><Button onClick={lists.reload}>دریافت دوبارهٔ فهرست‌ها</Button></Stack>}
       {needsCause(p.role) && <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={causeItems} value={p.causes} onChange={p.onCauses} error={p.errors.causes} />}

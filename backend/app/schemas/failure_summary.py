@@ -7,8 +7,16 @@ from app.schemas.episodes import EpisodeChipOut
 from app.schemas.report_views import EquipmentRef, GroupRef, ReportListItem
 
 
+class OverlapRef(BaseModel):
+    id: int
+    report_number: str
+
+
 class SummaryReport(ReportListItem):
     episode_role: str  # OPEN / SESSION / RESTORE / INSTANT
+    # Earlier-submitted reports of this episode whose session time intersects this one («to be checked», not an error).
+    # `null` for a viewer who may not have this information at all (USER); `[]` = checked, nothing found.
+    overlaps_with: list[OverlapRef] | None = None
 
 
 class EpisodeSummary(BaseModel):

@@ -9,7 +9,8 @@ recomputes its mandatory fields. The four situations (every report picks exactly
   --------------+-----------+----------+-------------------------------------------+------------------------------------
   no            | RESTORED  | INSTANT  | opens AND closes an episode, flagged      | end, labor (>= 1 person)
                 |           |          | `start_entered_at_restore`                |
-  no            | STOPPED   | OPEN     | opens an episode (start = this session's) | nothing more (end and labor optional)
+  no            | STOPPED   | OPEN     | opens an episode (start = this session's) | end, labor; OR `stop_notice_only`:
+                |           |          |                                           | then NO end and NO labor
   yes           | STOPPED   | SESSION  | attaches; the episode stays open          | end, labor
   yes           | RESTORED  | RESTORE  | closes it (end = this session's end)      | end, labor
 
@@ -51,7 +52,7 @@ async def open_episode(db: AsyncSession, equipment_id: int, *, lock: bool) -> Fa
 
 async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, outcome: str | None, expected_episode_id: int | None,
                        event: datetime, ended: datetime | None, participant_count: int,
-                       causes: list, actions: list) -> FailurePlan:
+                       causes: list, actions: list, notice_only: bool = False) -> FailurePlan:
     if outcome is None:
         raise DomainError("failure_outcome_required", 422)
     episode = await open_episode(db, equipment_id, lock=True)
@@ -59,7 +60,14 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
         raise DomainError("failure_state_changed", 409, open_episode_id=episode.id if episode else None)
     restored = outcome == "RESTORED"
     role = (RESTORE if restored else SESSION) if episode else (INSTANT if restored else OPEN)
-    if role != OPEN:  # the plain stop is the only case where nothing about the session is mandatory
+    if notice_only:  # «only announcing the stop» (redesign-notice): no work is recorded, so neither an end nor labor
+        if role != OPEN:
+            raise DomainError("stop_notice_not_allowed", 422, episode_role=role)
+        if ended is not None:
+            raise DomainError("stop_notice_with_end", 422)
+        if participant_count:
+            raise DomainError("stop_notice_with_labor", 422)
+    else:  # every other failure report records work
         if ended is None:
             raise DomainError("ended_at_required", 422)
         if participant_count < 1:

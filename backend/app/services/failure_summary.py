@@ -8,6 +8,8 @@ Visibility (decided in the query, never by the UI; Handoff, Section 3 «Failure 
     where the reports list would give them, and always his own row. `person_minutes_total` exists only when EVERY report
     of the episode is visible AND fully labor-visible to the viewer; otherwise `None` (a partial sum would mislead and
     would leak the size of hidden work). A USER therefore sees only `my_minutes_total` of reports he is part of.
+  * Overlap mark (redesign-notice): given only when the ROLE's labor scope is ALL or GROUPS, never decided by
+    `can_see_all_labor`, which is also true for a USER's own report. A USER gets `null` whatever the data is.
   * No mobile numbers and no participant rows or names: a report row carries its creator exactly as the reports list does
     (the viewer may see that report anyway).
 
@@ -110,6 +112,20 @@ async def _episodes_with_context(db: AsyncSession, principal: Principal, episode
     return out
 
 
+def _overlaps(principal: Principal, reports: list[Report]) -> dict[int, list[dict] | None]:
+    """Marks the LATER-submitted report (higher id: creation is serialised by the equipment lock) of each pair whose sessions
+    intersect; touching is not overlap and a report without an end is left out. `reports` are already only those the viewer
+    may see (`_visible`), so a mark never names a hidden report."""
+    if principal.scope(C.LABOR_VIEW) not in (Scope.ALL, Scope.GROUPS):  # USER: nothing, not even on his own reports
+        return {r.id: None for r in reports}
+    out: dict[int, list[dict]] = {r.id: [] for r in reports}
+    timed = sorted((r for r in reports if r.ended_at is not None), key=lambda r: r.id)
+    for i, later in enumerate(timed):
+        out[later.id] = [{"id": r.id, "report_number": r.report_number} for r in timed[:i]
+                         if _utc(r.event_datetime) < _utc(later.ended_at) and _utc(later.event_datetime) < _utc(r.ended_at)]
+    return out
+
+
 async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureEpisode], *,
                  with_reports: bool) -> list[dict]:
     hours, now = await get_operating_hours(db), utcnow()
@@ -138,7 +154,9 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
                 "causes": chips.get((ep.id, episode_tags.CAUSE), []), "actions": chips.get((ep.id, episode_tags.ACTION), []),
                 **_figures(ep, hours, now, cutoff)}
         if with_reports:
-            rows = [{**_item(principal, r, parts[r.id]), "episode_role": r.episode_role} for r in visible]
+            overlaps = _overlaps(principal, visible)
+            rows = [{**_item(principal, r, parts[r.id]), "episode_role": r.episode_role, "overlaps_with": overlaps[r.id]}
+                    for r in visible]
             full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible)
             complete = len(visible) == total_counts.get(ep.id, 0)
             item.update(reports=rows, reports_complete=complete,
