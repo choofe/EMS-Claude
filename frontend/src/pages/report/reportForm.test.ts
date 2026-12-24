@@ -202,3 +202,15 @@ describe("drafts", () => {
     expect(isBlank({ ...emptyState(NOW), groupId: 1 })).toBe(true); // an auto-selected group alone is not user input
   });
 });
+
+describe("follow-up choice", () => {
+  const s = { ...emptyState(new Date("2026-03-20T10:00:00Z")), typeId: 5, needsFollowup: true };
+
+  it("is sent only for a type that offers the choice, and survives a draft", () => {
+    expect(buildCreateBody(s, type({ followup_mode: "OPTIONAL" }), null).needs_followup).toBe(true);
+    expect(buildCreateBody(s, type({ followup_mode: "REQUIRED" }), null).needs_followup).toBeUndefined();
+    expect(buildCreateBody(s, type({ followup_mode: "NONE" }), null).needs_followup).toBeUndefined();
+    const back = fromDraftPayload(toDraftPayload(s), { equipment: null, names: {} });
+    expect(back.needsFollowup).toBe(true);
+  });
+});

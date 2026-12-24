@@ -181,3 +181,8 @@ Read-only screens over the failure summary API (`/failure-summary`, see `report-
 - Order: state (active, working/stopped, total reports, closed stops), the running stop apart, the last 5 closed stops, then the reports.
   Both counts come from `GET /failure-summary/equipment/{id}` and include only what the viewer may see.
 - An equipment the viewer may no longer read (inactive, or moved to another group) still shows the reports he may see.
+
+## Follow-up
+
+Chip in the list and the detail (text and icon, not colour alone); the mark button in the detail only when the server says
+`can_mark_followup`; filter «فقط پیگیری‌نشده»; checkbox in the form for types with `followup_mode` `OPTIONAL`.

@@ -88,7 +88,22 @@ def _item(principal: Principal, r: Report, rows: list[ReportParticipant]) -> dic
         "my_minutes": None if restricted else mine,
         "total_minutes": sum(p.minutes for p in rows) if full else None,
         "people_count": len(rows) if full else None,
+        # Follow-up state is for everyone who sees the report, restricted rows too: it is what stops a repeated request.
+        "followup": _followup(r),
     }
+
+
+def _followup(r: Report) -> dict | None:
+    if not r.followup_requested:
+        return None
+    done = r.followup_done_at is not None
+    return {"done": done, "done_at": r.followup_done_at,
+            "done_by": {"id": r.follow_upper.id, "full_name": r.follow_upper.full_name} if done else None}
+
+
+def can_mark_followup(principal: Principal, group_id: int) -> bool:
+    scope = principal.scope(C.REPORT_FOLLOWUP)
+    return scope is Scope.ALL or (scope is Scope.GROUPS and group_id in principal.group_ids)
 
 
 async def _participants(db: AsyncSession, report_ids: list[int]) -> dict[int, list[ReportParticipant]]:
@@ -103,7 +118,7 @@ async def _participants(db: AsyncSession, report_ids: list[int]) -> dict[int, li
 def _loaded(stmt):
     from sqlalchemy.orm import selectinload
     return stmt.options(selectinload(Report.group), selectinload(Report.report_type), selectinload(Report.equipment),
-                        selectinload(Report.creator))
+                        selectinload(Report.creator), selectinload(Report.follow_upper))
 
 
 async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = DEFAULT_PAGE, cursor: str | None = None,
@@ -111,7 +126,7 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
                        date_to: datetime | None = None, report_type_id: int | None = None, group_id: int | None = None,
                        equipment_id: int | None = None, equipment_code: str | None = None, created_by: int | None = None,
                        general_only: bool = False, report_number: str | None = None, q: str | None = None,
-                       mine: bool = False) -> dict:
+                       mine: bool = False, followup_pending: bool = False) -> dict:
     if sort_by not in SORTABLE or not can_sort_by(principal, sort_by):
         raise DomainError("invalid_sort", 422)
     limit = max(1, min(limit, MAX_PAGE))
@@ -140,6 +155,8 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
     if mine:
         where.append(exists().where(ReportParticipant.report_id == Report.id,
                                     ReportParticipant.user_id == principal.user_id))
+    if followup_pending:
+        where.append(and_(Report.followup_requested.is_(True), Report.followup_done_at.is_(None)))
     col = getattr(Report, sort_by)
     if cursor:
         value, rid = _decode_cursor(cursor)
@@ -180,4 +197,5 @@ async def get_report(db: AsyncSession, principal: Principal, report_id: int) -> 
     return {**_item(principal, r, rows), "description": r.description, "locked_at": r.locked_at if full else None,
             "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes,
                               "is_me": p.user_id == principal.user_id} for p in sorted(shown, key=lambda p: names[p.user_id])],
-            "participants_complete": full}
+            "participants_complete": full,
+            "can_mark_followup": r.followup_requested and can_mark_followup(principal, r.group_id)}

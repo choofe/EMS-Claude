@@ -10,16 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_principal, require_capability
 from app.core.permissions import Capability as C, Principal
 from app.db.session import get_db
-from app.schemas.report_views import ColumnOut, ReportDetail, ReportListOut
+from app.schemas.report_views import ColumnOut, FollowupIn, ReportDetail, ReportListOut
 from app.schemas.reports import (
     CandidateOut, DraftCreate, DraftOut, DraftUpdate, EntryConfigOut, FailureStateOut, HeartbeatOut, QuickPickOut, ReportCreate, ReportCreated,
     FavoriteRemovedOut, FavoritesFilterIn, FavoritesFilterOut, SuggestionsOut,
 )
-from app.services import favorite_people, report_columns, report_creation, report_drafts, report_views
+from app.services import favorite_people, report_columns, report_creation, report_drafts, report_followup, report_views
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 _create = require_capability(C.REPORT_CREATE)
 _view = require_capability(C.REPORT_VIEW)
+_followup = require_capability(C.REPORT_FOLLOWUP)
 
 
 @router.post("", response_model=ReportCreated, status_code=201)
@@ -124,13 +125,14 @@ async def list_reports(limit: int = Query(25, ge=1, le=100), cursor: str | None 
                        equipment_code: str | None = Query(None, max_length=64), created_by: int | None = None,
                        general_only: bool = False, report_number: str | None = Query(None, max_length=32),
                        q: str | None = Query(None, max_length=100), mine: bool = False,
+                       followup_pending: bool = False,
                        principal: Principal = Depends(_view), db: AsyncSession = Depends(get_db)) -> dict:
     """Reports the caller may see, newest event first. With `equipment_id` this IS the equipment history."""
     return await report_views.list_reports(
         db, principal, limit=limit, cursor=cursor, sort_by=sort_by, descending=order == "desc", date_from=date_from,
         date_to=date_to, report_type_id=report_type_id, group_id=group_id, equipment_id=equipment_id,
         equipment_code=equipment_code, created_by=created_by, general_only=general_only, report_number=report_number,
-        q=q, mine=mine)
+        q=q, mine=mine, followup_pending=followup_pending)
 
 
 @router.get("/columns", response_model=list[ColumnOut])
@@ -142,3 +144,9 @@ async def list_columns(principal: Principal = Depends(_view)) -> list[dict]:
 @router.get("/{report_id}", response_model=ReportDetail)
 async def get_report(report_id: int, principal: Principal = Depends(_view), db: AsyncSession = Depends(get_db)) -> dict:
     return await report_views.get_report(db, principal, report_id)
+
+
+@router.put("/{report_id}/followup", response_model=ReportDetail)
+async def set_followup(report_id: int, body: FollowupIn, principal: Principal = Depends(_followup),
+                       db: AsyncSession = Depends(get_db)) -> dict:
+    return await report_followup.set_followup(db, principal, report_id, body.done)

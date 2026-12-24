@@ -70,6 +70,8 @@ const MESSAGES: Record<string, string> = {
   time_unknown_with_end: "گزارش بدون ساعت، زمان پایان ندارد.",
   failure_outcome_required: "وضعیت تجهیز بعد از این کار را انتخاب کنید.",
   failure_outcome_not_allowed: "این نوع گزارش وضعیت توقف ندارد.",
+  followup_not_allowed: "این نوع گزارش پیگیری ندارد.",
+  followup_not_requested: "این گزارش برای پیگیری علامت نخورده است.",
   stop_notice_not_allowed: "«فقط اعلام توقف» فقط برای گزارشی است که توقف را شروع می‌کند.",
   stop_notice_with_end: "گزارش «فقط اعلام توقف» پایان کار ندارد.",
   stop_notice_with_labor: "گزارش «فقط اعلام توقف» ساعت کار افراد ندارد.",

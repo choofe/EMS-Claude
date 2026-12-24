@@ -39,6 +39,7 @@ class Capability(StrEnum):
     REPORT_ANALYTICS = "report.analytics"
     LABOR_VIEW = "labor.view"            # report_participants rows
     REPORT_EXPORT = "report.export"
+    REPORT_FOLLOWUP = "report.followup"  # set / clear «دیده و اقدام شد»
     # boolean (ALL = granted)
     USERS_VIEW = "users.view"
     USERS_MANAGE = "users.manage"
@@ -79,6 +80,7 @@ _EXPERT = {
     C.REPORT_ANALYTICS: S.GROUPS,
     C.LABOR_VIEW: S.GROUPS,
     C.REPORT_EXPORT: S.GROUPS,
+    C.REPORT_FOLLOWUP: S.GROUPS,
 }
 
 _AUDITOR = {  # read / report / export organisation-wide, nothing that writes

@@ -133,6 +133,7 @@ export const reportsApi = {
   list: (q: ReportListQuery, signal?: AbortSignal) => request<ReportListPage>("/reports", { query: q as Record<string, string | number | boolean | undefined>, signal }),
   columns: () => request<ReportColumn[]>("/reports/columns"),
   detail: (id: number) => request<ReportDetail>(`/reports/${id}`),
+  setFollowup: (id: number, done: boolean) => request<ReportDetail>(`/reports/${id}/followup`, { method: "PUT", body: { done } }),
   entryConfig: () => request<EntryConfig>("/reports/entry-config"),
   failureState: (equipmentId: number) => request<FailureState>("/reports/failure-state", { query: { equipment_id: equipmentId } }),
   failureTypes: (groupId: number) => request<TagItem[]>("/failure-types", { query: { group_id: groupId } }),

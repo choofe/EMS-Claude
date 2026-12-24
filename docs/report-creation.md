@@ -213,3 +213,18 @@ Read only, nothing stored or copied; every figure is derived from the episode an
 ### Overlap mark (`redesign-notice`)
 `reports[].overlaps_with` of the episode summary (and of the open episode in the equipment state): earlier-submitted reports of the same episode whose session intervals intersect this one. Only the later-submitted report (higher id) is marked; touching is not overlap; a report without an end is left out. It means «to be checked», not an error. Computed on read, nothing stored. Given to EXPERT (own groups), MANAGEMENT and AUDITOR; `null` for a USER whatever the data is, his own reports included. It only compares reports the viewer may see.
 - `GET /failure-summary/equipment/{id}` also returns `report_count` (active reports the viewer may see) and `closed_count` (all closed episodes he may see, not only the 5 recent ones).
+
+## Follow-up (redesign-followup)
+
+- `followup_mode` of the type decides: `REQUIRED` always asks; `OPTIONAL` asks when the request (and draft key) `needs_followup`
+  is true; `NONE` refuses it (`422 followup_not_allowed`). Stored as `reports.followup_requested`.
+- `PUT /reports/{id}/followup` `{"done": bool}`: `EXPERT` of the report's group and `MANAGEMENT` (`report.followup`). Hidden or
+  missing report `404`; other roles `403`; report without a request `409 followup_not_requested`. Independent of edit window and
+  lock. Setting the current state changes nothing. Audit: `report.followup_done` / `report.followup_undone` (the latter keeps the
+  previous marker and time).
+- Migration `c7f2a9d4e610` flags existing material requests. Its downgrade refuses while marks or optional requests exist.
+- Deploy backend and frontend together and refresh open tabs (new draft key).
+- Never let a backend from before this migration write to an upgraded database (rollback included): its material requests
+  would be saved without the request. If it happened, flag them again:
+  `UPDATE reports SET followup_requested = true WHERE NOT followup_requested AND report_type_id IN
+  (SELECT id FROM report_types WHERE followup_mode = 'REQUIRED');`

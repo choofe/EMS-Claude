@@ -15,6 +15,7 @@ import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { jalaliToDate, parseJalaliDateText } from "../../lib/jalali";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { FollowupChip } from "./FollowupChip";
 import { NoGroupBanner } from "../users/NoGroupBanner";
 
 /** At most two lines of the summary; the full text is on the detail page. */
@@ -34,6 +35,7 @@ const CELLS: Record<string, (r: ReportListItem) => ReactNode> = {
   equipment: (r) => (r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />),
   creator: (r) => r.creator.full_name,
   description_summary: (r) => <Clamp>{r.description_summary}</Clamp>,
+  followup: (r) => (r.followup ? <FollowupChip followup={r.followup} /> : "—"),
   my_minutes: (r) => mins(r.my_minutes),
   total_minutes: (r) => mins(r.total_minutes),
   people_count: (r) => (r.people_count === null ? "—" : formatJalaliDigits(r.people_count)),
@@ -74,7 +76,7 @@ export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) 
   const [filtersOpen, setFiltersOpen] = useState<boolean | null>(null); // null = default: open on desktop, closed on a phone
   const showFilters = filtersOpen ?? desktop;
 
-  const [f, setF] = useState({ type: "" as number | "", group: "" as number | "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false });
+  const [f, setF] = useState({ type: "" as number | "", group: "" as number | "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false, pending: false });
   const [sort, setSort] = useState<{ by: "event_datetime" | "created_at"; order: "asc" | "desc" }>({ by: "event_datetime", order: "desc" });
   const text = useDebounced({ code: f.code, number: f.number, q: f.q, from: f.from, to: f.to });
   const from = dayBound(text.from, false);
@@ -83,7 +85,7 @@ export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) 
   const query: ReportListQuery = {
     report_type_id: f.type === "" ? undefined : f.type, group_id: f.group === "" ? undefined : f.group, equipment_id: equipmentId,
     equipment_code: text.code.trim() || undefined, report_number: text.number.trim() || undefined, q: text.q.trim() || undefined,
-    date_from: from || undefined, date_to: to || undefined, mine: f.mine || undefined, general_only: f.general || undefined,
+    date_from: from || undefined, date_to: to || undefined, mine: f.mine || undefined, general_only: f.general || undefined, followup_pending: f.pending || undefined,
     sort_by: sort.by, order: sort.order,
   };
   const key = JSON.stringify(query);
@@ -133,8 +135,8 @@ export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) 
   const visible = (columns.data ?? []).filter((c) => c.default_visible && CELLS[c.key]);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((o) => ({ ...o, [k]: v }));
   const dateError = (v: string | null) => (v === null ? "تاریخ شمسی معتبر نیست (مثل ۱۴۰۵/۰۷/۲۵)" : undefined);
-  const activeFilters = [f.type !== "", f.group !== "", f.code.trim(), f.number.trim(), f.q.trim(), f.from.trim(), f.to.trim(), f.mine, f.general].filter(Boolean).length;
-  const clearFilters = () => setF({ type: "", group: "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false });
+  const activeFilters = [f.type !== "", f.group !== "", f.code.trim(), f.number.trim(), f.q.trim(), f.from.trim(), f.to.trim(), f.mine, f.general, f.pending].filter(Boolean).length;
+  const clearFilters = () => setF({ type: "", group: "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false, pending: false });
   const sortBy = (k: string) => {
     if (k !== "event_datetime" && k !== "created_at") return;
     setSort((o) => ({ by: k, order: o.by === k && o.order === "desc" ? "asc" : "desc" }));
@@ -185,6 +187,7 @@ export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) 
         <TextField size="small" label="از تاریخ (شمسی)" value={f.from} error={from === null} helperText={dateError(from)} onChange={(e) => set("from", e.target.value)} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
         <TextField size="small" label="تا تاریخ (شمسی)" value={f.to} error={to === null} helperText={dateError(to)} onChange={(e) => set("to", e.target.value)} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
         <FormControlLabel control={<Checkbox checked={f.mine} onChange={(e) => set("mine", e.target.checked)} />} label="مشارکت من" />
+        <FormControlLabel control={<Checkbox checked={f.pending} onChange={(e) => set("pending", e.target.checked)} />} label="فقط پیگیری‌نشده" />
         {!equipmentId && <FormControlLabel control={<Checkbox checked={f.general} onChange={(e) => set("general", e.target.checked)} />} label="فقط عمومی" />}
       </Stack>
       )}
@@ -202,6 +205,7 @@ export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) 
                   </Stack>
                   <Typography variant="body2" color="text.secondary">{r.report_type.name_fa} · {r.group.name} · {formatEventTime(r.event_datetime, r.time_unknown)}</Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}><Clamp>{r.description_summary}</Clamp></Typography>
+                  {r.followup && <Box sx={{ my: 0.5 }}><FollowupChip followup={r.followup} /></Box>}
                   <Typography variant="caption" color="text.secondary">{r.creator.full_name}{r.my_minutes !== null ? ` · زمان من: ${mins(r.my_minutes)}` : ""}</Typography>
                 </CardContent>
               </CardActionArea>

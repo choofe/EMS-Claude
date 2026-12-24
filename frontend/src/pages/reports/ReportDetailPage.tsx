@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Chip, Divider, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import LockIcon from "@mui/icons-material/LockOutlined";
 import { Link as RouterLink, useParams } from "react-router-dom";
@@ -7,6 +7,8 @@ import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { FollowupSection } from "./FollowupSection";
+import type { ReportDetail } from "../../api/types";
 import { GeneralChip } from "./ReportsListPage";
 
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -22,9 +24,11 @@ export function ReportDetailPage() {
   const valid = Number.isInteger(id) && id > 0;
   const { data, error, loading } = useLoad(() => (valid ? reportsApi.detail(id) : Promise.reject(new Error("bad id"))), [id]);
 
+  useEffect(() => setMarked(null), [id]);
   const [laborOpenFor, setLaborOpenFor] = useState<number | null>(null);   // collapsed by default, per report
   const laborOpen = laborOpenFor === id;
-  const r = data && data.id === id ? data : null; // never show the previous report under a new URL
+  const [marked, setMarked] = useState<ReportDetail | null>(null); // the server's answer to the last follow-up mark
+  const r = marked?.id === id ? marked : data && data.id === id ? data : null; // never show the previous report under a new URL
   const back = <Button component={RouterLink} to="/reports">بازگشت به فهرست</Button>;
   if (!valid) return <><PageHeader title="گزارش" actions={back} /><Alert severity="error">گزارش پیدا نشد یا اجازهٔ دیدن آن را ندارید.</Alert></>;
   if (loading || (!r && !error)) return <Loading />;   // also the first render after the id changed (before the loader effect runs)
@@ -49,6 +53,7 @@ export function ReportDetailPage() {
         <Divider sx={{ my: 1.5 }} />
         <Typography variant="subtitle2" gutterBottom>شرح</Typography>
         <Typography sx={{ whiteSpace: "pre-wrap" }}>{r.description}</Typography>
+        <FollowupSection key={r.id} report={r} onChange={setMarked} />
         {(r.participants.length > 0 || r.participants_complete) && (
           <>
             <Divider sx={{ my: 1.5 }} />

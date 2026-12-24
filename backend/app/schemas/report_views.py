@@ -1,7 +1,7 @@
 """Read-side models of reports (Phase 7a). Labor fields are `None` whenever the viewer may not see them."""
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 
 class GroupRef(BaseModel):
@@ -28,6 +28,12 @@ class PersonRef(BaseModel):
     full_name: str
 
 
+class FollowupOut(BaseModel):
+    done: bool
+    done_at: datetime | None
+    done_by: PersonRef | None
+
+
 class ReportListItem(BaseModel):
     id: int
     report_number: str
@@ -50,6 +56,7 @@ class ReportListItem(BaseModel):
     my_minutes: int | None  # the viewer's own labor row, if he participates
     total_minutes: int | None  # only where the viewer may see ALL labor rows of this report
     people_count: int | None
+    followup: FollowupOut | None = None  # None: this report does not ask for follow-up
 
 
 class ReportListOut(BaseModel):
@@ -72,6 +79,12 @@ class ReportDetail(ReportListItem):
     locked_at: datetime | None
     participants: list[ParticipantOut]
     participants_complete: bool  # False: the viewer sees only his own row (or none)
+    can_mark_followup: bool = False
+
+
+class FollowupIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    done: StrictBool
 
 
 class ColumnOut(BaseModel):

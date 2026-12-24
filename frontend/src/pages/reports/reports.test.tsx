@@ -344,3 +344,62 @@ describe("restricted rows (a colleague's report seen by a USER)", () => {
     expect(screen.queryByText(/قفل‌شده/)).not.toBeInTheDocument();
   });
 });
+
+describe("follow-up", () => {
+  const done = { done: true, done_at: ts, done_by: { id: 3, full_name: "کارشناس گروه" } };
+  const open = { done: false, done_at: null, done_by: null };
+
+  it("marks and unmarks from the detail page with the server's answer", async () => {
+    const m = mockFetch({
+      ...routes(),
+      "GET /reports/1": () => json(200, detail({ followup: open, can_mark_followup: true })),
+      "PUT /reports/1/followup": (c) => json(200, detail({ followup: (c.body as { done: boolean }).done ? done : open, can_mark_followup: true })),
+    });
+    renderApp("/reports/1");
+    await userEvent.click(await screen.findByRole("button", { name: "دیده و اقدام شد" }));
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "برداشتن علامت" }));
+    expect(await screen.findByText("در انتظار پیگیری")).toBeInTheDocument();
+    expect(m.calls.filter((c) => c.method === "PUT").map((c) => c.body)).toEqual([{ done: true }, { done: false }]);
+  });
+
+  it("shows the state without a button to a viewer who may not mark", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports/1": () => json(200, detail({ followup: done, can_mark_followup: false })) });
+    renderApp("/reports/1");
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "برداشتن علامت" })).not.toBeInTheDocument();
+  });
+
+  it("the list filter asks the server for open requests only", async () => {
+    const m = mockFetch({ ...routes(), "GET /reports": () => json(200, page([item({ followup: open })])) });
+    renderApp("/reports");
+    expect(await screen.findByText("05-ELV-001")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "فقط پیگیری‌نشده" }));
+    await waitFor(() => expect(listCalls(m).some((c) => c.query.get("followup_pending") === "true")).toBe(true));
+  });
+
+  it("a late answer for the previous report does not undo the mark shown on the current one", async () => {
+    let release: (r: Response) => void = () => {};
+    mockFetch({
+      ...routes(),
+      "GET /reports/1": () => json(200, detail({ followup: open, can_mark_followup: true })),
+      "GET /reports/2": () => json(200, detail({ id: 2, report_number: "05-ELV-002", followup: open, can_mark_followup: true })),
+      "PUT /reports/1/followup": () => new Promise<Response>((res) => { release = res; }),
+      "PUT /reports/2/followup": () => json(200, detail({ id: 2, report_number: "05-ELV-002", followup: done, can_mark_followup: true })),
+    });
+    let go: (to: string) => void = () => {};
+    const Nav = () => { go = useNavigate(); return null; };
+    render(
+      <ThemeProvider theme={theme}><MemoryRouter initialEntries={["/reports/1"]}><Nav />
+        <Routes><Route path="/reports/:id" element={<ReportDetailPage />} /></Routes>
+      </MemoryRouter></ThemeProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "دیده و اقدام شد" }));
+    act(() => go("/reports/2"));
+    await screen.findByText("گزارش 05-ELV-002");
+    await userEvent.click(screen.getByRole("button", { name: "دیده و اقدام شد" }));
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    await act(async () => { release(json(200, detail({ followup: done }))); await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.getByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+  });
+});
