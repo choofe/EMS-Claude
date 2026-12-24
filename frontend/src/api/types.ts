@@ -122,6 +122,12 @@ export interface DraftPayload {
   time_unknown?: boolean;
   failure_outcome?: FailureOutcome | null;
   stop_notice_only?: boolean;
+  stop_timing?: "SAME" | "EARLIER" | null;
+  stop_entry?: "BEFORE" | "AT" | null;
+  stop_before_hours?: string | null;
+  stop_before_minutes?: string | null;
+  stop_date_text?: string | null;
+  stop_time_text?: string | null;
   expected_episode_id?: number | null;
   failure_causes?: TagIn[];
   restore_actions?: TagIn[];
@@ -139,6 +145,7 @@ export interface ReportCreateBody {
   time_unknown?: boolean;
   failure_outcome?: FailureOutcome | null;
   stop_notice_only?: boolean;
+  stop_started_at?: string;
   expected_episode_id?: number | null;
   failure_causes?: TagIn[];
   restore_actions?: TagIn[];

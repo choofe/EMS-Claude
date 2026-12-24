@@ -5,7 +5,7 @@ import { failureSummaryApi } from "../../api/resources";
 import { ErrorAlert, Ltr, StatusChip } from "../../components/common";
 import { stopReportPath } from "../report/useStopPrefill";
 import { formatJalaliDateTime } from "../../lib/dates";
-import { downtimeText } from "../../lib/episodes";
+import { durationsText } from "../../lib/episodes";
 import { useLoad } from "../../lib/useLoad";
 import { EpisodeChips } from "./EpisodeChips";
 
@@ -37,7 +37,7 @@ export function EquipmentFailureCard({ equipmentId, active, canFile = false }: {
           <Typography variant="subtitle2" component="h2">توقف جاری</Typography>
           {open ? (
             <>
-              <Typography variant="body2">از {formatJalaliDateTime(open.started_at)} ({downtimeText(open)}) · <RouterLink to={`/episodes/${open.id}`}>جزئیات توقف</RouterLink></Typography>
+              <Typography variant="body2">از {formatJalaliDateTime(open.started_at)} · {durationsText(open)} · <RouterLink to={`/episodes/${open.id}`}>جزئیات توقف</RouterLink></Typography>
               <EpisodeChips chips={open.causes} />
             </>
           ) : <Typography variant="body2" color="text.secondary">جزئیات این توقف برای شما قابل نمایش نیست.</Typography>}
@@ -53,7 +53,7 @@ export function EquipmentFailureCard({ equipmentId, active, canFile = false }: {
             {data.recent_closed.map((ep) => (
               <Stack key={ep.id} direction="row" gap={1} alignItems="center" flexWrap="wrap">
                 <RouterLink to={`/episodes/${ep.id}`}>{formatJalaliDateTime(ep.started_at)}</RouterLink>
-                <Typography variant="body2">{downtimeText(ep)}</Typography>
+                <Typography variant="body2">{durationsText(ep)}</Typography>
                 <EpisodeChips chips={ep.causes} />
               </Stack>
             ))}

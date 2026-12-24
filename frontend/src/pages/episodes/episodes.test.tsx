@@ -191,7 +191,7 @@ describe("equipment page: state, stops, history", () => {
     expect(within(card).getByText("متوقف")).toBeInTheDocument();
     expect(within(card).getByText("ELV-5")).toBeInTheDocument();   // the card names the equipment itself
     expect(within(card).getByRole("link", { name: "جزئیات توقف" })).toHaveAttribute("href", "/episodes/9");
-    expect(within(card).getByText("۱ ساعت")).toBeInTheDocument();
+    expect(within(card).getByText(/توقف در ساعت کاری: ۱ ساعت/)).toBeInTheDocument();
   });
 
   it("shows the counts and says «last 5» only when there are more closed stops", async () => {

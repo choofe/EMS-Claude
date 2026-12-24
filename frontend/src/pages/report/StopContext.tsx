@@ -2,7 +2,7 @@ import { Alert, Button, Stack, Typography } from "@mui/material";
 import { failureSummaryApi } from "../../api/resources";
 import { Ltr } from "../../components/common";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
-import { downtimeText, ROLE_LABEL } from "../../lib/episodes";
+import { durationsText, ROLE_LABEL } from "../../lib/episodes";
 import { useLoad } from "../../lib/useLoad";
 import { EpisodeChips } from "../episodes/EpisodeChips";
 
@@ -23,7 +23,7 @@ export function StopContext({ equipmentId, onFileFailure }: { equipmentId: numbe
     <Alert severity="warning" icon={false} aria-label="توقف جاری تجهیز">
       <Stack gap={0.75}>
         <Typography variant="body2" fontWeight={600}>
-          <Ltr>{data.equipment.code}</Ltr> متوقف است{open ? ` · از ${formatJalaliDateTime(open.started_at)} (${downtimeText(open)})` : ""}
+          <Ltr>{data.equipment.code}</Ltr> متوقف است{open ? ` · از ${formatJalaliDateTime(open.started_at)} · ${durationsText(open)}` : ""}
         </Typography>
         {!open && <Typography variant="body2">جزئیات این توقف برای شما قابل نمایش نیست.</Typography>}
         {open && <EpisodeChips chips={open.causes} />}

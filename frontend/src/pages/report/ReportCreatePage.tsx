@@ -5,7 +5,7 @@ import { ApiError } from "../../api/http";
 import { equipmentApi, reportTypesApi, reportsApi } from "../../api/resources";
 import type { Draft, EntryConfig, ReportCreated, ReportType } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
-import { ErrorAlert, Loading, PageHeader } from "../../components/common";
+import { ErrorAlert, Loading, PageHeader, ConfirmDialog } from "../../components/common";
 import { formatJalaliDateTime, parseServerDate, toPersianDigits } from "../../lib/dates";
 import { clearAllFor, clearLocal, clearUndo, loadLocal, loadUndo, makeSnapshot, saveLocal, saveUndo, type LocalSnapshot } from "../../lib/localDraft";
 import { dueForSave } from "../../lib/saveSchedule";
@@ -19,11 +19,12 @@ import { EquipmentPicker } from "./pickers";
 import { FavoritesToast, useFavorites } from "./favorites";
 import { TypePicker, typeSummary } from "./TypePicker";
 import { StopContext } from "./StopContext";
+import { StopStartField } from "./StopStartField";
 import { useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
   endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
-  type EquipmentOption, type FormState, type Issue,
+  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP,
 } from "./reportForm";
 
 const SAVE_WAIT_MS = 8000; // how long a submit waits for an in-flight save before going ahead
@@ -119,6 +120,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [typeNotices, setTypeNotices] = useState<string[]>([]);
   const [changingType, setChangingType] = useState(false);
+  const [longAgo, setLongAgo] = useState<{ force: boolean; from: Date } | null>(null);
   const [lastType, setLastType] = useState<number | null>(() => readLastType(uid));
   const [undo, setUndo] = useState<LocalSnapshot | null>(() => loadUndo(uid));
   const favorites = useFavorites(cfg.favorites_only);
@@ -248,7 +250,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     if (openId === undefined || !form.outcome || form.expectedEpisodeId === openId) return;
     // labor already on screen stays on screen: entered rows are never hidden silently
     // the chips were chosen for another stop: they must not be recorded on this one
-    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f) || (f.noticeOnly && f.labor.length > 0), outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [] }));
+    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f) || (f.noticeOnly && f.labor.length > 0), outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], stop: EMPTY_STOP }));
     setNotice(`وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.${form.causes.length + form.actions.length ? " عامل و اقدام انتخاب‌شده پاک شد." : ""}`);
   }, [openId, form.outcome, form.expectedEpisodeId]);
   const role = failureRole(type, form);
@@ -268,8 +270,9 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   // a restore shorter than the advisory threshold, reported as a stop that opened and closed at once
   const end = endOf(form);
   const start = dateTimeFromTexts(form.dateText, form.timeText);
-  const shortStop = role === "INSTANT" && start !== null && end instanceof Date && end > start
-    && end.getTime() - start.getTime() < cfg.failure_advisory_minutes * 60_000;
+  const stopStart = (asksStop(type, form) ? earlierStopStart(form) : null) ?? start;
+  const shortStop = role === "INSTANT" && stopStart !== null && end instanceof Date && end > stopStart
+    && end.getTime() - stopStart.getTime() < cfg.failure_advisory_minutes * 60_000;
 
   function chooseType(id: number) {
     const next = types.find((t) => t.id === id);
@@ -341,13 +344,17 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     setForm(undo.form);
   }
 
-  async function submit(force = false) {
+  async function submit(force = false, confirmed = false) {
     if (opRef.current) return; // Enter pressed twice / double tap / a discard is running
     setServerError(null);
     const found = validate(form, type, cfg, new Date(), failure.state?.open_episode?.started_at ?? null);
     if (isFailure(type) && eq && !failure.state) found.push({ field: "outcome", message: "وضعیت توقف تجهیز هنوز از سرور دریافت نشده است." });
     setIssues(found);
     if (found.length || !type) return;
+    // a mistyped date here moves the whole stop, and only management can correct it
+    const from = asksStop(type, form) ? earlierStopStart(form) : null;
+    const work = dateTimeFromTexts(form.dateText, form.timeText);
+    if (!confirmed && from && work && work.getTime() - from.getTime() > 24 * 3_600_000) { setLongAgo({ force, from }); return; }
     opRef.current = "submit";
     halted.current = true; // no autosave may race with the submit
     clearTimeout(localTimer.current);
@@ -452,6 +459,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const showChooser = form.typeId === "" || changingType;
 
   return (
+    <>
     <Stack gap={2} component="form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {/* While the request is pending nothing can be edited: edits made after the submitted snapshot would be neither in the report
           nor recoverable (the success screen replaces the form and the local copy is cleared). A disabled fieldset disables every
@@ -506,7 +514,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         <>
           {equipmentVisible(type, form) ? (
             <EquipmentPicker locked={prefill.asked !== null && form.equipment?.id === prefill.asked} value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
-              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [] } : {}) })} />
+              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], stop: EMPTY_STOP } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>
           ) : null}
@@ -539,7 +547,9 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
             <FormControlLabel control={<Checkbox checked={form.timeUnknown} onChange={(e) => patch({ timeUnknown: e.target.checked })} />} label="ساعت نامشخص (فقط تاریخ)" />
           )}
           <DateTimeField dateText={form.dateText} timeText={form.timeText} error={issueOf("datetime")} onChange={(v) => patch(v)} dateOnly={timeUnknown(type, form)}
-            hint={isFailure(type) ? (isNotice(type, form) ? "زمان توقف تجهیز" : role === "OPEN" ? "شروع همین کار؛ شروع توقف هم همین زمان ثبت می‌شود" : "شروع همین کار، نه شروع خرابی") : undefined} />
+            hint={isFailure(type) ? (isNotice(type, form) ? "زمان توقف تجهیز" : role === "OPEN" ? "شروع همین کار" : "شروع همین کار، نه شروع خرابی") : undefined}
+            labels={isNotice(type, form) ? { group: "زمان شروع توقف", date: "تاریخ شروع توقف (شمسی)", time: "ساعت شروع توقف" } : undefined} />
+          {asksStop(type, form) && <StopStartField form={form} error={issueOf("stop")} onChange={(stop) => patch({ stop })} />}
           {sessionVisible(type, form) && !timeUnknown(type, form) && (
             <DateTimeField dateText={form.endDateText} timeText={form.endTimeText} error={issueOf("end")}
               labels={{ group: "پایان کار", date: "تاریخ پایان کار", time: "ساعت پایان کار" }}
@@ -594,6 +604,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       </Box>
       <FavoritesToast ctrl={favorites} />
     </Stack>
+    {/* outside the form: a submit inside a dialog bubbles through the portal to any form around it */}
+    <ConfirmDialog open={longAgo !== null} title="شروع توقف بیش از ۲۴ ساعت قبل"
+      text={longAgo ? `شروع توقف ${formatJalaliDateTime(longAgo.from)} ثبت می‌شود. اصلاح آن فقط با مدیر است. درست است؟` : ""}
+      onClose={() => setLongAgo(null)} onConfirm={async () => { void submit(longAgo?.force ?? false, true); }} />
+    </>
   );
 }
 

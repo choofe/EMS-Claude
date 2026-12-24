@@ -7,7 +7,7 @@ import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { canReport } from "../../lib/access";
 import { stopReportPath } from "../report/useStopPrefill";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
-import { downtimeText, ROLE_LABEL } from "../../lib/episodes";
+import { downtimeText, failureText, ROLE_LABEL } from "../../lib/episodes";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
 import { EpisodeChips } from "./EpisodeChips";
@@ -46,7 +46,8 @@ export function EpisodeDetailPage() {
         <Field label="گروه">{e.group.name}</Field>
         <Field label="شروع توقف">{formatJalaliDateTime(e.started_at)}{e.start_entered_at_restore ? " (هنگام رفع ثبت شده)" : ""}</Field>
         <Field label="پایان توقف">{e.ended_at ? formatJalaliDateTime(e.ended_at) : "—"}</Field>
-        <Field label="مدت توقف">{downtimeText(e)}</Field>
+        <Field label="مدت خرابی">{failureText(e)}</Field>
+        <Field label="توقف در ساعت کاری">{downtimeText(e)}</Field>
         <Field label="عامل"><EpisodeChips chips={e.causes} /></Field>
         <Field label="اقدام رفع"><EpisodeChips chips={e.actions} /></Field>
         {e.person_minutes_total !== null && <Field label="جمع ساعت کار">{formatMinutes(e.person_minutes_total)}</Field>}

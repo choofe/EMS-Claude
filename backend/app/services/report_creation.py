@@ -310,7 +310,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
 
     is_failure_kind = rtype.kind == "FAILURE"
     if not is_failure_kind and (body.failure_outcome is not None or body.expected_episode_id is not None
-                                or body.failure_causes or body.restore_actions or body.stop_notice_only):
+                                or body.failure_causes or body.restore_actions or body.stop_notice_only
+                                or body.stop_started_at is not None):
         raise DomainError("failure_outcome_not_allowed", 422)
 
     if rtype.followup_mode == "NONE" and body.needs_followup:
@@ -351,7 +352,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                                                    expected_episode_id=body.expected_episode_id, event=event, ended=ended,
                                                    participant_count=len(body.participants),
                                                    causes=body.failure_causes, actions=body.restore_actions,
-                                                   notice_only=body.stop_notice_only)
+                                                   notice_only=body.stop_notice_only,
+                                                   stop_started=body.stop_started_at.astimezone(timezone.utc) if body.stop_started_at else None)
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
 
@@ -393,6 +395,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                         "from_draft": body.draft_id is not None,
                         "episode_id": report.episode_id, "episode_role": report.episode_role,
                         "stop_notice_only": body.stop_notice_only,
+                        "stop_started_at": plan.stop_started.isoformat() if plan and plan.stop_started else None,
                         "followup_requested": followup})
     try:
         await db.commit()
