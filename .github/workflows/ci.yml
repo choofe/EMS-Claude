@@ -33,7 +33,13 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
-      - run: python -m pytest -q --ignore=tests/postgres
+      - name: Run tests
+        shell: bash
+        run: python -m pytest -q --ignore=tests/postgres 2>&1 | tee out.txt
+      - name: Test counts
+        if: always()
+        run: |
+          grep -E "[0-9]+ (passed|failed)" out.txt | sed 's/^ */::notice title=SQLite::/' || echo "::warning title=SQLite::no test summary found"
 
   backend-postgres:
     name: Backend (PostgreSQL 16)
@@ -64,7 +70,13 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
-      - run: python -m pytest -q tests/postgres
+      - name: Run tests
+        shell: bash
+        run: python -m pytest -q tests/postgres 2>&1 | tee out.txt
+      - name: Test counts
+        if: always()
+        run: |
+          grep -E "[0-9]+ (passed|failed|skipped)" out.txt | sed 's/^ */::notice title=PostgreSQL::/' || echo "::warning title=PostgreSQL::no test summary found"
 
   frontend-test:
     name: Frontend tests (${{ matrix.shard }}/2)
@@ -85,7 +97,15 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm test -- --shard=${{ matrix.shard }}/2
+      - name: Run tests
+        shell: bash
+        env:
+          NO_COLOR: "1"
+        run: npm test -- --shard=${{ matrix.shard }}/2 2>&1 | tee out.txt
+      - name: Test counts
+        if: always()
+        run: |
+          grep -E "^ *(Test Files|Tests) " out.txt | sed 's/^ */::notice title=Frontend ${{ matrix.shard }}/2::/' || echo "::warning title=Frontend ${{ matrix.shard }}/2::no test summary found"
 
   frontend-build:
     name: Frontend build
