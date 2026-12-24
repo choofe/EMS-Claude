@@ -224,3 +224,7 @@ Read only, nothing stored or copied; every figure is derived from the episode an
   previous marker and time).
 - Migration `c7f2a9d4e610` flags existing material requests. Its downgrade refuses while marks or optional requests exist.
 - Deploy backend and frontend together and refresh open tabs (new draft key).
+- Never let a backend from before this migration write to an upgraded database (rollback included): its material requests
+  would be saved without the request. If it happened, flag them again:
+  `UPDATE reports SET followup_requested = true WHERE NOT followup_requested AND report_type_id IN
+  (SELECT id FROM report_types WHERE followup_mode = 'REQUIRED');`

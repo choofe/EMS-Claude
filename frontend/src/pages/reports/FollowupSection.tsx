@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Divider, Stack, Typography } from "@mui/material";
 import { reportsApi } from "../../api/resources";
 import type { ReportDetail } from "../../api/types";
@@ -10,12 +10,15 @@ import { FollowupChip } from "./FollowupChip";
 export function FollowupSection({ report, onChange }: { report: ReportDetail; onChange: (r: ReportDetail) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // an answer that arrives after the reader moved to another report must not replace what that page shows
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const f = report.followup;
   if (!f) return null;
 
   async function set(done: boolean) {
     setBusy(true); setError(null);
-    try { onChange(await reportsApi.setFollowup(report.id, done)); }
+    try { const next = await reportsApi.setFollowup(report.id, done); if (alive.current) onChange(next); }
     catch (e) { setError(e); }
     finally { setBusy(false); }
   }
