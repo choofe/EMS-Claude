@@ -19,7 +19,12 @@ export interface Chip { itemId: number | null; text: string }
 export const MAX_CHIPS = 3;
 export const MAX_CHIP_TEXT = 50;
 
+/** When the stop began, relative to the work of a report that opens it (redesign-stop-time). Nothing is preselected. */
+export interface StopStart { timing: "" | "SAME" | "EARLIER"; entry: "BEFORE" | "AT"; hours: string; minutes: string; dateText: string; timeText: string }
+export const EMPTY_STOP: StopStart = { timing: "", entry: "BEFORE", hours: "", minutes: "", dateText: "", timeText: "" };
+
 export interface FormState {
+  stop?: StopStart; // absent in a local copy from before this field
   equipment: EquipmentOption | null;
   groupId: number | "";
   typeId: number | "";
@@ -41,7 +46,7 @@ export interface FormState {
   needsFollowup: boolean; // the author's choice, sent only for a type with followup_mode OPTIONAL
 }
 
-export type IssueField = "type" | "equipment" | "group" | "datetime" | "end" | "outcome" | "causes" | "actions" | "description" | "labor";
+export type IssueField = "type" | "equipment" | "group" | "datetime" | "stop" | "end" | "outcome" | "causes" | "actions" | "description" | "labor";
 export interface Issue { field: IssueField; message: string }
 
 let rowSeq = 0;
@@ -51,7 +56,7 @@ export function emptyState(now: Date = new Date()): FormState {
   return {
     equipment: null, groupId: "", typeId: "", ...textsFromDate(now), description: "", labor: [],
     laborOpened: false, equipmentOpened: false, authorRemoved: false,
-    endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], needsFollowup: false,
+    stop: EMPTY_STOP, endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], needsFollowup: false,
   };
 }
 
@@ -72,6 +77,20 @@ export const needsAction = (role: FailureRole | null) => role === "RESTORE" || r
 export const isNotice = (t: ReportType | undefined, s: FormState) => s.noticeOnly && failureRole(t, s) === "OPEN";
 /** Every failure report except that notice needs the end of the work and at least one person. */
 const needsSession = (t: ReportType | undefined, s: FormState) => failureRole(t, s) !== null && !isNotice(t, s);
+
+/** The question is asked when a report opens a stop AND records work; a notice's only time already is the stop start. */
+export const asksStop = (t: ReportType | undefined, s: FormState) => needsCause(failureRole(t, s)) && !isNotice(t, s);
+export const stopOf = (s: FormState) => s.stop ?? EMPTY_STOP;
+
+/** The stop start when it is EARLIER than the work: null while not (completely) entered. "Before" counts from the WORK start. */
+export function earlierStopStart(s: FormState): Date | null {
+  const stop = stopOf(s);
+  if (stop.timing !== "EARLIER") return null;
+  if (stop.entry === "AT") return dateTimeFromTexts(stop.dateText.trim() ? stop.dateText : s.dateText, stop.timeText);
+  const work = dateTimeFromTexts(s.dateText, s.timeText);
+  const before = toMinutes(stop.hours, stop.minutes);
+  return work && before ? new Date(work.getTime() - before * 60_000) : null;
+}
 
 export function laborMode(t: ReportType | undefined, s?: FormState): Mode {
   if (s && isNotice(t, s)) return "NONE";
@@ -175,6 +194,15 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
   } else if (!when) issues.push({ field: "datetime", message: "تاریخ (مثلاً ۱۴۰۵/۰۷/۲۵) و ساعت (مثلاً ۱۴:۳۰) را درست وارد کنید." });
   else if (when.getTime() > latest) issues.push({ field: "datetime", message: "زمان رویداد نمی‌تواند در آینده باشد." });
 
+  if (asksStop(t, s)) {
+    const earlier = earlierStopStart(s);
+    if (!stopOf(s).timing) issues.push({ field: "stop", message: "مشخص کنید توقف از چه زمانی شروع شده است." });
+    else if (stopOf(s).timing === "EARLIER") {
+      if (!earlier) issues.push({ field: "stop", message: "زمان شروع توقف را کامل و درست وارد کنید." });
+      else if (when && earlier.getTime() >= when.getTime()) issues.push({ field: "stop", message: "شروع توقف باید پیش از شروع این کار باشد." });
+    }
+  }
+
   const role = failureRole(t, s);
   let sessionMinutes: number | null = null;
   if (sessionVisible(t, s) && !timeUnknown(t, s)) {
@@ -247,6 +275,8 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
     body.failure_outcome = s.outcome as FailureOutcome;
     body.expected_episode_id = s.expectedEpisodeId;
     if (isNotice(t, s)) body.stop_notice_only = true;
+    const earlier = asksStop(t, s) ? earlierStopStart(s) : null;
+    if (earlier) body.stop_started_at = earlier.toISOString();
     if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
     if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
   }
@@ -277,6 +307,12 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
     failure_outcome: s.outcome || null,
     expected_episode_id: s.expectedEpisodeId,
     stop_notice_only: s.noticeOnly,
+    stop_timing: stopOf(s).timing || null,
+    stop_entry: stopOf(s).entry,
+    stop_before_hours: stopOf(s).hours.slice(0, 8),
+    stop_before_minutes: stopOf(s).minutes.slice(0, 8),
+    stop_date_text: stopOf(s).dateText.slice(0, 16),
+    stop_time_text: stopOf(s).timeText.slice(0, 8),
     failure_causes: s.causes.map(toTag),
     restore_actions: s.actions.map(toTag),
     needs_followup: !!s.needsFollowup, // a local copy from before this field has none
@@ -316,6 +352,11 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     expectedEpisodeId: p.expected_episode_id ?? null,
     noticeOnly: !!(p.failure_outcome && p.stop_notice_only),
     needsFollowup: !!p.needs_followup,
+    stop: {
+      timing: p.stop_timing ?? "", entry: p.stop_entry ?? "BEFORE",
+      hours: p.stop_before_hours ?? "", minutes: p.stop_before_minutes ?? "",
+      dateText: p.stop_date_text ?? "", timeText: p.stop_time_text ?? "",
+    },
     // without an outcome there is no way to tell which stop the chips were chosen for: they are dropped
     causes: p.failure_outcome ? (p.failure_causes ?? []).map(fromTag) : [],
     actions: p.failure_outcome ? (p.restore_actions ?? []).map(fromTag) : [],

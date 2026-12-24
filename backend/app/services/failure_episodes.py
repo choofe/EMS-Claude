@@ -14,7 +14,8 @@ recomputes its mandatory fields. The four situations (every report picks exactly
   yes           | STOPPED   | SESSION  | attaches; the episode stays open          | end, labor
   yes           | RESTORED  | RESTORE  | closes it (end = this session's end)      | end, labor
 
-The episode's start is the start of the session of the opening report and its end the end of the session of the closing
+The episode's start is the start of the session of the opening report, or an EARLIER time the author gives when the stop
+began before the work (`stop_started_at`, redesign-stop-time; OPEN with work and INSTANT only), and its end the end of the session of the closing
 one; the report's own session start is always asked. Lock order of the whole creation:
 equipment -> report type -> [group] -> draft -> episode (here) -> report_sequences (the order the code takes; a later episode-correction path must take equipment -> episode and never the draft). Descriptions stay mandatory text here
 (the lists of redesign-lists add chips, never replace the description).
@@ -41,6 +42,7 @@ class FailurePlan:
     episode: FailureEpisode | None  # the open episode this report attaches to / closes; None for OPEN and INSTANT
     causes: tuple[episode_tags.Chip, ...] = ()   # chips written on the episode when this report OPENS it (OPEN, INSTANT)
     actions: tuple[episode_tags.Chip, ...] = ()  # chips written when this report CLOSES it (RESTORE, INSTANT)
+    stop_started: datetime | None = None  # stop start earlier than the work (OPEN, INSTANT); None = with the work
 
 
 async def open_episode(db: AsyncSession, equipment_id: int, *, lock: bool) -> FailureEpisode | None:
@@ -52,7 +54,8 @@ async def open_episode(db: AsyncSession, equipment_id: int, *, lock: bool) -> Fa
 
 async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, outcome: str | None, expected_episode_id: int | None,
                        event: datetime, ended: datetime | None, participant_count: int,
-                       causes: list, actions: list, notice_only: bool = False) -> FailurePlan:
+                       causes: list, actions: list, notice_only: bool = False,
+                       stop_started: datetime | None = None) -> FailurePlan:
     if outcome is None:
         raise DomainError("failure_outcome_required", 422)
     episode = await open_episode(db, equipment_id, lock=True)
@@ -72,6 +75,11 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
             raise DomainError("ended_at_required", 422)
         if participant_count < 1:
             raise DomainError("labor_required", 422)
+    if stop_started is not None:
+        if role not in (OPEN, INSTANT) or notice_only:  # an existing stop is only moved by a correction
+            raise DomainError("stop_start_not_allowed", 422, episode_role=role)
+        if stop_started >= event:
+            raise DomainError("stop_start_not_before_work", 422)
     if episode is not None and ended is not None:
         started = episode.started_at if episode.started_at.tzinfo else episode.started_at.replace(tzinfo=timezone.utc)  # SQLite drops the zone
         if ended <= started:
@@ -102,19 +110,19 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
     chips_causes = await episode_tags.resolve(db, episode_tags.CAUSE, causes, group_ids=groups)
     chips_actions = await episode_tags.resolve(db, episode_tags.ACTION, actions, group_ids=groups)
     if role in (OPEN, INSTANT):  # a new episode never overlaps an earlier one of the same equipment (adjacent is fine)
-        clash = select(FailureEpisode.id).where(FailureEpisode.equipment_id == equipment_id, FailureEpisode.ended_at > event)
+        clash = select(FailureEpisode.id).where(FailureEpisode.equipment_id == equipment_id, FailureEpisode.ended_at > (stop_started or event))
         if role == INSTANT:
             clash = clash.where(FailureEpisode.started_at < ended)
         if (await db.execute(clash.limit(1))).first():
             raise DomainError("episode_overlap", 422)
-    return FailurePlan(role, episode, chips_causes, chips_actions)
+    return FailurePlan(role, episode, chips_causes, chips_actions, stop_started)
 
 
 def apply_plan(db: AsyncSession, plan: FailurePlan, *, equipment_id: int, group_id: int, event: datetime,
                ended: datetime | None) -> FailureEpisode:
     """Opens and/or closes the episode (the caller flushes). OPEN and INSTANT insert a new row; RESTORE closes."""
     if plan.role in (OPEN, INSTANT):
-        episode = FailureEpisode(equipment_id=equipment_id, group_id=group_id, started_at=event,
+        episode = FailureEpisode(equipment_id=equipment_id, group_id=group_id, started_at=plan.stop_started or event,
                                  ended_at=ended if plan.role == INSTANT else None,
                                  start_entered_at_restore=plan.role == INSTANT)
         db.add(episode)
@@ -137,6 +145,7 @@ def audit_plan(db: AsyncSession, plan: FailurePlan, episode: FailureEpisode, *, 
                             "started_at": episode.started_at.isoformat(),
                             "ended_at": ended_at.isoformat() if ended_at else None,
                             "start_entered_at_restore": episode.start_entered_at_restore,
+                            "start_before_work": plan.stop_started is not None,
                             key: [c.audit() for c in chips]})
     if plan.role in (OPEN, INSTANT):
         row("failure_episode.open", None, plan.causes, "causes")  # at the moment of opening the episode had no end, even when INSTANT closes it at once

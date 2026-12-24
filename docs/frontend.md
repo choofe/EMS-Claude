@@ -161,12 +161,13 @@ Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser:
 
 ## Episode screens (`redesign-failure-screens`)
 
-A report with `overlaps_with` entries gets a «برای بررسی» line under its row (`redesign-notice`); the server sends none to a USER.
+A report with `overlaps_with` entries gets a warning icon beside its number; the «برای بررسی» text opens on hover, focus or click (`redesign-notice`, icon since `redesign-stop-time`). The server sends none to a USER.
 
 Read-only screens over the failure summary API (`/failure-summary`, see `report-creation.md`); no backend change.
 
 - `/stopped` — «تجهیزات متوقف»: open episodes the viewer may see, oldest first, with the stop «تا اکنون» (display only) and the
   chips (first chip = main cause, shown filled). Menu item for every role.
+- Stop screens show two display-only figures, both rounded down to half hours («کمتر از نیم ساعت» below that; stored values and statistics stay in exact minutes): «مدت خرابی» (calendar time from the recorded stop start to the restore, or to now) and «توقف در ساعت کاری» (operating hours).
 - `/episodes/:id` — one episode: times, downtime, causes/actions, and its reports in time order. A row shows the report number,
   its role (شروع توقف / فعالیت / رفع خرابی / رفع در محل), the start and the creator, nothing else. A report with `restricted: true`
   (a USER looking at a colleague's report) opens `ReportDescriptionDialog`: the description only, plus «برای شما N دقیقه کار ثبت شده»

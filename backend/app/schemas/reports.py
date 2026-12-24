@@ -50,6 +50,9 @@ class ReportCreate(_Request):
     expected_episode_id: int | None = None
     # Only on the report that OPENS an episode: it only announces the stop, so it has no end and no participants.
     stop_notice_only: bool = False
+    # Only when an episode opens with recorded work (OPEN, INSTANT) and the stop began BEFORE that work (redesign-stop-time);
+    # absent = the stop began with the work. A notice has one time only: its event_datetime.
+    stop_started_at: AwareDatetime | None = None
     # Chips (redesign-lists): causes when the report OPENS an episode (OPEN, INSTANT), actions when it CLOSES one (RESTORE,
     # INSTANT); the first of each is the main one; the service enforces the 1..3 count (the cap here only bounds the payload).
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
@@ -108,6 +111,13 @@ class DraftPayload(_Request):
     failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
     expected_episode_id: int | None = None  # the open episode the author saw when choosing the outcome
     stop_notice_only: bool = False
+    # Stop start as typed (redesign-stop-time); null timing = the author has not answered yet.
+    stop_timing: Literal["SAME", "EARLIER"] | None = None
+    stop_entry: Literal["BEFORE", "AT"] | None = None
+    stop_before_hours: str | None = Field(default=None, max_length=8)
+    stop_before_minutes: str | None = Field(default=None, max_length=8)
+    stop_date_text: str | None = Field(default=None, max_length=16)
+    stop_time_text: str | None = Field(default=None, max_length=8)
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
     needs_followup: bool = False

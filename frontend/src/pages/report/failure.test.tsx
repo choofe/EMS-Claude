@@ -28,11 +28,11 @@ const worker = { key: "a", userId: 2, name: "علی", hours: "0", minutes: "30" 
 describe("failure form logic", () => {
   it("asks for an outcome, then only what the situation needs", () => {
     expect(fields(at())).toEqual(["outcome"]);
-    expect(fields(at({ outcome: "STOPPED" }))).toEqual(["end", "causes", "labor"]); // opening a stop with work
+    expect(fields(at({ outcome: "STOPPED" }))).toEqual(["stop", "end", "causes", "labor"]); // opening a stop with work
     expect(fields(at({ outcome: "STOPPED", noticeOnly: true }))).toEqual(["causes"]); // only announcing it
     expect(fields(at({ outcome: "STOPPED", expectedEpisodeId: 70 }))).toEqual(["end", "labor"]); // work session, still stopped
     expect(fields(at({ outcome: "RESTORED", expectedEpisodeId: 70 }))).toEqual(["end", "actions", "labor"]);
-    expect(fields(at({ outcome: "RESTORED" }))).toEqual(["end", "causes", "actions", "labor"]); // fixed on the spot
+    expect(fields(at({ outcome: "RESTORED" }))).toEqual(["stop", "end", "causes", "actions", "labor"]); // fixed on the spot
   });
 
   it("checks the session: end after start, minutes within it, not before the stop began", () => {

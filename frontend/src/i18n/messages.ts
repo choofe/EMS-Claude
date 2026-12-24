@@ -79,6 +79,8 @@ const MESSAGES: Record<string, string> = {
   end_before_episode_start: "پایان کار باید بعد از شروع توقف باشد.",
   report_starts_before_episode: "شروع این کار نمی‌تواند پیش از شروع توقف باشد؛ اگر خرابی زودتر آغاز شده، اصلاح زمان توقف با مدیر است.",
   end_before_attached_session: "پایان کار زودتر از کارهای ثبت‌شدهٔ همین توقف است؛ زمان را بررسی کنید.",
+  stop_start_not_allowed: "زمان شروع توقف فقط در گزارشی وارد می‌شود که توقف را با کار انجام‌شده ثبت می‌کند.",
+  stop_start_not_before_work: "شروع توقف باید پیش از شروع این کار باشد.",
   episode_overlap: "این بازه با توقف دیگری از همین تجهیز هم‌پوشانی دارد.",
   failure_cause_required: "عامل خرابی را انتخاب کنید.",
   restore_action_required: "اقدام رفع خرابی را انتخاب کنید.",
