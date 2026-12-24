@@ -40,6 +40,12 @@ python -m pytest -v
   and is wiped/re-migrated on every run, so its name must end with `_test`
   (enforced) — your dev database `ems_db` is never touched.
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs both backend suites (SQLite, PostgreSQL 16), the frontend tests (two shards) and the
+production build on every pull request and on pushes to the integration branches. Results are on the pull request and in
+the repository's Actions tab.
+
 ### Frontend (Phase 4b)
 
 See `docs/frontend.md` (`npm install`, `npm run dev`, `npm test`).
