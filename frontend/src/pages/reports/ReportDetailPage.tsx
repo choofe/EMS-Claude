@@ -42,7 +42,7 @@ export function ReportDetailPage() {
         <Field label="شمارهٔ گزارش"><Ltr>{r.report_number}</Ltr></Field>
         <Field label="نوع گزارش">{r.report_type.name_fa}</Field>
         <Field label="گروه">{r.group.name} (<Ltr>{r.group.code}</Ltr>)</Field>
-        <Field label="تجهیز">{r.equipment ? <Button component={RouterLink} to={`/reports?equipment_id=${r.equipment.id}&equipment=${encodeURIComponent(r.equipment.code)}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.equipment.code}</Ltr></Button> : "—"}</Field>
+        <Field label="تجهیز">{r.equipment ? <Button component={RouterLink} to={`/equipment/${r.equipment.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.equipment.code}</Ltr></Button> : "—"}</Field>
         <Field label="زمان رخداد">{formatEventTime(r.event_datetime, r.time_unknown)}</Field>
         {r.created_at && <Field label="زمان ثبت">{formatJalaliDateTime(r.created_at)}</Field>}
         <Field label="ثبت‌کننده">{r.creator.full_name}</Field>

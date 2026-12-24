@@ -42,7 +42,7 @@ export function EpisodeDetailPage() {
         <Stack direction="row" gap={1} sx={{ mb: 1 }}>
           <Chip size="small" color={e.is_open ? "error" : "success"} label={e.is_open ? "متوقف" : "رفع‌شده"} />
         </Stack>
-        <Field label="تجهیز"><Button component={RouterLink} to={`/reports?equipment_id=${e.equipment.id}&equipment=${encodeURIComponent(e.equipment.code)}`} size="small" sx={{ minWidth: 0 }}><Ltr>{e.equipment.code}</Ltr></Button></Field>
+        <Field label="تجهیز"><Button component={RouterLink} to={`/equipment/${e.equipment.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{e.equipment.code}</Ltr></Button></Field>
         <Field label="گروه">{e.group.name}</Field>
         <Field label="شروع توقف">{formatJalaliDateTime(e.started_at)}{e.start_entered_at_restore ? " (هنگام رفع ثبت شده)" : ""}</Field>
         <Field label="پایان توقف">{e.ended_at ? formatJalaliDateTime(e.ended_at) : "—"}</Field>

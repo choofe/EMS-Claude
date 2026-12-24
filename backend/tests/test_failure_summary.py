@@ -279,3 +279,37 @@ async def test_the_recent_history_applies_visibility_before_the_limit(api, db, w
     assert [x["id"] for x in boss["recent_closed"]] == ids[:5:-1] and boss["open_episode"] is not None  # all visible: the five newest
     ali = (await api.get(f"/failure-summary/equipment/{world.e1.id}", "ali")).status_code
     assert ali == 404  # ali (ELV) no longer sees the moved equipment at all
+
+
+async def test_equipment_counts_follow_the_viewers_visibility(api, db, world, kinds):
+    path = f"/failure-summary/equipment/{world.e1.id}"
+    ep = await stopped_and_restored(api, world, kinds)
+    await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=0.5))  # an open stop is not a closed one
+    s = (await api.get(path, "ali")).json()
+    assert (s["report_count"], s["closed_count"]) == (3, 1)
+    # a report and an episode frozen in another group are not counted for a group-scoped viewer
+    await db.execute(update(m.Report).where(m.Report.episode_id == ep).values(group_id=world.door.id))
+    await db.execute(update(m.FailureEpisode).where(m.FailureEpisode.id == ep).values(group_id=world.door.id))
+    await db.commit()
+    s = (await api.get(path, "ali")).json()
+    assert (s["report_count"], s["closed_count"]) == (1, 0)
+    s = (await api.get(path, "boss")).json()
+    assert (s["report_count"], s["closed_count"]) == (3, 1)
+
+
+async def test_equipment_list_marks_and_filters_stopped_equipment(api, db, world, kinds):
+    async def codes(who, **params):
+        r = await api.get("/equipment", who, params=params)
+        assert r.status_code == 200, r.text
+        return r.json()["total"], {x["equipment_code"]: x["is_stopped"] for x in r.json()["items"]}
+
+    total, before = await codes("ali")
+    assert not any(before.values())
+    await stopped_and_restored(api, world, kinds)
+    assert not any((await codes("ali"))[1].values())  # a closed stop does not mark it
+    await post(api, "ali", fb(world, kinds, "STOPPED", people=False, start_h=0.5))
+    assert (await codes("ali", stopped=True)) == (1, {world.e1.equipment_code: True})
+    n, others = await codes("ali", stopped=False)
+    assert n == total - 1 and world.e1.equipment_code not in others and not any(others.values())
+    assert (await api.get(f"/equipment/{world.e1.id}", "ali")).json()["is_stopped"] is True
+    assert world.e1.equipment_code not in (await codes("omid", stopped=True))[1]  # other group: still not listed

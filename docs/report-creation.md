@@ -212,3 +212,4 @@ Read only, nothing stored or copied; every figure is derived from the episode an
 
 ### Overlap mark (`redesign-notice`)
 `reports[].overlaps_with` of the episode summary (and of the open episode in the equipment state): earlier-submitted reports of the same episode whose session intervals intersect this one. Only the later-submitted report (higher id) is marked; touching is not overlap; a report without an end is left out. It means «to be checked», not an error. Computed on read, nothing stored. Given to EXPERT (own groups), MANAGEMENT and AUDITOR; `null` for a USER whatever the data is, his own reports included. It only compares reports the viewer may see.
+- `GET /failure-summary/equipment/{id}` also returns `report_count` (active reports the viewer may see) and `closed_count` (all closed episodes he may see, not only the 5 recent ones).

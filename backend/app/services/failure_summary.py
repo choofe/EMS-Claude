@@ -201,6 +201,10 @@ async def equipment_state(db: AsyncSession, principal: Principal, equipment_id: 
                                                                  _episode_visible(principal))
                                     .order_by(FailureEpisode.started_at.desc(), FailureEpisode.id.desc()).limit(RECENT_CLOSED))).scalars())
     open_any = (await db.execute(select(FailureEpisode).where(FailureEpisode.equipment_id == row.id, FailureEpisode.ended_at.is_(None)))).scalar_one_or_none()
+    # Both counts use the same visibility as the lists they head, so a number never reveals a hidden report or episode.
+    report_count = (await db.execute(select(func.count()).select_from(Report).where(Report.equipment_id == row.id, _visible(principal)))).scalar_one()
+    closed_count = (await db.execute(select(func.count()).select_from(FailureEpisode).where(
+        FailureEpisode.equipment_id == row.id, FailureEpisode.ended_at.is_not(None), _episode_visible(principal)))).scalar_one()
     scope = principal.scope(C.REPORT_VIEW)
     can = lambda e: scope is Scope.ALL or (scope is Scope.GROUPS and e.group_id in principal.group_ids)  # noqa: E731
     opened = (await _episodes_with_context(db, principal, [open_any], with_reports=True))[0] if open_any and can(open_any) else None
@@ -209,4 +213,5 @@ async def equipment_state(db: AsyncSession, principal: Principal, equipment_id: 
         r.update(reports=None, reports_complete=None, my_minutes_total=None, person_minutes_total=None)
     state = "STOPPED" if open_any is not None else "OK"
     return {"equipment": {"id": row.id, "code": row.equipment_code}, "state": state,
-            "open_episode": opened, "recent_closed": recent}
+            "open_episode": opened, "recent_closed": recent,
+            "report_count": report_count, "closed_count": closed_count}

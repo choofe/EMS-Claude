@@ -61,3 +61,5 @@ class EquipmentFailureState(BaseModel):
     state: str  # STOPPED / OK: whether an episode is open at all, independent of the viewer's right to its details
     open_episode: EpisodeSummary | None  # null while STOPPED when the open episode belongs to a group the viewer cannot see
     recent_closed: list[EpisodeSummary]  # newest first, at most 5, reports omitted for brevity
+    report_count: int  # active reports of this equipment that the viewer may see (the reports-list rule)
+    closed_count: int  # ALL closed episodes the viewer may see, not only the recent ones

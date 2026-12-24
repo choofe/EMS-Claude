@@ -172,15 +172,14 @@ describe("reports list", () => {
     expect(end - start).toBe(24 * 3600 * 1000 - 1);                                              // the whole day, inclusive to the last millisecond
   });
 
-  it("equipment history = the same list filtered by equipment_id, with a removable chip and the moved-equipment notice", async () => {
-    const m = mockFetch({ ...routes(), "GET /reports": (c) => json(200, page([item()], null, c.query.get("equipment_id") === "10")) });
-    renderApp("/reports?equipment_id=10&equipment=ELV-001");
-    expect(await screen.findByText("تاریخچه تجهیز ELV-001")).toBeInTheDocument();
+  it("equipment history = the same list filtered by equipment_id, with the moved-equipment notice", async () => {
+    const m = mockFetch({
+      ...routes(), "GET /reports": (c) => json(200, page([item()], null, c.query.get("equipment_id") === "10")),
+      "GET /equipment/10": () => json(404, { detail: "equipment_not_found" }), "GET /failure-summary/equipment/10": () => json(404, { detail: "equipment_not_found" }),
+    });
+    renderApp("/equipment/10");
     expect(await screen.findByText("ممکن است گزارش‌هایی از گروه قبلی وجود داشته باشد.")).toBeInTheDocument();
     expect(listCalls(m)[0].query.get("equipment_id")).toBe("10");
-    await userEvent.click(within(screen.getByText("تاریخچه تجهیز ELV-001").closest(".MuiChip-root") as HTMLElement).getByTestId("CancelIcon"));
-    await waitFor(() => expect(screen.queryByText("تاریخچه تجهیز ELV-001")).not.toBeInTheDocument());
-    expect(screen.queryByText(/گروه قبلی/)).not.toBeInTheDocument();
   });
 
   it("on a phone the same rows render as cards (number, equipment or general marker, summary, own minutes) linking to the detail", async () => {
@@ -235,7 +234,7 @@ describe("report detail", () => {
     expect(screen.getByText(/مدیر سامانه \(شما\)/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "پنهان کردن ساعات کاری" }));
     expect(screen.queryByText(/مدیر سامانه/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "ELV-001" })).toHaveAttribute("href", "/reports?equipment_id=10&equipment=ELV-001");
+    expect(screen.getByRole("link", { name: "ELV-001" })).toHaveAttribute("href", "/equipment/10");
     expect(screen.queryByText("عمومی (بدون تجهیز)")).not.toBeInTheDocument();
   });
 

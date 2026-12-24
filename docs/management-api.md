@@ -21,7 +21,7 @@ Out-of-scope objects answer exactly like missing ones (`404`, same body) — no 
 · `POST /users/{id}/deactivate|activate` · `PUT /users/{id}/groups` (replaces the set) · `POST /users/{id}/reset-password`
 · `POST /users/{id}/force-password-change` · `POST /users/force-password-change-all` (every active user, ends all sessions).
 **Groups** — `GET|POST /groups` · `GET|PATCH /groups/{id}` (name, description) · `POST /groups/{id}/deactivate|activate`.
-**Equipment** — `GET|POST /equipment` (`q`, `group_id`, `is_active`) · `GET|PATCH /equipment/{id}` (description)
+**Equipment** — `GET|POST /equipment` (`q`, `group_id`, `is_active`, `stopped`; every item carries `is_stopped`: a failure episode is open now) · `GET|PATCH /equipment/{id}` (description)
 · `POST /equipment/{id}/move` · `POST /equipment/{id}/deactivate|activate`.
 **Equipment import (Phase 5)** — `POST /equipment/import/preview|commit` · `GET /equipment/import/template|batches` · `POST /equipment/import/batches/{id}/undo` — see `docs/equipment-import.md`.
 **Report types** — `GET|POST /report-types` · `PATCH /report-types/{id}` (name_fa, is_failure) · `POST /report-types/{id}/deactivate|activate`.
