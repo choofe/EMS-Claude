@@ -105,7 +105,7 @@ jobs:
       - name: Test counts
         if: always()
         run: |
-          sed 's/\x1b\[[0-9;]*m//g' out.txt | grep -E "^ *(Test Files|Tests) " | sed 's/^ */::notice title=Frontend ${{ matrix.shard }}/2::/' || echo "::warning title=Frontend ${{ matrix.shard }}/2::no test summary found"
+          sed 's/\x1b\[[0-9;]*m//g' out.txt | grep -E "^ *(Test Files|Tests) " | sed 's/^ */::notice title=Frontend shard ${{ matrix.shard }}::/' || echo "::warning title=Frontend shard ${{ matrix.shard }}::no test summary found"
 
   frontend-build:
     name: Frontend build
