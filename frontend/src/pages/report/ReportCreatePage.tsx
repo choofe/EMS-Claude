@@ -575,6 +575,12 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               onChange={(rows, removed) => patch({ labor: rows, authorRemoved: removed ? form.authorRemoved || removed.userId === author.id : form.authorRemoved && !rows.some((r) => r.userId === author.id) })} />
           )}
 
+          {type.followup_mode === "OPTIONAL" && (
+            <FormControlLabel control={<Checkbox checked={!!form.needsFollowup} onChange={(e) => patch({ needsFollowup: e.target.checked })} />}
+              label="نیاز به پیگیری کارشناس یا مدیر دارد" />
+          )}
+          {type.followup_mode === "REQUIRED" && <Typography variant="body2" color="text.secondary">این گزارش تا اقدام کارشناس یا مدیر «در انتظار پیگیری» می‌ماند.</Typography>}
+
           <ErrorAlert error={serverError} />
 
           <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} alignItems={{ sm: "center" }}>

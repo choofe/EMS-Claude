@@ -244,7 +244,7 @@ async def _existing_by_key(db: AsyncSession, principal: Principal, key: str | No
         "event_datetime": report.event_datetime, "created_at": report.created_at,
         "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": u, "full_name": n, "minutes": m} for u, n, m in rows],
-        "episode_id": report.episode_id, "episode_role": report.episode_role, "already_created": True,
+        "episode_id": report.episode_id, "episode_role": report.episode_role, "followup_requested": report.followup_requested, "already_created": True,
     }
 
 
@@ -313,6 +313,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                                 or body.failure_causes or body.restore_actions or body.stop_notice_only):
         raise DomainError("failure_outcome_not_allowed", 422)
 
+    if rtype.followup_mode == "NONE" and body.needs_followup:
+        raise DomainError("followup_not_allowed", 422)
+    followup = rtype.followup_mode == "REQUIRED" or body.needs_followup
+
     user_ids = [p.user_id for p in body.participants]
     if len(set(user_ids)) != len(user_ids):
         raise DomainError("participant_duplicate", 422)
@@ -368,6 +372,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         report_type_id=rtype.id, is_general=rtype.equipment_mode != "REQUIRED", event_datetime=event, ended_at=ended, time_unknown=time_unknown, report_jalali_year=year,
         created_by=principal.user_id, description=description, created_at=now, client_request_id=body.client_request_id,
         episode_id=episode.id if episode else None, episode_role=plan.role if plan else None,
+        followup_requested=followup,
     )
     db.add(report)
     try:
@@ -387,7 +392,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                         "total_minutes": sum(p.minutes for p in body.participants),
                         "from_draft": body.draft_id is not None,
                         "episode_id": report.episode_id, "episode_role": report.episode_role,
-                        "stop_notice_only": body.stop_notice_only})
+                        "stop_notice_only": body.stop_notice_only,
+                        "followup_requested": followup})
     try:
         await db.commit()
     except IntegrityError:
@@ -403,6 +409,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes}
                          for p in body.participants],
         "episode_id": report.episode_id, "episode_role": report.episode_role,
+        "followup_requested": report.followup_requested,
         "already_created": False,
     }
 

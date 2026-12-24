@@ -54,3 +54,8 @@ equipment history, the detail and the failure summary alike (they all use `repor
 - `my_minutes_total` of an episode summary is computed from his own participant rows, not from the restricted rows.
 - Not restricted: the creator of the report, and EXPERT (own groups), MANAGEMENT and AUDITOR (`restricted: false`).
 - A viewer without full labor visibility (a USER) may NOT sort by `created_at` (`422 invalid_sort`; `sortable: false` in the column registry): the cursor would carry the hidden time and a crafted cursor could bisect it (CodeRabbit finding on PR #40).
+
+## Follow-up state
+
+Every viewer of a report, restricted rows included, gets `followup` (`null` when not asked; else `done`, `done_at`, `done_by`).
+The detail also has `can_mark_followup`. `GET /reports?followup_pending=true` lists open requests only.

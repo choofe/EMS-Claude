@@ -38,6 +38,7 @@ export interface FormState {
   noticeOnly: boolean; // FAILURE, opening a stop: only announce it (no end, no labor)
   causes: Chip[]; // the first one is the main cause
   actions: Chip[];
+  needsFollowup: boolean; // the author's choice, sent only for a type with followup_mode OPTIONAL
 }
 
 export type IssueField = "type" | "equipment" | "group" | "datetime" | "end" | "outcome" | "causes" | "actions" | "description" | "labor";
@@ -50,7 +51,7 @@ export function emptyState(now: Date = new Date()): FormState {
   return {
     equipment: null, groupId: "", typeId: "", ...textsFromDate(now), description: "", labor: [],
     laborOpened: false, equipmentOpened: false, authorRemoved: false,
-    endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [],
+    endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], needsFollowup: false,
   };
 }
 
@@ -249,6 +250,7 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
     if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
     if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
   }
+  if (t.followup_mode === "OPTIONAL" && s.needsFollowup) body.needs_followup = true;
   if (draftId !== null) body.draft_id = draftId;
   if (clientRequestId) body.client_request_id = clientRequestId;
   return body;
@@ -277,6 +279,7 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
     stop_notice_only: s.noticeOnly,
     failure_causes: s.causes.map(toTag),
     restore_actions: s.actions.map(toTag),
+    needs_followup: !!s.needsFollowup, // a local copy from before this field has none
     description: (s.description.length > maxDescription * 2 ? s.description.trim() : s.description) || null,
     participants: s.labor.map((r) => ({ user_id: r.userId, name: r.name || null, minutes: Math.min(Math.max(rowMinutes(r) ?? 0, 0), MAX_MINUTES) })),
   };
@@ -312,6 +315,7 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     outcome: p.failure_outcome ?? "",
     expectedEpisodeId: p.expected_episode_id ?? null,
     noticeOnly: !!(p.failure_outcome && p.stop_notice_only),
+    needsFollowup: !!p.needs_followup,
     // without an outcome there is no way to tell which stop the chips were chosen for: they are dropped
     causes: p.failure_outcome ? (p.failure_causes ?? []).map(fromTag) : [],
     actions: p.failure_outcome ? (p.restore_actions ?? []).map(fromTag) : [],

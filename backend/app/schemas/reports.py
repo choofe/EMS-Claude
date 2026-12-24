@@ -54,6 +54,7 @@ class ReportCreate(_Request):
     # INSTANT); the first of each is the main one; the service enforces the 1..3 count (the cap here only bounds the payload).
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
+    needs_followup: bool = False  # only types with followup_mode OPTIONAL take a choice; REQUIRED ones always ask
     # Idempotency key: the form makes one per submission attempt chain; the same key never creates a second report.
     client_request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -81,6 +82,7 @@ class ReportCreated(BaseModel):
     participants: list[ParticipantOut]
     episode_id: int | None = None  # failure episode this FAILURE report belongs to
     episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT
+    followup_requested: bool = False
     already_created: bool = False  # True when the idempotency key matched a report created by an earlier attempt
 
 
@@ -108,6 +110,7 @@ class DraftPayload(_Request):
     stop_notice_only: bool = False
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
+    needs_followup: bool = False
 
 
 class DraftCreate(_Request):

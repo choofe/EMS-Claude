@@ -117,6 +117,7 @@ export type TagIn = { item_id: number; other_text?: null } | { item_id?: null; o
 export interface FailureState { equipment_id: number; open_episode: { id: number; started_at: string; start_entered_at_restore: boolean } | null }
 export interface TagItem { id: number; group_id: number | null; name: string; is_active: boolean }
 export interface DraftPayload {
+  needs_followup?: boolean;
   ended_at?: string | null;
   time_unknown?: boolean;
   failure_outcome?: FailureOutcome | null;
@@ -133,6 +134,7 @@ export interface DraftPayload {
 }
 export interface Draft { id: number; payload: DraftPayload; version: number; created_at: string; updated_at: string }
 export interface ReportCreateBody {
+  needs_followup?: boolean;
   ended_at?: string | null;
   time_unknown?: boolean;
   failure_outcome?: FailureOutcome | null;
@@ -242,7 +244,9 @@ export interface ImportBatch {
 
 /** Reports read side (Phase 7a, docs/report-views.md). Labor fields are null when the viewer may not see them. */
 export interface ReportColumn { key: string; label_fa: string; default_visible: boolean; sortable: boolean }
+export interface Followup { done: boolean; done_at: string | null; done_by: { id: number; full_name: string } | null }
 export interface ReportListItem {
+  followup?: Followup | null; // null: this report does not ask for follow-up
   id: number;
   report_number: string;
   event_datetime: string;
@@ -268,6 +272,7 @@ export interface ReportListItem {
 export interface ReportListPage { items: ReportListItem[]; next_cursor: string | null; other_group_reports_may_exist: boolean }
 export interface ReportParticipant { user_id: number; full_name: string; minutes: number; is_me: boolean }
 export interface ReportDetail extends ReportListItem {
+  can_mark_followup?: boolean;
   description: string;
   locked_at: string | null;
   participants: ReportParticipant[];
@@ -275,7 +280,7 @@ export interface ReportDetail extends ReportListItem {
 }
 export interface ReportListQuery {
   date_from?: string; date_to?: string; report_type_id?: number; group_id?: number; equipment_id?: number; equipment_code?: string;
-  report_number?: string; q?: string; general_only?: boolean; mine?: boolean;
+  report_number?: string; q?: string; general_only?: boolean; followup_pending?: boolean; mine?: boolean;
   sort_by?: "event_datetime" | "created_at"; order?: "asc" | "desc"; limit?: number; cursor?: string;
 }
 

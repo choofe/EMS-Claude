@@ -344,3 +344,37 @@ describe("restricted rows (a colleague's report seen by a USER)", () => {
     expect(screen.queryByText(/قفل‌شده/)).not.toBeInTheDocument();
   });
 });
+
+describe("follow-up", () => {
+  const done = { done: true, done_at: ts, done_by: { id: 3, full_name: "کارشناس گروه" } };
+  const open = { done: false, done_at: null, done_by: null };
+
+  it("marks and unmarks from the detail page with the server's answer", async () => {
+    const m = mockFetch({
+      ...routes(),
+      "GET /reports/1": () => json(200, detail({ followup: open, can_mark_followup: true })),
+      "PUT /reports/1/followup": (c) => json(200, detail({ followup: (c.body as { done: boolean }).done ? done : open, can_mark_followup: true })),
+    });
+    renderApp("/reports/1");
+    await userEvent.click(await screen.findByRole("button", { name: "دیده و اقدام شد" }));
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "برداشتن علامت" }));
+    expect(await screen.findByText("در انتظار پیگیری")).toBeInTheDocument();
+    expect(m.calls.filter((c) => c.method === "PUT").map((c) => c.body)).toEqual([{ done: true }, { done: false }]);
+  });
+
+  it("shows the state without a button to a viewer who may not mark", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports/1": () => json(200, detail({ followup: done, can_mark_followup: false })) });
+    renderApp("/reports/1");
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "برداشتن علامت" })).not.toBeInTheDocument();
+  });
+
+  it("the list filter asks the server for open requests only", async () => {
+    const m = mockFetch({ ...routes(), "GET /reports": () => json(200, page([item({ followup: open })])) });
+    renderApp("/reports");
+    expect(await screen.findByText("05-ELV-001")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "فقط پیگیری‌نشده" }));
+    await waitFor(() => expect(listCalls(m).some((c) => c.query.get("followup_pending") === "true")).toBe(true));
+  });
+});

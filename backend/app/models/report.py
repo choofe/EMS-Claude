@@ -61,6 +61,10 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
         CheckConstraint("(episode_id IS NULL AND episode_role IS NULL) OR "
                         "(episode_id IS NOT NULL AND episode_role IS NOT NULL AND episode_role IN ('OPEN', 'SESSION', 'RESTORE', 'INSTANT'))",
                         name="episode_role_valid"),
+        # Follow-up (redesign-followup): a mark is both columns or neither, and only on a report that asks for follow-up.
+        CheckConstraint("(followup_done_at IS NULL AND followup_done_by IS NULL) OR "
+                        "(followup_done_at IS NOT NULL AND followup_done_by IS NOT NULL AND followup_requested)",
+                        name="followup_mark_valid"),
         UniqueConstraint("created_by", "client_request_id", name="uq_reports_created_by_client_request_id"),
     )
 
@@ -114,9 +118,15 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
 
+    # Set at creation from the type's followup_mode (and the author's choice when OPTIONAL); never edited by the mark.
+    followup_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
+    followup_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    followup_done_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+
     equipment: Mapped["Equipment | None"] = relationship(back_populates="reports")
     group: Mapped["Group"] = relationship(foreign_keys=[group_id])
     report_type: Mapped["ReportType"] = relationship(back_populates="reports")
     creator: Mapped["User"] = relationship(foreign_keys=[created_by])
     locker: Mapped["User | None"] = relationship(foreign_keys=[locked_by])
+    follow_upper: Mapped["User | None"] = relationship(foreign_keys=[followup_done_by])
     participants: Mapped[list["ReportParticipant"]] = relationship(back_populates="report")
