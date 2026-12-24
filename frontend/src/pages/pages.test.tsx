@@ -10,7 +10,7 @@ afterEach(() => resetClientState());
 const page = <T,>(items: T[]) => ({ items, total: items.length, limit: 25, offset: 0 });
 const ts = "2026-03-20T20:30:00";
 const group = (o: Partial<Group> = {}): Group => ({ id: 1, code: "ELV", name: "آسانسور", description: null, is_active: true, equipment_count: 2, member_count: 3, created_at: ts, updated_at: ts, ...o });
-const equipment = (o: Partial<Equipment> = {}): Equipment => ({ id: 10, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, created_at: ts, updated_at: ts, ...o });
+const equipment = (o: Partial<Equipment> = {}): Equipment => ({ id: 10, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, is_stopped: false, created_at: ts, updated_at: ts, ...o });
 const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR_FAILURE", name_fa: "خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });
 const user = (o: Partial<User> = {}): User => ({ id: 2, username: "ali", full_name: "علی رضایی", first_name: null, last_name: null, personnel_code: null, mobile: null, has_login: true, login_enabled: true, role_code: "USER", role_label_fa: "کاربر", is_active: true, must_change_password: false, group_ids: [1], needs_group: false, created_at: ts, updated_at: ts, ...o });
 const setting = (o: Partial<Setting> = {}): Setting => ({ key: "REPORT_EDIT_WINDOW_HOURS", label_fa: "مهلت ویرایش گزارش", description: "d", value: 24, default: 24, minimum: 0, maximum: 720, special_values: [-1], is_default: true, updated_at: null, updated_by: null, ...o });
@@ -101,7 +101,17 @@ describe("equipment page", () => {
   it("every row links to that equipment's report history (the reports list filtered by equipment)", async () => {
     mockFetch({ ...session(), "GET /groups": () => json(200, page([group()])), "GET /equipment": () => json(200, page([equipment()])) });
     renderApp("/equipment");
-    expect(await screen.findByRole("link", { name: "تاریخچه ELV-001" })).toHaveAttribute("href", "/reports?equipment_id=10&equipment=ELV-001");
+    expect(await screen.findByRole("link", { name: "تاریخچه ELV-001" })).toHaveAttribute("href", "/equipment/10");
+  });
+
+  it("marks a stopped equipment and filters by it", async () => {
+    const m = mockFetch({ ...session(), "GET /groups": () => json(200, page([group()])), "GET /equipment": () => json(200, page([equipment({ is_stopped: true })])) });
+    renderApp("/equipment");
+    const row = (await screen.findByText("ELV-001")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("متوقف")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "وضعیت کار" }));
+    await userEvent.click(screen.getByRole("option", { name: "متوقف" }));
+    await waitFor(() => expect(m.calls.some((c) => c.path === "/equipment" && c.query.get("stopped") === "true")).toBe(true));
   });
 
   it("moves equipment to another group", async () => {

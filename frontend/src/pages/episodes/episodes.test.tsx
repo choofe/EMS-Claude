@@ -158,9 +158,9 @@ describe("stopped list limit", () => {
   });
 });
 
-describe("equipment failure card on the history of one equipment", () => {
+describe("equipment page: state, stops, history", () => {
   it("never shows another equipment's state under the new one while it loads", async () => {
-    const ok = (id: number, code: string, st: "OK" | "STOPPED") => ({ equipment: { id, code }, state: st, open_episode: null, recent_closed: [] });
+    const ok = (id: number, code: string, st: "OK" | "STOPPED") => ({ equipment: { id, code }, state: st, open_episode: null, recent_closed: [], report_count: 0, closed_count: 0 });
     let release: (r: Response) => void = () => {};
     mockFetch({
       "GET /failure-summary/equipment/5": () => json(200, ok(5, "ELV-5", "STOPPED")),
@@ -175,15 +175,18 @@ describe("equipment failure card on the history of one equipment", () => {
     expect(await screen.findByText("در حال کار")).toBeInTheDocument();
   });
 
-  const state = (o: Partial<EquipmentFailureState>): EquipmentFailureState => ({ equipment: eq, state: "OK", open_episode: null, recent_closed: [], ...o });
-  const list = { "GET /reports": () => json(200, { items: [], next_cursor: null, other_group_reports_may_exist: false }) };
+  const state = (o: Partial<EquipmentFailureState>): EquipmentFailureState => ({ equipment: eq, state: "OK", open_episode: null, recent_closed: [], report_count: 0, closed_count: 0, ...o });
+  const list = {
+    "GET /reports": () => json(200, { items: [], next_cursor: null, other_group_reports_may_exist: false }),
+    "GET /equipment/5": () => json(200, { id: 5, equipment_code: "ELV-5", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: "آسانسور شمالی", is_active: true, is_stopped: true, created_at: ts, updated_at: ts }),
+  };
 
   it("shows the stop so far with a link, and the last closed episodes", async () => {
     mockFetch({
       ...routes("EXPERT"), ...list,
       "GET /failure-summary/equipment/5": () => json(200, state({ state: "STOPPED", open_episode: episode(), recent_closed: [episode({ id: 3, is_open: false, ended_at: ts, downtime_minutes: 60, downtime_so_far_minutes: null, reports: null })] })),
     });
-    renderApp("/reports?equipment_id=5&equipment=ELV-5");
+    renderApp("/equipment/5");
     const card = await screen.findByLabelText("وضعیت خرابی تجهیز");
     expect(within(card).getByText("متوقف")).toBeInTheDocument();
     expect(within(card).getByText("ELV-5")).toBeInTheDocument();   // the card names the equipment itself
@@ -191,15 +194,36 @@ describe("equipment failure card on the history of one equipment", () => {
     expect(within(card).getByText("۱ ساعت")).toBeInTheDocument();
   });
 
+  it("shows the counts and says «last 5» only when there are more closed stops", async () => {
+    const closed = episode({ id: 3, is_open: false, ended_at: ts, reports: null });
+    mockFetch({ ...routes("EXPERT"), ...list, "GET /failure-summary/equipment/5": () => json(200, state({ report_count: 12, closed_count: 7, recent_closed: [closed] })) });
+    renderApp("/reports?equipment_id=5&equipment=ELV-5");   // the old address leads to the equipment page
+    expect(await screen.findByText("کل گزارش‌ها: ۱۲")).toBeInTheDocument();
+    expect(screen.getByText("توقف‌های بسته‌شده: ۷")).toBeInTheDocument();
+    expect(screen.getByText("۱ توقف آخر")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "تجهیز ELV-5" })).toBeInTheDocument();
+    expect(screen.getByText("فعال")).toBeInTheDocument();
+    expect(screen.queryByLabelText("کد تجهیز")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("heading", { name: "تجهیز ELV-5" }).parentElement!).getByRole("link", { name: "ثبت گزارش" })).toHaveAttribute("href", "/reports/new");
+  });
+
+  it("an equipment the viewer may no longer read keeps its history", async () => {
+    const m = mockFetch({ ...routes("USER"), ...list, "GET /equipment/5": () => json(404, { detail: "equipment_not_found" }), "GET /failure-summary/equipment/5": () => json(404, { detail: "equipment_not_found" }) });
+    renderApp("/equipment/5");
+    expect(await screen.findByText("مشخصات این تجهیز برای شما قابل نمایش نیست.")).toBeInTheDocument();
+    expect(await screen.findByText("گزارشی پیدا نشد.")).toBeInTheDocument();
+    expect(m.calls.find((c) => c.path === "/reports")?.query.get("equipment_id")).toBe("5");
+  });
+
   it("a hidden open episode is stated, never invented", async () => {
     mockFetch({ ...routes("USER"), ...list, "GET /failure-summary/equipment/5": () => json(200, state({ state: "STOPPED" })) });
-    renderApp("/reports?equipment_id=5&equipment=ELV-5");
+    renderApp("/equipment/5");
     expect(await screen.findByText("جزئیات این توقف برای شما قابل نمایش نیست.")).toBeInTheDocument();
   });
 
   it("a failing summary does not break the history", async () => {
     mockFetch({ ...routes("USER"), ...list, "GET /failure-summary/equipment/5": () => json(404, { detail: "equipment_not_found" }) });
-    renderApp("/reports?equipment_id=5&equipment=ELV-5");
+    renderApp("/equipment/5");
     expect(await screen.findByText("گزارشی پیدا نشد.")).toBeInTheDocument();
     expect(screen.queryByLabelText("وضعیت خرابی تجهیز")).not.toBeInTheDocument();
   });
@@ -221,7 +245,7 @@ describe("filing from a running stop", () => {
 });
 
 it("the equipment card offers the same button only when the viewer may file", async () => {
-  const state: EquipmentFailureState = { equipment: eq, state: "STOPPED", open_episode: episode(), recent_closed: [] };
+  const state: EquipmentFailureState = { equipment: eq, state: "STOPPED", open_episode: episode(), recent_closed: [], report_count: 1, closed_count: 0 };
   mockFetch({ "GET /failure-summary/equipment/5": () => json(200, state) });
   const { rerender } = render(<MemoryRouter><EquipmentFailureCard equipmentId={5} canFile /></MemoryRouter>);
   expect(await screen.findByRole("link", { name: "افزودن گزارش فعالیت/رفع" })).toHaveAttribute("href", "/reports/new?stopped_equipment=5");

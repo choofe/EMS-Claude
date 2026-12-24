@@ -5,7 +5,7 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import FilterIcon from "@mui/icons-material/FilterListOutlined";
-import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { groupsApi, reportTypesApi, reportsApi } from "../../api/resources";
 import type { ReportListItem, ReportListQuery } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
@@ -16,7 +16,6 @@ import { jalaliToDate, parseJalaliDateText } from "../../lib/jalali";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
 import { NoGroupBanner } from "../users/NoGroupBanner";
-import { EquipmentFailureCard } from "../episodes/EquipmentFailureCard";
 
 /** At most two lines of the summary; the full text is on the detail page. */
 const Clamp = ({ children }: { children: ReactNode }) => (
@@ -65,8 +64,8 @@ export function useDebounced<T>(value: T, ms = 350): T {
   return v;
 }
 
-/** Render filtered reports as desktop columns or phone cards, with cursor pagination and optional equipment history from the URL. */
-export function ReportsListPage() {
+/** Render filtered reports as desktop columns or phone cards, with cursor pagination and, with `equipmentId`, as the history section of the equipment page. */
+export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -74,9 +73,6 @@ export function ReportsListPage() {
   const phone = !desktop;
   const [filtersOpen, setFiltersOpen] = useState<boolean | null>(null); // null = default: open on desktop, closed on a phone
   const showFilters = filtersOpen ?? desktop;
-  const [params, setParams] = useSearchParams();
-  const equipmentId = Number(params.get("equipment_id")) || undefined;
-  const equipmentLabel = params.get("equipment") ?? "";
 
   const [f, setF] = useState({ type: "" as number | "", group: "" as number | "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false });
   const [sort, setSort] = useState<{ by: "event_datetime" | "created_at"; order: "asc" | "desc" }>({ by: "event_datetime", order: "desc" });
@@ -146,12 +142,12 @@ export function ReportsListPage() {
 
   return (
     <>
-      <PageHeader title="گزارش‌ها" actions={canReport(user) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate("/reports/new")}>ثبت گزارش</Button>} />
-      <NoGroupBanner />
-      {equipmentId && (
-        <Chip sx={{ mb: 1.5 }} color="primary" label={`تاریخچه تجهیز ${equipmentLabel || equipmentId}`} onDelete={() => setParams({}, { replace: true })} />
+      {equipmentId ? <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>گزارش‌ها</Typography> : (
+        <>
+          <PageHeader title="گزارش‌ها" actions={canReport(user) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate("/reports/new")}>ثبت گزارش</Button>} />
+          <NoGroupBanner />
+        </>
       )}
-      {equipmentId && <EquipmentFailureCard equipmentId={equipmentId} canFile={canReport(user)} />}
       <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 1.5 }}>
         <Badge color="primary" badgeContent={activeFilters} invisible={activeFilters === 0}>
           <Button variant={showFilters ? "contained" : "outlined"} size="small" startIcon={<FilterIcon />} aria-expanded={showFilters} onClick={() => setFiltersOpen(!showFilters)}>فیلتر و مرتب‌سازی</Button>
@@ -170,7 +166,7 @@ export function ReportsListPage() {
           </Select>
         </FormControl>
         <TextField size="small" label="شماره گزارش" value={f.number} onChange={(e) => set("number", e.target.value)} slotProps={{ htmlInput: { dir: "ltr" } }} />
-        <TextField size="small" label="کد تجهیز" value={f.code} onChange={(e) => set("code", e.target.value)} slotProps={{ htmlInput: { dir: "ltr" } }} />
+        {!equipmentId && <TextField size="small" label="کد تجهیز" value={f.code} onChange={(e) => set("code", e.target.value)} slotProps={{ htmlInput: { dir: "ltr" } }} />}
         <TextField size="small" label="جستجو در شرح" value={f.q} onChange={(e) => set("q", e.target.value)} />
         <FormControl size="small" sx={{ minWidth: 160 }}>
           <InputLabel id="rt-type">نوع گزارش</InputLabel>
@@ -189,7 +185,7 @@ export function ReportsListPage() {
         <TextField size="small" label="از تاریخ (شمسی)" value={f.from} error={from === null} helperText={dateError(from)} onChange={(e) => set("from", e.target.value)} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
         <TextField size="small" label="تا تاریخ (شمسی)" value={f.to} error={to === null} helperText={dateError(to)} onChange={(e) => set("to", e.target.value)} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
         <FormControlLabel control={<Checkbox checked={f.mine} onChange={(e) => set("mine", e.target.checked)} />} label="مشارکت من" />
-        <FormControlLabel control={<Checkbox checked={f.general} onChange={(e) => set("general", e.target.checked)} />} label="فقط عمومی" />
+        {!equipmentId && <FormControlLabel control={<Checkbox checked={f.general} onChange={(e) => set("general", e.target.checked)} />} label="فقط عمومی" />}
       </Stack>
       )}
       {other && <Alert severity="info" sx={{ mb: 1.5 }}>ممکن است گزارش‌هایی از گروه قبلی وجود داشته باشد.</Alert>}

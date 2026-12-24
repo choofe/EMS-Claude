@@ -150,6 +150,7 @@ class EquipmentOut(BaseModel):
     group_name: str
     description: str | None
     is_active: bool
+    is_stopped: bool = False  # a failure episode is open now
     created_at: datetime
     updated_at: datetime
 

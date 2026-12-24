@@ -1,12 +1,13 @@
 import { CacheProvider } from "@emotion/react";
 import { CssBaseline, ThemeProvider } from "@mui/material";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthProvider";
 import { RequireAuth, RequireRole, RequireSession } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
 import { landingPath } from "./lib/access";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { EquipmentDetailPage } from "./pages/EquipmentDetailPage";
 import { EquipmentPage } from "./pages/EquipmentPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { ImportPage } from "./pages/ImportPage";
@@ -29,6 +30,12 @@ function Home() {
   return <Navigate to={landingPath(user)} replace />;
 }
 
+/** The old history address (`/reports?equipment_id=`) now is the equipment page; bookmarks keep working. */
+function Reports() {
+  const id = Number(useSearchParams()[0].get("equipment_id"));
+  return id ? <Navigate to={`/equipment/${id}`} replace /> : <ReportsListPage />;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -37,13 +44,14 @@ export function AppRoutes() {
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<Home />} />
         <Route path="/dashboard" element={<RequireRole check="admin-view"><DashboardPage /></RequireRole>} />
-        <Route path="/reports" element={<ReportsListPage />} />
+        <Route path="/reports" element={<Reports />} />
         <Route path="/reports/:id" element={<ReportDetailPage />} />
         <Route path="/stopped" element={<StoppedEquipmentPage />} />
         <Route path="/episodes/:id" element={<EpisodeDetailPage />} />
         <Route path="/users" element={<RequireRole check="admin-view"><UsersPage /></RequireRole>} />
         <Route path="/groups" element={<GroupsPage />} />
         <Route path="/equipment" element={<EquipmentPage />} />
+        <Route path="/equipment/:id" element={<EquipmentDetailPage />} />
         <Route path="/equipment/import" element={<RequireRole check="management"><ImportPage /></RequireRole>} />
         <Route path="/personnel/import" element={<RequireRole check="management"><PersonnelImportPage /></RequireRole>} />
         <Route path="/personnel/import/history" element={<RequireRole check="management"><PersonnelImportHistoryPage /></RequireRole>} />

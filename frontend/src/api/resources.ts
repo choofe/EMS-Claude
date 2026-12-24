@@ -58,7 +58,7 @@ export const groupsApi = {
 };
 
 export const equipmentApi = {
-  list: (q: Paging & { q?: string; group_id?: number; is_active?: boolean }) =>
+  list: (q: Paging & { q?: string; group_id?: number; is_active?: boolean; stopped?: boolean }) =>
     request<Page<Equipment>>("/equipment", { query: q }),
   get: (id: number) => request<Equipment>(`/equipment/${id}`),
   create: (body: { equipment_code: string; group_id: number; description: string | null }) =>

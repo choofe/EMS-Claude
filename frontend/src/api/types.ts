@@ -69,6 +69,7 @@ export interface Equipment {
   group_name: string;
   description: string | null;
   is_active: boolean;
+  is_stopped: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -437,4 +438,6 @@ export interface EquipmentFailureState {
   state: "STOPPED" | "OK";
   open_episode: EpisodeSummary | null;   // null while STOPPED when the viewer may not see that episode
   recent_closed: EpisodeSummary[];
+  report_count: number;
+  closed_count: number;
 }

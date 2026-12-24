@@ -94,9 +94,7 @@ decided by the backend scope (docs/report-views.md). The dashboard moved to `/da
   filters are debounced; any filter change restarts from the first page; «بیشتر» appends the next cursor page, and an answer that
   arrives after the filters changed is dropped. General reports carry an «عمومی (بدون تجهیز)» chip.
 - The shell's menu button toggles the drawer (a second tap closes it; fixed in 7b).
-- **Equipment history** = the same list with `?equipment_id=…&equipment=CODE` (entry: the history icon on each row of the equipment page,
-  and the equipment link in a report). A chip shows and clears the filter; `other_group_reports_may_exist` shows the notice
-  «ممکن است گزارش‌هایی از گروه قبلی وجود داشته باشد» (never a number).
+- **Equipment history** is the last section of the equipment page (below); the list is the same component, fixed to one equipment.
 - **Detail** (`ReportDetailPage.tsx`): full description, lock state, and labor behind a collapsed button («دیدن ساعات کاری ثبت‌شده» / «پنهان کردن»). With rows the button appears (wording «دیدن ساعت کاری من» and an own-row-only note when `participants_complete` is false); a complete empty list shows «برای این گزارش ساعت کاری ثبت نشده است»; when the viewer may see no row at all the whole labor section is omitted (no button, and never a «no labor recorded» claim). Missing, foreign and
   soft-deleted reports give one neutral message (`404 report_not_found`).
 - Not yet: the «edited» marker (7c), lock/delete actions (7d), priority (7e–7g), per-user column choice, Jalali date picker (6e).
@@ -174,7 +172,12 @@ Read-only screens over the failure summary API (`/failure-summary`, see `report-
   (a USER looking at a colleague's report) opens `ReportDescriptionDialog`: the description only, plus «برای شما N دقیقه کار ثبت شده»
   when he took part (his own row of `participants`); any other report links to `/reports/:id`. «جمع ساعت کار» is shown only when
   the server sends `person_minutes_total`; `reports_complete === false` shows a notice.
-- `EquipmentFailureCard` — above the history of one equipment (`/reports?equipment_id=`): working / stopped since…, a link to the open
-  episode and the last 5 closed ones. A STOPPED state without an open episode means the viewer may not see it (stated, not invented).
-  A failed load hides the card; the history keeps working.
+- `EquipmentFailureCard`: the top of the equipment page (below).
 - The button «افزودن گزارش فعالیت/رفع» on an open episode: see «Failure fields and the session end» (`redesign-form-context`).
+
+## Equipment page (`redesign-equipment-page`)
+- Equipment list: a red «متوقف» chip beside the active state, and the «وضعیت کار» filter (every role; server parameter `stopped`).
+- Route `/equipment/:id` (from the list, the report detail and the episode detail). The old `/reports?equipment_id=` address redirects here.
+- Order: state (active, working/stopped, total reports, closed stops), the running stop apart, the last 5 closed stops, then the reports.
+  Both counts come from `GET /failure-summary/equipment/{id}` and include only what the viewer may see.
+- An equipment the viewer may no longer read (inactive, or moved to another group) still shows the reports he may see.
