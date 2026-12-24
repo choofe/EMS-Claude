@@ -77,7 +77,7 @@ Backend only; the form UI comes in `Rd`. Migration `a8d4c1e7f963`. Code: `app/mo
 - Audit: `start_before_work` on `failure_episode.open`/`close`, `stop_started_at` on `report.create`.
 - Form: asked only of `OPEN` with work and `INSTANT`, with nothing preselected; «before» (hours and minutes, counted from the work start) or date and time; the resulting date and time is shown; more than 24 hours before the work needs a confirmation (client only). A notice's date field is titled as the stop start. Drafts keep the input as typed (`stop_timing`, `stop_entry`, `stop_before_hours`, `stop_before_minutes`, `stop_date_text`, `stop_time_text`).
 - Only MANAGEMENT can change the start afterwards (corrections, API only).
-- Deploy backend and frontend together: an older API refuses the new fields.
+- Deploy and roll back backend and frontend together: an older API refuses the new fields, and an older page filing a draft that holds an earlier start drops it, so the stop is recorded from the work start.
 
 ## Failure causes and restore actions: lists and chips (`redesign-lists`, 2026-12-19)
 Backend only (migration `b9e5d2f8a074`). The form UI and the management page for the lists come in later letters.

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Link, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
@@ -88,9 +88,17 @@ describe("episode detail", () => {
     const later = rep({ id: 3, report_number: "05-ELV-003", episode_role: "SESSION", overlaps_with: [{ id: 1, report_number: "05-ELV-001" }] });
     mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [rep({ overlaps_with: [] }), later, restricted] })) });
     renderApp("/episodes/9");
-    const marks = await screen.findAllByText(/هم‌پوشانی دارد/);
+    const marks = await screen.findAllByRole("button", { name: "اخطار هم‌پوشانی زمان" });
     expect(marks).toHaveLength(1);
-    expect(marks[0].closest(".MuiAlert-root")).toHaveTextContent("برای بررسی: زمان این گزارش با گزارش 05-ELV-001 هم‌پوشانی دارد.");
+    expect(marks[0].closest("tr")).toHaveTextContent("05-ELV-003");
+    const text = "برای بررسی: زمان این گزارش با گزارش 05-ELV-001 هم‌پوشانی دارد.";
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    await userEvent.click(marks[0]);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(text);
+    await userEvent.click(document.body);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    await userEvent.hover(marks[0]);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(text);
   });
 
   it("shows the total labor only when the server sends it", async () => {
@@ -191,7 +199,7 @@ describe("equipment page: state, stops, history", () => {
     expect(within(card).getByText("متوقف")).toBeInTheDocument();
     expect(within(card).getByText("ELV-5")).toBeInTheDocument();   // the card names the equipment itself
     expect(within(card).getByRole("link", { name: "جزئیات توقف" })).toHaveAttribute("href", "/episodes/9");
-    expect(within(card).getByText(/توقف در ساعت کاری: ۱ ساعت/)).toBeInTheDocument();
+    expect(within(card).getByText(/توقف در ساعت کاری: ۱ ساعت$/)).toBeInTheDocument();
   });
 
   it("shows the counts and says «last 5» only when there are more closed stops", async () => {

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Chip, Divider, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { failureSummaryApi } from "../../api/resources";
@@ -11,6 +11,7 @@ import { downtimeText, failureText, ROLE_LABEL } from "../../lib/episodes";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
 import { EpisodeChips } from "./EpisodeChips";
+import { OverlapMark } from "./OverlapMark";
 import { ReportDescriptionDialog } from "./ReportDescriptionDialog";
 
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
@@ -60,27 +61,17 @@ export function EpisodeDetailPage() {
             <TableHead><TableRow><TableCell>گزارش</TableCell><TableCell>نقش</TableCell><TableCell>شروع</TableCell><TableCell>ثبت‌کننده</TableCell></TableRow></TableHead>
             <TableBody>
               {e.reports.map((r) => (
-                <Fragment key={r.id}>
-                <TableRow hover>
+                <TableRow key={r.id} hover>
                   <TableCell>
                     {r.restricted
                       ? <Button size="small" sx={{ minWidth: 0 }} onClick={() => setOpenReport(r.id)}><Ltr>{r.report_number}</Ltr></Button>
                       : <Button size="small" sx={{ minWidth: 0 }} component={RouterLink} to={`/reports/${r.id}`}><Ltr>{r.report_number}</Ltr></Button>}
+                    {!!r.overlaps_with?.length && <OverlapMark others={r.overlaps_with} />}
                   </TableCell>
                   <TableCell>{ROLE_LABEL[r.episode_role] ?? r.episode_role}</TableCell>
                   <TableCell>{formatEventTime(r.event_datetime, r.time_unknown)}</TableCell>
                   <TableCell>{r.creator.full_name}</TableCell>
                 </TableRow>
-                {!!r.overlaps_with?.length && (
-                  <TableRow>
-                    <TableCell colSpan={4}>
-                      <Alert severity="warning" variant="outlined">
-                        برای بررسی: زمان این گزارش با {r.overlaps_with.map((o, i) => <Fragment key={o.id}>{i > 0 ? "، " : "گزارش "}<Ltr>{o.report_number}</Ltr></Fragment>)} هم‌پوشانی دارد.
-                      </Alert>
-                    </TableCell>
-                  </TableRow>
-                )}
-                </Fragment>
               ))}
             </TableBody>
           </Table>

@@ -161,7 +161,7 @@ Reasons and their Persian labels: `lib/personnelReasons.ts`; the reason chooser:
 
 ## Episode screens (`redesign-failure-screens`)
 
-A report with `overlaps_with` entries gets a «برای بررسی» line under its row (`redesign-notice`); the server sends none to a USER.
+A report with `overlaps_with` entries gets a warning icon beside its number; the «برای بررسی» text opens on hover, focus or click (`redesign-notice`, icon since `redesign-stop-time`). The server sends none to a USER.
 
 Read-only screens over the failure summary API (`/failure-summary`, see `report-creation.md`); no backend change.
 
