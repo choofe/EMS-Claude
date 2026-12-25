@@ -279,6 +279,7 @@ export interface ReportListItem {
 export interface ReportListPage { items: ReportListItem[]; next_cursor: string | null; other_group_reports_may_exist: boolean }
 export interface ReportParticipant { user_id: number; full_name: string; minutes: number; is_me: boolean }
 export interface ReportDetail extends ReportListItem {
+  failure?: { role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT"; causes: EpisodeChip[]; actions: EpisodeChip[] } | null;
   can_mark_followup?: boolean;
   description: string;
   locked_at: string | null;

@@ -7,6 +7,8 @@ import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { CopyReportButton } from "./CopyReportButton";
+import { TypeChip } from "./TypeChip";
 import { FollowupSection } from "./FollowupSection";
 import type { ReportDetail } from "../../api/types";
 import { GeneralChip } from "./ReportsListPage";
@@ -36,15 +38,14 @@ export function ReportDetailPage() {
 
   return (
     <>
-      <PageHeader title={`گزارش ${r.report_number}`} actions={back} />
+      <PageHeader title={`گزارش ${r.report_number}`} actions={<><CopyReportButton key={r.id} report={r} />{back}</>} />
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 1 }}>
           {r.is_general && <GeneralChip />}
-          {r.report_type.is_failure && <Chip size="small" color="warning" label="خرابی" />}
+          <TypeChip type={r.report_type} />
           {r.is_locked && <Chip size="small" icon={<LockIcon />} label={`قفل‌شده ${formatJalaliDateTime(r.locked_at)}`} />}
         </Stack>
         <Field label="شمارهٔ گزارش"><Ltr>{r.report_number}</Ltr></Field>
-        <Field label="نوع گزارش">{r.report_type.name_fa}</Field>
         <Field label="گروه">{r.group.name} (<Ltr>{r.group.code}</Ltr>)</Field>
         <Field label="تجهیز">{r.equipment ? <Button component={RouterLink} to={`/equipment/${r.equipment.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.equipment.code}</Ltr></Button> : "—"}</Field>
         <Field label="زمان رخداد">{formatEventTime(r.event_datetime, r.time_unknown)}</Field>

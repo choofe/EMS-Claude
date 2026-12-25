@@ -16,6 +16,7 @@ import { jalaliToDate, parseJalaliDateText } from "../../lib/jalali";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
 import { FollowupChip } from "./FollowupChip";
+import { TypeChip } from "./TypeChip";
 import { NoGroupBanner } from "../users/NoGroupBanner";
 
 /** At most two lines of the summary; the full text is on the detail page. */
@@ -30,7 +31,7 @@ const CELLS: Record<string, (r: ReportListItem) => ReactNode> = {
   report_number: (r) => <Button component={RouterLink} to={`/reports/${r.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.report_number}</Ltr></Button>,
   event_datetime: (r) => formatEventTime(r.event_datetime, r.time_unknown),
   created_at: (r) => (r.created_at ? formatJalaliDateTime(r.created_at) : "—"),
-  report_type: (r) => r.report_type.name_fa,
+  report_type: (r) => <TypeChip type={r.report_type} />,
   group: (r) => r.group.name,
   equipment: (r) => (r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />),
   creator: (r) => r.creator.full_name,
@@ -203,7 +204,7 @@ export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) 
                     <Typography fontWeight={700}><Ltr>{r.report_number}</Ltr></Typography>
                     {r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />}
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">{r.report_type.name_fa} · {r.group.name} · {formatEventTime(r.event_datetime, r.time_unknown)}</Typography>
+                  <Typography variant="body2" color="text.secondary"><TypeChip type={r.report_type} /> {r.group.name} · {formatEventTime(r.event_datetime, r.time_unknown)}</Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}><Clamp>{r.description_summary}</Clamp></Typography>
                   {r.followup && <Box sx={{ my: 0.5 }}><FollowupChip followup={r.followup} /></Box>}
                   <Typography variant="caption" color="text.secondary">{r.creator.full_name}{r.my_minutes !== null ? ` · زمان من: ${mins(r.my_minutes)}` : ""}</Typography>

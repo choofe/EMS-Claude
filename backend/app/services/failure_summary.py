@@ -28,7 +28,6 @@ from app.core.permissions import Capability as C, Principal, Scope
 from app.core.scoping import apply_equipment_scope
 from app.core.security import utcnow
 from app.models import Equipment, Group, Report
-from app.models.episode_lists import EpisodeTag, FailureType, RestoreAction
 from app.models.failure_episode import FailureEpisode
 from app.services import episode_tags
 from app.services.downtime import downtime_minutes
@@ -56,21 +55,6 @@ def _episode_visible(principal: Principal):
     if scope is Scope.GROUPS:
         return FailureEpisode.group_id.in_(sorted(principal.group_ids))
     raise DomainError("forbidden", 403)
-
-
-async def _chips(db: AsyncSession, episode_ids: list[int]) -> dict[tuple[int, str], list[dict]]:
-    out: dict[tuple[int, str], list[dict]] = {}
-    if not episode_ids:
-        return out
-    for kind, model, column in ((episode_tags.CAUSE, FailureType, EpisodeTag.failure_type_id),
-                                (episode_tags.ACTION, RestoreAction, EpisodeTag.restore_action_id)):
-        rows = (await db.execute(select(EpisodeTag.episode_id, column, EpisodeTag.other_text, model.name)
-                                 .outerjoin(model, model.id == column)
-                                 .where(EpisodeTag.episode_id.in_(episode_ids), EpisodeTag.kind == kind)
-                                 .order_by(EpisodeTag.episode_id, EpisodeTag.position))).all()
-        for eid, item_id, text, name in rows:
-            out.setdefault((eid, kind), []).append({"item_id": item_id, "name": name, "text": text})
-    return out
 
 
 def _figures(ep: FailureEpisode, hours: OperatingHours, now: datetime, cutoff: datetime) -> dict:
@@ -130,7 +114,7 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
                  with_reports: bool, with_marks: bool) -> list[dict]:
     hours, now = await get_operating_hours(db), utcnow()
     cutoff = stats_cutoff(now)
-    chips = await _chips(db, [e.id for e in episodes])
+    chips = await episode_tags.read(db, [e.id for e in episodes])
     eq = {e.id: e for e in (await db.execute(select(Equipment).where(Equipment.id.in_({x.equipment_id for x in episodes})))).scalars()} if episodes else {}
     gr = {g.id: g for g in (await db.execute(select(Group).where(Group.id.in_({x.group_id for x in episodes})))).scalars()} if episodes else {}
     reports: dict[int, list[Report]] = {e.id: [] for e in episodes}

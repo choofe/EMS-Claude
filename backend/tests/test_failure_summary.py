@@ -313,3 +313,30 @@ async def test_equipment_list_marks_and_filters_stopped_equipment(api, db, world
     assert n == total - 1 and world.e1.equipment_code not in others and not any(others.values())
     assert (await api.get(f"/equipment/{world.e1.id}", "ali")).json()["is_stopped"] is True
     assert world.e1.equipment_code not in (await codes("omid", stopped=True))[1]  # other group: still not listed
+
+
+async def reports_of(db, episode_id):
+    from sqlalchemy import select
+
+    from app.models import Report
+    return (await db.execute(select(Report).where(Report.episode_id == episode_id).order_by(Report.id))).scalars().all()
+
+
+async def test_report_detail_carries_the_outcome_and_chips_for_the_copied_text(api, db, world, kinds):
+    opened, restored = await reports_of(db, await stopped_and_restored(api, world, kinds))
+    first = (await api.get(f"/reports/{opened.id}", "ali")).json()["failure"]
+    last = (await api.get(f"/reports/{restored.id}", "ali")).json()["failure"]
+    assert first["role"] == "OPEN" and first["causes"] and first["actions"] == []  # the opener never claims the restore
+    assert last["role"] == "RESTORE" and last["causes"] == first["causes"] and last["actions"]
+
+
+async def test_report_detail_hides_chips_of_a_stop_of_another_group(api, db, world, kinds):
+    from app.models.failure_episode import FailureEpisode
+    episode_id = await stopped_and_restored(api, world, kinds)
+    opened, _ = await reports_of(db, episode_id)
+    episode = await db.get(FailureEpisode, episode_id)
+    episode.group_id = world.door.id  # as after a move of stopped equipment: the report stays visible, the stop does not
+    await db.commit()
+    body = (await api.get(f"/reports/{opened.id}", "ali")).json()["failure"]
+    assert body == {"role": "OPEN", "causes": [], "actions": []}
+    assert (await api.get(f"/reports/{opened.id}", "boss")).json()["failure"]["causes"]

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, Stack, Switch, TextField, Typography } from "@mui/material";
 import { DEFAULT_MIN_LENGTH, derivedPassword, generateRandomPassword, mobilePassword, type PasswordMethod } from "../lib/passwordMethods";
 import { HelpHint } from "./HelpHint";
+import { copyText } from "../lib/clipboard";
 
 interface Props {
   /** the person's mobile and personnel code, as typed or stored: they feed the «mobile» and «derived» methods */
@@ -55,21 +56,10 @@ export function PasswordChooser({ mobile, personnelCode, privileged, mustChange,
     setCopyFailed(false);
     if (next === "random") setRandom(generateRandomPassword(minLength));
   }
-  /** The clipboard API exists only on HTTPS or localhost (not on a phone that opens the dev server by IP); the fallback selects the visible field and uses the old command. */
   async function copy() {
     const text = random;  // a late answer must not mark a password that has since been replaced
     setCopyFailed(false);
-    try {
-      if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); setCopiedFor(text); return; }
-    } catch { /* fall through to the old command */ }
-    const input = shown.current;
-    let ok = false;
-    if (input) {
-      input.focus();
-      input.select();
-      try { ok = document.execCommand("copy"); } catch { ok = false; }
-    }
-    if (ok) setCopiedFor(text); else setCopyFailed(true);  // on failure the text stays selected, so a manual copy works
+    if (await copyText(text, shown.current)) setCopiedFor(text); else setCopyFailed(true);  // on failure the text stays selected, so a manual copy works
   }
 
   return (

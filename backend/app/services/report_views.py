@@ -21,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError
 from app.core.permissions import Capability as C, Principal, Scope
 from app.models import Equipment, Group, Report, ReportParticipant, ReportType, User
+from app.models.failure_episode import FailureEpisode
+from app.services import episode_tags
 from app.services.queries import LIKE_ESCAPE, contains_pattern
 from app.services.report_columns import SORTABLE, can_sort_by
 
@@ -186,6 +188,21 @@ async def _moved_equipment_flag(db: AsyncSession, principal: Principal, equipmen
     return bool((await db.execute(select(and_(hidden, or_(seen, mine))))).scalar())
 
 
+async def _failure(db: AsyncSession, principal: Principal, r: Report) -> dict | None:
+    """What this report did to its stop (`episode_role`) and the stop's chips. The chips belong to the EPISODE, so they are
+    scoped by the episode's frozen group, which differs from the report's after a move of stopped equipment. Actions are
+    given only to the report that restored: an earlier session must not claim them. No times are added here."""
+    if r.episode_id is None:
+        return None
+    group_id = (await db.execute(select(FailureEpisode.group_id).where(FailureEpisode.id == r.episode_id))).scalar_one()
+    scope = principal.scope(C.REPORT_VIEW)
+    visible = scope is Scope.ALL or (scope is Scope.GROUPS and group_id in principal.group_ids)
+    chips = await episode_tags.read(db, [r.episode_id]) if visible else {}
+    restored = r.episode_role in ("RESTORE", "INSTANT")
+    return {"role": r.episode_role, "causes": chips.get((r.episode_id, episode_tags.CAUSE), []),
+            "actions": chips.get((r.episode_id, episode_tags.ACTION), []) if restored else []}
+
+
 async def get_report(db: AsyncSession, principal: Principal, report_id: int) -> dict:
     r = (await db.execute(_loaded(select(Report).where(Report.id == report_id, _visible(principal))))).scalar_one_or_none()
     if r is None:
@@ -197,5 +214,5 @@ async def get_report(db: AsyncSession, principal: Principal, report_id: int) -> 
     return {**_item(principal, r, rows), "description": r.description, "locked_at": r.locked_at if full else None,
             "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes,
                               "is_me": p.user_id == principal.user_id} for p in sorted(shown, key=lambda p: names[p.user_id])],
-            "participants_complete": full,
+            "participants_complete": full, "failure": await _failure(db, principal, r),
             "can_mark_followup": r.followup_requested and can_mark_followup(principal, r.group_id)}
