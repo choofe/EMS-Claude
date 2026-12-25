@@ -1,6 +1,6 @@
 import { request } from "./http";
 import type {
-  TagItem, FailureState, Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+  ManagedTagItem, TagItem, FailureState, Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -79,6 +79,17 @@ export const reportTypesApi = {
     request<ReportType>(`/report-types/${id}`, { method: "PATCH", body }),
   setActive: (id: number, active: boolean) =>
     request<ReportType>(`/report-types/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+};
+
+export type ListName = "failure-types" | "restore-actions";
+/** Management of the two chip lists (the server allows writes to MANAGEMENT only). */
+export const tagListsApi = {
+  list: (name: ListName, include_inactive: boolean) => request<ManagedTagItem[]>(`/${name}`, { query: { include_inactive } }),
+  create: (name: ListName, body: { name: string; group_id: number | null }) => request<ManagedTagItem>(`/${name}`, { method: "POST", body }),
+  rename: (name: ListName, id: number, value: string) => request<ManagedTagItem>(`/${name}/${id}`, { method: "PATCH", body: { name: value } }),
+  setActive: (name: ListName, id: number, active: boolean) =>
+    request<ManagedTagItem>(`/${name}/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  remove: (name: ListName, id: number) => request<void>(`/${name}/${id}`, { method: "DELETE" }),
 };
 
 export const settingsApi = {

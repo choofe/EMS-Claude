@@ -18,6 +18,7 @@ import { ReportCreatePage } from "./pages/report/ReportCreatePage";
 import { ReportDetailPage } from "./pages/reports/ReportDetailPage";
 import { ReportsListPage } from "./pages/reports/ReportsListPage";
 import { ReportTypesPage } from "./pages/ReportTypesPage";
+import { TagListsPage } from "./pages/TagListsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { EpisodeDetailPage } from "./pages/episodes/EpisodeDetailPage";
 import { StoppedEquipmentPage } from "./pages/episodes/StoppedEquipmentPage";
@@ -57,6 +58,7 @@ export function AppRoutes() {
         <Route path="/personnel/import/history" element={<RequireRole check="management"><PersonnelImportHistoryPage /></RequireRole>} />
         <Route path="/reports/new" element={<RequireRole check="reporter"><ReportCreatePage /></RequireRole>} />
         <Route path="/report-types" element={<RequireRole check="admin-view"><ReportTypesPage /></RequireRole>} />
+        <Route path="/lists" element={<RequireRole check="admin-view"><TagListsPage /></RequireRole>} />
         <Route path="/settings" element={<RequireRole check="management"><SettingsPage /></RequireRole>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
