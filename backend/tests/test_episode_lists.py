@@ -133,6 +133,21 @@ async def test_expert_cannot_touch_all_groups_or_other_groups_items(api, db, wor
     assert [i["usage_count"] for i in (await api.get("/failure-types", "exp")).json()] == [None]
 
 
+@pytest.mark.parametrize("path,entity", LISTS)
+async def test_names_are_unique_per_group_and_against_common_items(api, world, path, entity):
+    make = lambda name, gid: api.post(f"/{path}", "boss", json={"name": name, "group_id": gid})  # noqa: E731
+    first = await make("کنتاکتور", world.elv.id)
+    second = await make("کنتاکتور", world.door.id)
+    assert first.status_code == 201 and second.status_code == 201  # two groups, one name
+    assert (await make("کنتاکتور", world.elv.id)).status_code == 409
+    assert (await make("کنتاکتور", None)).status_code == 409  # a common item may repeat no group's name
+    assert (await make("رله", None)).status_code == 201
+    assert (await make("رله", world.door.id)).status_code == 409  # nor may a group item repeat a common one
+    other = (await make("فیوز", world.elv.id)).json()["id"]
+    for name, status in (("کنتاکتور", 409), ("رله", 409), ("فیوز ", 200)):
+        assert (await api.patch(f"/{path}/{other}", "boss", json={"name": name})).status_code == status
+
+
 # ---------------------------------------------------------------- chips on the four situations
 async def test_open_needs_a_cause_and_only_a_cause(api, db, world, kinds):
     none = await api.post("/reports", "ali", json=with_tags(fb(world, kinds, people=False), causes=[]))

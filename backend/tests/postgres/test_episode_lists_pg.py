@@ -87,6 +87,10 @@ async def test_database_blocks_duplicate_slots_duplicate_items_and_deleting_a_us
                    "DELETE FROM groups WHERE code='LSD'")
 
 
+BOSS = Principal(user_id=None, username="boss", full_name="boss", role_code="MANAGEMENT", role_label_fa="m",
+                 group_ids=frozenset(), must_change_password=False)
+
+
 def _principal(user, gid):
     uid, uname, fname = user
     return Principal(user_id=uid, username=uname, full_name=fname, role_code="USER", role_label_fa="USER",
@@ -137,7 +141,7 @@ async def test_a_report_in_progress_makes_the_administrator_wait_and_the_chip_su
         async def delete():
             async with maker() as s:
                 try:
-                    await episode_lists.delete_item(s, actor_id=None, list_name="failure-types", item_id=item)
+                    await episode_lists.delete_item(s, actor=BOSS, list_name="failure-types", item_id=item)
                 except DomainError as e:
                     return e
 
@@ -157,7 +161,7 @@ async def test_concurrent_reports_and_deletion_never_leave_a_chip_without_its_it
     async def delete():
         async with maker() as s:
             try:
-                await episode_lists.delete_item(s, actor_id=None, list_name="failure-types", item_id=item)
+                await episode_lists.delete_item(s, actor=BOSS, list_name="failure-types", item_id=item)
             except DomainError as e:
                 return e
 
@@ -169,3 +173,34 @@ async def test_concurrent_reports_and_deletion_never_leave_a_chip_without_its_it
         assert file_result.code == "tag_item_unavailable" and delete_result is None and not chips and not exists
     else:  # the report won: the item is kept and the deletion refused
         assert isinstance(delete_result, DomainError) and delete_result.code == "list_item_in_use" and len(chips) == 1 and exists
+
+
+async def test_a_common_and_a_group_item_of_one_name_cannot_be_created_together(committed_engine):
+    maker, gid, _, _, _ = await seed(committed_engine, 1)
+
+    async def create(group_id):
+        async with maker() as s:
+            try:
+                return await episode_lists.create_item(s, actor=BOSS, list_name="failure-types", name="هم‌زمان", group_id=group_id)
+            except DomainError as e:
+                return e
+
+    async with maker() as holder:  # another writer holds this name: both creations must wait for it
+        await holder.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                             {"k": f"ems:list:failure_types:{fold_text('هم‌زمان')}"})
+        tasks = [asyncio.create_task(create(g)) for g in (None, gid)]
+        done, _ = await asyncio.wait(tasks, timeout=0.7)
+        assert not done
+        await holder.commit()
+    results = await asyncio.wait_for(asyncio.gather(*tasks), 5)
+    assert sorted(isinstance(r, DomainError) for r in results) == [False, True]
+
+
+async def test_downgrade_of_the_name_rule_refuses_while_two_groups_share_a_name(pg_migrated, alembic_cfg):
+    await _run(pg_migrated, "INSERT INTO groups (code, name) VALUES ('LSN1', 'a'), ('LSN2', 'b')",
+               "INSERT INTO failure_types (name, name_key, group_id) SELECT 'x', 'x', id FROM groups WHERE code LIKE 'LSN%'")
+    try:
+        with pytest.raises(RuntimeError, match="share a name"):
+            await asyncio.to_thread(command.downgrade, alembic_cfg, "c7f2a9d4e610")
+    finally:
+        await _run(pg_migrated, "DELETE FROM failure_types WHERE name = 'x'", "DELETE FROM groups WHERE code LIKE 'LSN%'")

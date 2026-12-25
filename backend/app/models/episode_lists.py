@@ -2,7 +2,8 @@
 """
 Failure-type and restore-action lists and the chips a failure episode carries (redesign-lists, 2026-12-19).
 
-* Each list item has an `id` and a unique name key (`name_key`: the name folded the way people mistype Persian text),
+* Each list item has an `id` and a name key (`name_key`: the name folded the way people mistype Persian text) that is unique
+  inside its group and among the all-groups items (two groups may each have their own item of one name),
   so a rename is ONE update: every chip and every statistic points at the id and follows it.
 * `group_id` NULL means «usable in every group» (the two demo items of the migration are such items); a value limits the
   item to one group. It never changes after creation.
@@ -29,14 +30,20 @@ class _ListItem(TimestampMixin, SoftDeleteMixin):
     name_key: Mapped[str] = mapped_column(String(MAX_ITEM_NAME_LENGTH * 2), nullable=False)
 
 
+def _name_indexes(table: str) -> tuple[Index, Index]:
+    common, grouped = text("group_id IS NULL"), text("group_id IS NOT NULL")
+    return (Index(f"uq_{table}_common_name", "name_key", unique=True, postgresql_where=common, sqlite_where=common),
+            Index(f"uq_{table}_group_name", "group_id", "name_key", unique=True, postgresql_where=grouped, sqlite_where=grouped))
+
+
 class FailureType(_ListItem, Base):
     __tablename__ = "failure_types"
-    __table_args__ = (UniqueConstraint("name_key", name="uq_failure_types_name_key"),)
+    __table_args__ = _name_indexes("failure_types")
 
 
 class RestoreAction(_ListItem, Base):
     __tablename__ = "restore_actions"
-    __table_args__ = (UniqueConstraint("name_key", name="uq_restore_actions_name_key"),)
+    __table_args__ = _name_indexes("restore_actions")
 
 
 class EpisodeTag(TimestampMixin, Base):
