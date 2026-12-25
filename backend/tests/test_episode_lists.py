@@ -74,12 +74,13 @@ async def test_validation_and_group_fixed_at_creation(api, world, path, entity):
 
 
 @pytest.mark.parametrize("path,entity", LISTS)
-async def test_only_management_writes_and_read_scope(api, world, path, entity):
+async def test_others_cannot_write_and_read_scope(api, world, path, entity):
     g = (await api.post(f"/{path}", "boss", json={"name": "الف", "group_id": world.elv.id})).json()["id"]
     d = (await api.post(f"/{path}", "boss", json={"name": "ب", "group_id": world.door.id})).json()["id"]
     a = (await api.post(f"/{path}", "boss", json={"name": "ج"})).json()["id"]
     await api.post(f"/{path}/{a}/deactivate", "boss")
-    for who in ("ali", "exp", "aud", "omid"):
+    # an EXPERT writes the failure types of his own group (see the tests below), never restore actions
+    for who in ("ali", "aud", "omid", *(["exp"] if path == "restore-actions" else [])):
         assert (await api.post(f"/{path}", who, json={"name": "هک"})).status_code == 403
         assert (await api.patch(f"/{path}/{g}", who, json={"name": "هک"})).status_code == 403
         assert (await api.post(f"/{path}/{g}/deactivate", who)).status_code == 403
@@ -94,6 +95,57 @@ async def test_only_management_writes_and_read_scope(api, world, path, entity):
     assert all(i["usage_count"] is None for i in (await api.get(f"/{path}", "ali")).json())
     assert names(await api.get(f"/{path}?group_id={world.elv.id}", "boss")) == ["الف"]
     assert (await api.get(f"/{path}")).status_code == 401
+
+
+async def test_expert_manages_failure_types_of_his_own_group(api, db, world):
+    r = await api.post("/failure-types", "exp", json={"name": "الف", "group_id": world.elv.id})
+    assert r.status_code == 201
+    url = f"/failure-types/{r.json()['id']}"
+    assert (await api.patch(url, "exp", json={"name": "ب"})).status_code == 200
+    assert (await api.post(f"{url}/deactivate", "exp")).status_code == 200
+    seen = (await api.get("/failure-types?include_inactive=true", "exp")).json()
+    assert [(i["name"], i["is_active"], i["usage_count"]) for i in seen] == [("ب", False, 0)]
+    assert (await api.post(f"{url}/activate", "exp")).status_code == 200
+    assert (await api.delete(url, "exp")).status_code == 204
+    actors = {a.actor_id for a in (await db.execute(select(m.AuditLog).where(m.AuditLog.entity_type == "failure_type"))).scalars()}
+    assert actors == {world.exp.id}
+
+
+async def test_expert_cannot_touch_all_groups_or_other_groups_items(api, db, world):
+    make = lambda name, gid: api.post("/failure-types", "boss", json={"name": name, "group_id": gid})  # noqa: E731
+    general = (await make("مشترک", None)).json()["id"]
+    other = (await make("درب", world.door.id)).json()["id"]
+    for gid in (None, world.door.id, 9999):
+        r = await api.post("/failure-types", "exp", json={"name": "هک", "group_id": gid})
+        assert r.status_code == 403 and r.json()["detail"] == "forbidden"
+    for item_id, status in ((general, 403), (other, 404)):
+        url = f"/failure-types/{item_id}"
+        assert (await api.patch(url, "exp", json={"name": "هک"})).status_code == status
+        assert (await api.post(f"{url}/deactivate", "exp")).status_code == status
+        assert (await api.post(f"{url}/activate", "exp")).status_code == status
+        assert (await api.delete(url, "exp")).status_code == status
+    left = (await api.get("/failure-types?include_inactive=true", "boss")).json()
+    assert sorted((i["name"], i["is_active"]) for i in left) == [("درب", True), ("مشترک", True)]
+    await api.post(f"/failure-types/{general}/deactivate", "boss")
+    await api.post(f"/failure-types/{other}/deactivate", "boss")
+    assert (await api.get("/failure-types?include_inactive=true", "exp")).json() == []  # inactive: only what he may write
+    await api.post(f"/failure-types/{general}/activate", "boss")
+    assert [i["usage_count"] for i in (await api.get("/failure-types", "exp")).json()] == [None]
+
+
+@pytest.mark.parametrize("path,entity", LISTS)
+async def test_names_are_unique_per_group_and_against_common_items(api, world, path, entity):
+    make = lambda name, gid: api.post(f"/{path}", "boss", json={"name": name, "group_id": gid})  # noqa: E731
+    first = await make("کنتاکتور", world.elv.id)
+    second = await make("کنتاکتور", world.door.id)
+    assert first.status_code == 201 and second.status_code == 201  # two groups, one name
+    assert (await make("کنتاکتور", world.elv.id)).status_code == 409
+    assert (await make("کنتاکتور", None)).status_code == 409  # a common item may repeat no group's name
+    assert (await make("رله", None)).status_code == 201
+    assert (await make("رله", world.door.id)).status_code == 409  # nor may a group item repeat a common one
+    other = (await make("فیوز", world.elv.id)).json()["id"]
+    for name, status in (("کنتاکتور", 409), ("رله", 409), ("فیوز ", 200)):
+        assert (await api.patch(f"/{path}/{other}", "boss", json={"name": name})).status_code == status
 
 
 # ---------------------------------------------------------------- chips on the four situations

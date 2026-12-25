@@ -48,6 +48,7 @@ class Capability(StrEnum):
     EXCEL_IMPORT = "equipment.import"
     REPORT_TYPES_MANAGE = "report_types.manage"
     SETTINGS_MANAGE = "settings.manage"
+    FAILURE_TYPES_EDIT = "failure_types.edit"  # GROUPS: items of own groups only; all-groups items need ALL
     AUDIT_VIEW = "audit.view"
     REPORT_DELETE = "report.delete"      # soft delete
     REPORT_LOCK = "report.lock"          # lock / unlock
@@ -81,6 +82,7 @@ _EXPERT = {
     C.LABOR_VIEW: S.GROUPS,
     C.REPORT_EXPORT: S.GROUPS,
     C.REPORT_FOLLOWUP: S.GROUPS,
+    C.FAILURE_TYPES_EDIT: S.GROUPS,  # decided 2026-12-25
 }
 
 _AUDITOR = {  # read / report / export organisation-wide, nothing that writes

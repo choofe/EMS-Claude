@@ -18,18 +18,21 @@ const LISTS: { name: ListName; label: string }[] = [
 ];
 const MAX_NAME = 50; // the server's limit for a list item name
 const ALL_GROUPS = "همهٔ گروه‌ها";
+const INACTIVE_GROUP = "گروه غیرفعال";
 
 type Dlg = null | { kind: "create" } | { kind: "rename" | "toggle" | "delete"; item: ManagedTagItem };
 
 export function TagListsPage() {
+  const { user } = useAuth();
+  const expert = user?.role_code === "EXPERT"; // failure types only: restore actions are not his to manage
   const [list, setList] = useState<ListName>("failure-types");
   const groups = useLoad(() => groupsApi.list({ limit: 100, offset: 0, include_inactive: true }), []);
   return (
     <>
       <PageHeader title="فهرست‌ها" />
-      <Tabs value={list} onChange={(_, v: ListName) => setList(v)} sx={{ mb: 2 }}>
+      {!expert && <Tabs value={list} onChange={(_, v: ListName) => setList(v)} sx={{ mb: 2 }}>
         {LISTS.map((l) => <Tab key={l.name} value={l.name} label={l.label} />)}
-      </Tabs>
+      </Tabs>}
       <ErrorAlert error={groups.error} />
       {/* keyed: rows of one list must never show under the other tab while it loads */}
       <ListSection key={list} list={list} groups={groups.data?.items ?? []} />
@@ -40,16 +43,25 @@ export function TagListsPage() {
 function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
   const { user } = useAuth();
   const manage = isManagement(user);
+  const expert = user?.role_code === "EXPERT";
+  const mine = (id: number | null) => id !== null && !!user?.group_ids.includes(id);
+  const writable = (i: ManagedTagItem) => manage || (expert && mine(i.group_id));
+  const editor = manage || expert; // sees usage, status and inactive items (the server limits them to what he writes)
+  const ownGroups = expert ? groups.filter((g) => mine(g.id)) : groups;
+  const targets = ownGroups.filter((g) => g.is_active); // where a new item may go
   const grouped = list === "failure-types"; // restore actions are common to every group (the API could scope them; the rule does not)
   const [dlg, setDlg] = useState<Dlg>(null);
   const [name, setName] = useState("");
   const [groupId, setGroupId] = useState(0); // 0 = usable in every group
   const [filter, setFilter] = useState(-1); // -1 = everything, 0 = general only, else one group's own items
-  const { data, error, loading, reload } = useLoad(() => tagListsApi.list(list, manage), [list, manage]);
+  const { data, error, loading, reload } = useLoad(() => tagListsApi.list(list, editor), [list, editor]);
 
   const item = dlg && dlg.kind !== "create" ? dlg.item : null;
+  // the server does not name an EXPERT's deactivated groups, but still returns their items
+  const unnamed = [...new Set((data ?? []).flatMap((i) => (i.group_id !== null && !groups.some((g) => g.id === i.group_id) ? [i.group_id] : [])))];
+  const shownGroups = [...ownGroups, ...(expert ? unnamed.map((id) => ({ id, name: INACTIVE_GROUP })) : [])];
   const rows = data?.filter((i) => filter === -1 || (i.group_id ?? 0) === filter);
-  const groupName = (id: number | null) => (id === null ? ALL_GROUPS : groups.find((g) => g.id === id)?.name ?? "—");
+  const groupName = (id: number | null) => (id === null ? ALL_GROUPS : groups.find((g) => g.id === id)?.name ?? (expert ? INACTIVE_GROUP : "—"));
   const close = () => setDlg(null);
   /** A refusal can mean the row changed elsewhere, so the list is reloaded in both cases. */
   const run = async (action: Promise<unknown>) => { try { await action; } finally { reload(); } };
@@ -60,10 +72,10 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
         {grouped && <TextField select size="small" label="نمایش" value={filter} onChange={(e) => setFilter(Number(e.target.value))} sx={{ minWidth: 200 }}>
           <MenuItem value={-1}>همهٔ موارد</MenuItem>
           <MenuItem value={0}>فقط مشترک</MenuItem>
-          {groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+          {shownGroups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
         </TextField>}
-        {manage && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setName(""); setGroupId(filter > 0 && groups.find((g) => g.id === filter)?.is_active ? filter : 0); setDlg({ kind: "create" }); }}>
+        {(manage || (expert && targets.length > 0)) && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setName(""); setGroupId(targets.some((g) => g.id === filter) ? filter : manage ? 0 : targets[0].id); setDlg({ kind: "create" }); }}>
             مورد جدید
           </Button>
         )}
@@ -72,20 +84,22 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
       {loading && !data ? <Loading /> : rows && rows.length === 0 ? <Empty /> : rows && (
         <TableContainer component={Paper} variant="outlined">
           <Table size="small">
-            <TableHead><TableRow><TableCell>نام</TableCell>{grouped && <TableCell>گروه</TableCell>}{manage && <><TableCell>دفعات استفاده</TableCell><TableCell>وضعیت</TableCell><TableCell /></>}</TableRow></TableHead>
+            <TableHead><TableRow><TableCell>نام</TableCell>{grouped && <TableCell>گروه</TableCell>}{editor && <><TableCell>دفعات استفاده</TableCell><TableCell>وضعیت</TableCell><TableCell /></>}</TableRow></TableHead>
             <TableBody>
               {rows.map((i) => (
                 <TableRow key={i.id} hover>
                   <TableCell>{i.name}</TableCell>
                   {grouped && <TableCell>{groupName(i.group_id)}</TableCell>}
-                  {manage && (
+                  {editor && (
                     <>
-                      <TableCell>{toPersianDigits(String(i.usage_count ?? 0))}</TableCell>
+                      <TableCell>{i.usage_count === null ? "—" : toPersianDigits(String(i.usage_count))}</TableCell>
                       <TableCell><StatusChip active={i.is_active} /></TableCell>
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        {writable(i) && <>
                         <Tooltip title="تغییر نام"><IconButton aria-label={`تغییر نام ${i.name}`} onClick={() => { setName(i.name); setDlg({ kind: "rename", item: i }); }}><EditIcon fontSize="small" /></IconButton></Tooltip>
                         <Tooltip title={i.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}><IconButton aria-label={`${i.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"} ${i.name}`} onClick={() => setDlg({ kind: "toggle", item: i })}><PowerIcon fontSize="small" /></IconButton></Tooltip>
                         {i.usage_count === 0 && <Tooltip title="حذف"><IconButton aria-label={`حذف ${i.name}`} onClick={() => setDlg({ kind: "delete", item: i })}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+                        </>}
                       </TableCell>
                     </>
                   )}
@@ -107,8 +121,8 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
         <TextField label="نام" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_NAME } }} />
         {dlg?.kind === "create" && grouped && (
           <TextField select label="گروه" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} helperText="پس از ساخت قابل تغییر نیست.">
-            <MenuItem value={0}>{ALL_GROUPS}</MenuItem>
-            {groups.filter((g) => g.is_active).map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+            {manage && <MenuItem value={0}>{ALL_GROUPS}</MenuItem>}
+            {targets.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
           </TextField>
         )}
       </FormDialog>
