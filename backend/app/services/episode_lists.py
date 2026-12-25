@@ -5,7 +5,8 @@ name; deactivated items count too). A rename changes the one row, so every chip 
 keeps the old and the new name and how many chips already use the item, because a rename also changes what old reports
 mean (a meaning change should be a NEW item plus deactivating the old one — the administrator's judgement). `group_id`
 is fixed at creation. An item that has ever been used cannot be deleted, only deactivated; an unused one can be
-deleted. Writers lock only the item row (`FOR UPDATE`), the report creation locks the items it uses `FOR SHARE`.
+deleted. Writing: see WRITE_CAPABILITY; a GROUPS-scoped writer (EXPERT, failure types) may touch only the items of
+his own groups, never an all-groups item. Writers lock only the item row (`FOR UPDATE`), the report creation locks the items it uses `FOR SHARE`.
 """
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -24,6 +25,17 @@ LISTS = {  # URL segment -> (model, audit/entity name, EpisodeTag column)
 }
 
 
+WRITE_CAPABILITY = {"failure-types": Capability.FAILURE_TYPES_EDIT, "restore-actions": Capability.REPORT_TYPES_MANAGE}
+
+
+def _require_writable(principal: Principal, list_name: str, group_id: int | None) -> None:
+    """403 unless the caller may write an item of this group (None = all groups)."""
+    scope = principal.scope(WRITE_CAPABILITY[list_name])
+    if scope is Scope.ALL or (scope is Scope.GROUPS and group_id in principal.group_ids):
+        return
+    raise DomainError("forbidden", 403)
+
+
 def _view(item, usage: int | None) -> dict:
     return {"id": item.id, "group_id": item.group_id, "name": item.name, "is_active": item.is_active,
             "usage_count": usage, "created_at": item.created_at, "updated_at": item.updated_at}
@@ -36,18 +48,22 @@ async def _usage(db: AsyncSession, column, item_id: int) -> int:
 async def list_items(db: AsyncSession, principal: Principal, list_name: str, *, group_id: int | None,
                      include_inactive: bool) -> list[dict]:
     """Items the caller may see: everybody sees the all-groups items; group items only for his groups (MANAGEMENT and
-    AUDITOR: all). `group_id` narrows to what is usable in that group. Inactive items and usage counts: managers only."""
+    AUDITOR: all). `group_id` narrows to what is usable in that group. Inactive items and usage counts: only for the items
+    the caller may write."""
     model, _, column = LISTS[list_name]
-    manager = principal.can(Capability.REPORT_TYPES_MANAGE)
+    scope = principal.scope(WRITE_CAPABILITY[list_name])
+    own = sorted(principal.group_ids)
     stmt = select(model).order_by(model.name, model.id)
-    if not (include_inactive and manager):
-        stmt = stmt.where(model.is_active.is_(True))
+    if not (include_inactive and scope is Scope.ALL):
+        active = model.is_active.is_(True)
+        stmt = stmt.where(or_(active, model.group_id.in_(own)) if include_inactive and scope is Scope.GROUPS else active)
     if group_id is not None:
         stmt = stmt.where(or_(model.group_id.is_(None), model.group_id == group_id))
     if principal.scope(Capability.GROUPS_VIEW) is not Scope.ALL:
         stmt = stmt.where(or_(model.group_id.is_(None), model.group_id.in_(sorted(principal.group_ids))))
     items = (await db.execute(stmt)).scalars().all()
-    return [_view(i, await _usage(db, column, i.id) if manager else None) for i in items]
+    writable = lambda i: scope is Scope.ALL or (scope is Scope.GROUPS and i.group_id in principal.group_ids)  # noqa: E731
+    return [_view(i, await _usage(db, column, i.id) if writable(i) else None) for i in items]
 
 
 async def _name_taken(db: AsyncSession, model, key: str, *, except_id: int | None = None) -> bool:
@@ -57,8 +73,9 @@ async def _name_taken(db: AsyncSession, model, key: str, *, except_id: int | Non
     return (await db.execute(stmt.limit(1))).first() is not None
 
 
-async def create_item(db: AsyncSession, *, actor_id: int, list_name: str, name: str, group_id: int | None) -> dict:
+async def create_item(db: AsyncSession, *, actor: Principal, list_name: str, name: str, group_id: int | None) -> dict:
     model, entity, _ = LISTS[list_name]
+    _require_writable(actor, list_name, group_id)  # before any lookup, so a refusal tells nothing about other groups
     name = clean_text(name, max_length=MAX_ITEM_NAME_LENGTH, code="invalid_name")
     key = fold_text(name)
     if group_id is not None and (await db.execute(select(Group.id).where(Group.id == group_id))).first() is None:
@@ -72,24 +89,31 @@ async def create_item(db: AsyncSession, *, actor_id: int, list_name: str, name: 
     except IntegrityError:
         await db.rollback()
         raise DomainError("list_item_name_taken", 409) from None
-    add_audit(db, actor_id=actor_id, action=f"{entity}.create", entity_type=entity, entity_id=item.id,
+    add_audit(db, actor_id=actor.user_id, action=f"{entity}.create", entity_type=entity, entity_id=item.id,
               metadata={"name": name, "group_id": group_id})
     await db.commit()
     await db.refresh(item)
     return _view(item, 0)
 
 
-async def _locked(db: AsyncSession, model, item_id: int):
+async def _locked(db: AsyncSession, actor: Principal, list_name: str, item_id: int):
+    """The item, locked, if the caller may write it: another group's item does not exist for him (404)."""
+    model = LISTS[list_name][0]
     item = (await db.execute(select(model).where(model.id == item_id).with_for_update()
                              .execution_options(populate_existing=True))).scalar_one_or_none()
     if item is None:
         raise DomainError("list_item_not_found", 404)
+    if actor.scope(WRITE_CAPABILITY[list_name]) is not Scope.ALL and item.group_id is not None \
+            and item.group_id not in actor.group_ids:
+        await db.rollback()
+        raise DomainError("list_item_not_found", 404)
+    _require_writable(actor, list_name, item.group_id)
     return item
 
 
-async def rename_item(db: AsyncSession, *, actor_id: int, list_name: str, item_id: int, name: str) -> dict:
+async def rename_item(db: AsyncSession, *, actor: Principal, list_name: str, item_id: int, name: str) -> dict:
     model, entity, column = LISTS[list_name]
-    item = await _locked(db, model, item_id)
+    item = await _locked(db, actor, list_name, item_id)
     new = clean_text(name, max_length=MAX_ITEM_NAME_LENGTH, code="invalid_name")
     usage = await _usage(db, column, item.id)
     if new != item.name:
@@ -97,7 +121,7 @@ async def rename_item(db: AsyncSession, *, actor_id: int, list_name: str, item_i
         if await _name_taken(db, model, key, except_id=item.id):
             await db.rollback()
             raise DomainError("list_item_name_taken", 409)
-        add_audit(db, actor_id=actor_id, action=f"{entity}.rename", entity_type=entity, entity_id=item.id,
+        add_audit(db, actor_id=actor.user_id, action=f"{entity}.rename", entity_type=entity, entity_id=item.id,
                   metadata={"old_name": item.name, "new_name": new, "usage_count": usage})
         item.name, item.name_key = new, key
         try:
@@ -110,25 +134,25 @@ async def rename_item(db: AsyncSession, *, actor_id: int, list_name: str, item_i
     return _view(item, usage)
 
 
-async def set_item_active(db: AsyncSession, *, actor_id: int, list_name: str, item_id: int, active: bool) -> dict:
+async def set_item_active(db: AsyncSession, *, actor: Principal, list_name: str, item_id: int, active: bool) -> dict:
     model, entity, column = LISTS[list_name]
-    item = await _locked(db, model, item_id)
+    item = await _locked(db, actor, list_name, item_id)
     if item.is_active != active:
         item.is_active = active
-        add_audit(db, actor_id=actor_id, action=f"{entity}.{'activate' if active else 'deactivate'}",
+        add_audit(db, actor_id=actor.user_id, action=f"{entity}.{'activate' if active else 'deactivate'}",
                   entity_type=entity, entity_id=item.id, metadata={"name": item.name})
     await db.commit()
     await db.refresh(item)
     return _view(item, await _usage(db, column, item.id))
 
 
-async def delete_item(db: AsyncSession, *, actor_id: int, list_name: str, item_id: int) -> None:
+async def delete_item(db: AsyncSession, *, actor: Principal, list_name: str, item_id: int) -> None:
     model, entity, column = LISTS[list_name]
-    item = await _locked(db, model, item_id)
+    item = await _locked(db, actor, list_name, item_id)
     if await _usage(db, column, item.id):
         await db.rollback()
         raise DomainError("list_item_in_use", 409)
-    add_audit(db, actor_id=actor_id, action=f"{entity}.delete", entity_type=entity, entity_id=item.id,
+    add_audit(db, actor_id=actor.user_id, action=f"{entity}.delete", entity_type=entity, entity_id=item.id,
               metadata={"name": item.name, "group_id": item.group_id})
     await db.execute(delete(model).where(model.id == item.id))
     await db.commit()

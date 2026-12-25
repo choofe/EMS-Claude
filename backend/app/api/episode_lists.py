@@ -1,5 +1,6 @@
 """Failure-type and restore-action lists (redesign-lists). Read: every signed-in role (group items only for the
-caller's groups); write: REPORT_TYPES_MANAGE (MANAGEMENT)."""
+caller's groups). Write: failure types FAILURE_TYPES_EDIT (EXPERT: own groups' items only, checked in the service),
+restore actions REPORT_TYPES_MANAGE (MANAGEMENT)."""
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,11 +10,12 @@ from app.db.session import get_db
 from app.schemas.admin import ListItemCreate, ListItemOut, ListItemRename
 from app.services import episode_lists
 
-_manage = require_capability(C.REPORT_TYPES_MANAGE)
+_WRITE = {name: require_capability(cap) for name, cap in episode_lists.WRITE_CAPABILITY.items()}
 
 
 def _router(list_name: str) -> APIRouter:
     router = APIRouter(prefix=f"/{list_name}", tags=[list_name])
+    _manage = _WRITE[list_name]
 
     @router.get("", response_model=list[ListItemOut])
     async def list_items(group_id: int | None = None, include_inactive: bool = False,
@@ -23,23 +25,23 @@ def _router(list_name: str) -> APIRouter:
 
     @router.post("", response_model=ListItemOut, status_code=201)
     async def create(body: ListItemCreate, actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> dict:
-        return await episode_lists.create_item(db, actor_id=actor.user_id, list_name=list_name, name=body.name, group_id=body.group_id)
+        return await episode_lists.create_item(db, actor=actor, list_name=list_name, name=body.name, group_id=body.group_id)
 
     @router.patch("/{item_id}", response_model=ListItemOut)
     async def rename(item_id: int, body: ListItemRename, actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> dict:
-        return await episode_lists.rename_item(db, actor_id=actor.user_id, list_name=list_name, item_id=item_id, name=body.name)
+        return await episode_lists.rename_item(db, actor=actor, list_name=list_name, item_id=item_id, name=body.name)
 
     @router.post("/{item_id}/deactivate", response_model=ListItemOut)
     async def deactivate(item_id: int, actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> dict:
-        return await episode_lists.set_item_active(db, actor_id=actor.user_id, list_name=list_name, item_id=item_id, active=False)
+        return await episode_lists.set_item_active(db, actor=actor, list_name=list_name, item_id=item_id, active=False)
 
     @router.post("/{item_id}/activate", response_model=ListItemOut)
     async def activate(item_id: int, actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> dict:
-        return await episode_lists.set_item_active(db, actor_id=actor.user_id, list_name=list_name, item_id=item_id, active=True)
+        return await episode_lists.set_item_active(db, actor=actor, list_name=list_name, item_id=item_id, active=True)
 
     @router.delete("/{item_id}", status_code=204)
     async def delete(item_id: int, actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> Response:
-        await episode_lists.delete_item(db, actor_id=actor.user_id, list_name=list_name, item_id=item_id)
+        await episode_lists.delete_item(db, actor=actor, list_name=list_name, item_id=item_id)
         return Response(status_code=204)
 
     return router

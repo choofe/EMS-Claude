@@ -58,7 +58,7 @@ export function AppRoutes() {
         <Route path="/personnel/import/history" element={<RequireRole check="management"><PersonnelImportHistoryPage /></RequireRole>} />
         <Route path="/reports/new" element={<RequireRole check="reporter"><ReportCreatePage /></RequireRole>} />
         <Route path="/report-types" element={<RequireRole check="admin-view"><ReportTypesPage /></RequireRole>} />
-        <Route path="/lists" element={<RequireRole check="admin-view"><TagListsPage /></RequireRole>} />
+        <Route path="/lists" element={<RequireRole check="lists"><TagListsPage /></RequireRole>} />
         <Route path="/settings" element={<RequireRole check="management"><SettingsPage /></RequireRole>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

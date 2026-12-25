@@ -19,7 +19,7 @@ import ReportIcon from "@mui/icons-material/EditNoteOutlined";
 import AccountIcon from "@mui/icons-material/AccountCircleOutlined";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
-import { canReport, canViewAdmin, isManagement } from "../lib/access";
+import { canReport, canViewAdmin, canViewLists, isManagement } from "../lib/access";
 import { loadLocal } from "../lib/localDraft";
 
 const DRAWER = 232;
@@ -51,7 +51,7 @@ export function AppShell() {
     { to: "/equipment", label: "تجهیزات", icon: <BuildIcon /> },
     ...(isManagement(user) ? [{ group: true as const, to: "#import", label: "ورود گروهی", icon: <ImportIcon /> }] : []),
     ...(canViewAdmin(user) ? [{ to: "/report-types", label: "انواع گزارش", icon: <LabelIcon /> }] : []), // users pick a type (with its guide) in the entry form
-    ...(canViewAdmin(user) ? [{ to: "/lists", label: "فهرست‌ها", icon: <TagListIcon /> }] : []),
+    ...(canViewLists(user) ? [{ to: "/lists", label: "فهرست‌ها", icon: <TagListIcon /> }] : []),
     ...(isManagement(user) ? [{ to: "/settings", label: "تنظیمات", icon: <SettingsIcon /> }] : []),
   ];
 

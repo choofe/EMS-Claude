@@ -82,7 +82,7 @@ export const reportTypesApi = {
 };
 
 export type ListName = "failure-types" | "restore-actions";
-/** Management of the two chip lists (the server allows writes to MANAGEMENT only). */
+/** Management of the two chip lists (who may write what is decided by the server). */
 export const tagListsApi = {
   list: (name: ListName, include_inactive: boolean) => request<ManagedTagItem[]>(`/${name}`, { query: { include_inactive } }),
   create: (name: ListName, body: { name: string; group_id: number | null }) => request<ManagedTagItem>(`/${name}`, { method: "POST", body }),

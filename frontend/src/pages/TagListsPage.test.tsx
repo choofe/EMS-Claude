@@ -85,6 +85,26 @@ describe("lists page", () => {
     expect(m.calls.find((c) => c.method === "POST" && c.path === "/restore-actions")!.body).toEqual({ name: "تنظیم مجدد", group_id: null });
   });
 
+  it("lets an EXPERT write his own group's failure types only", async () => {
+    const m = mockFetch({
+      ...base(makeUser({ role_code: "EXPERT", username: "exp", group_ids: [3] })),
+      "GET /failure-types": () => json(200, [item(1, "قطعی برق", { usage_count: null }), item(2, "صدای موتور", { group_id: 3 })]),
+      "POST /failure-types": () => json(201, item(9, "لرزش", { group_id: 3 })),
+    });
+    renderApp("/lists");
+    expect(await screen.findByRole("button", { name: "تغییر نام صدای موتور" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "تغییر نام قطعی برق" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /مورد جدید/ }));
+    await userEvent.type(screen.getByLabelText("نام"), "لرزش");
+    await userEvent.click(screen.getByRole("combobox", { name: "گروه" }));
+    expect(screen.queryByRole("option", { name: "همهٔ گروه‌ها" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("option", { name: "آسانسور" }));
+    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
+    await waitFor(() => expect(m.count("POST /failure-types")).toBe(1));
+    expect(m.calls.find((c) => c.method === "POST" && c.path === "/failure-types")!.body).toEqual({ name: "لرزش", group_id: 3 });
+  });
+
   it("is read-only for an AUDITOR", async () => {
     mockFetch(base(makeUser({ role_code: "AUDITOR", username: "aud" })));
     renderApp("/lists");
