@@ -18,6 +18,7 @@ const LISTS: { name: ListName; label: string }[] = [
 ];
 const MAX_NAME = 50; // the server's limit for a list item name
 const ALL_GROUPS = "همهٔ گروه‌ها";
+const INACTIVE_GROUP = "گروه غیرفعال";
 
 type Dlg = null | { kind: "create" } | { kind: "rename" | "toggle" | "delete"; item: ManagedTagItem };
 
@@ -46,8 +47,8 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
   const mine = (id: number | null) => id !== null && !!user?.group_ids.includes(id);
   const writable = (i: ManagedTagItem) => manage || (expert && mine(i.group_id));
   const editor = manage || expert; // sees usage, status and inactive items (the server limits them to what he writes)
-  const shownGroups = expert ? groups.filter((g) => mine(g.id)) : groups;
-  const targets = shownGroups.filter((g) => g.is_active); // where a new item may go
+  const ownGroups = expert ? groups.filter((g) => mine(g.id)) : groups;
+  const targets = ownGroups.filter((g) => g.is_active); // where a new item may go
   const grouped = list === "failure-types"; // restore actions are common to every group (the API could scope them; the rule does not)
   const [dlg, setDlg] = useState<Dlg>(null);
   const [name, setName] = useState("");
@@ -56,8 +57,11 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
   const { data, error, loading, reload } = useLoad(() => tagListsApi.list(list, editor), [list, editor]);
 
   const item = dlg && dlg.kind !== "create" ? dlg.item : null;
+  // the server does not name an EXPERT's deactivated groups, but still returns their items
+  const unnamed = [...new Set((data ?? []).flatMap((i) => (i.group_id !== null && !groups.some((g) => g.id === i.group_id) ? [i.group_id] : [])))];
+  const shownGroups = [...ownGroups, ...(expert ? unnamed.map((id) => ({ id, name: INACTIVE_GROUP })) : [])];
   const rows = data?.filter((i) => filter === -1 || (i.group_id ?? 0) === filter);
-  const groupName = (id: number | null) => (id === null ? ALL_GROUPS : groups.find((g) => g.id === id)?.name ?? "—");
+  const groupName = (id: number | null) => (id === null ? ALL_GROUPS : groups.find((g) => g.id === id)?.name ?? (expert ? INACTIVE_GROUP : "—"));
   const close = () => setDlg(null);
   /** A refusal can mean the row changed elsewhere, so the list is reloaded in both cases. */
   const run = async (action: Promise<unknown>) => { try { await action; } finally { reload(); } };

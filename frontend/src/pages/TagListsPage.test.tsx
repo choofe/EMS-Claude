@@ -105,6 +105,19 @@ describe("lists page", () => {
     expect(m.calls.find((c) => c.method === "POST" && c.path === "/failure-types")!.body).toEqual({ name: "لرزش", group_id: 3 });
   });
 
+  it("labels an EXPERT's item of a deactivated group, which the groups list omits, and offers no new item there", async () => {
+    mockFetch({
+      ...base(makeUser({ role_code: "EXPERT", username: "exp", group_ids: [7] })),
+      "GET /groups": () => json(200, { items: [], total: 0, limit: 100, offset: 0 }),
+      "GET /failure-types": () => json(200, [item(2, "صدای موتور", { group_id: 7 })]),
+    });
+    renderApp("/lists");
+    expect(await screen.findByRole("cell", { name: "گروه غیرفعال" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "نمایش" }));
+    expect(screen.getByRole("option", { name: "گروه غیرفعال" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /مورد جدید/ })).not.toBeInTheDocument();
+  });
+
   it("is read-only for an AUDITOR", async () => {
     mockFetch(base(makeUser({ role_code: "AUDITOR", username: "aud" })));
     renderApp("/lists");

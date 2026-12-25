@@ -204,3 +204,15 @@ async def test_downgrade_of_the_name_rule_refuses_while_two_groups_share_a_name(
             await asyncio.to_thread(command.downgrade, alembic_cfg, "c7f2a9d4e610")
     finally:
         await _run(pg_migrated, "DELETE FROM failure_types WHERE name = 'x'", "DELETE FROM groups WHERE code LIKE 'LSN%'")
+
+
+async def test_a_refused_writer_never_waits_for_the_item_lock(committed_engine):
+    maker, gid, _, _, _ = await seed(committed_engine, 1)
+    item = await _new_item(maker, "بدون انتظار")  # an all-groups item
+    expert = Principal(user_id=None, username="e", full_name="e", role_code="EXPERT", role_label_fa="e",
+                       group_ids=frozenset({gid}), must_change_password=False)
+    async with maker() as holder:  # a report holds the item
+        await holder.execute(select(m.FailureType).where(m.FailureType.id == item).with_for_update(read=True))
+        async with maker() as s:
+            with pytest.raises(DomainError, match="forbidden"):
+                await asyncio.wait_for(episode_lists.delete_item(s, actor=expert, list_name="failure-types", item_id=item), 2)

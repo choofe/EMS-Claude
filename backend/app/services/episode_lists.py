@@ -5,8 +5,8 @@ deactivated items count too). A group's item may not repeat a name of its group 
 both together); an all-groups item may not repeat any name; two groups may each use one name. A rename changes the one row, so every chip and statistic follows it; the audit row
 keeps the old and the new name and how many chips already use the item, because a rename also changes what old reports
 mean (a meaning change should be a NEW item plus deactivating the old one — the administrator's judgement). `group_id`
-is fixed at creation. An item that has ever been used cannot be deleted, only deactivated; an unused one can be
-deleted. Writing: see WRITE_CAPABILITY; a GROUPS-scoped writer (EXPERT, failure types) may touch only the items of
+is fixed at creation. An item that a chip references cannot be deleted, only deactivated; one that no chip references can be
+deleted (also one whose last chip a correction replaced: the audit rows keep its name). Writing: see WRITE_CAPABILITY; a GROUPS-scoped writer (EXPERT, failure types) may touch only the items of
 his own groups, never an all-groups item. Writers lock only the item row (`FOR UPDATE`), the report creation locks the items it uses `FOR SHARE`.
 """
 from sqlalchemy import delete, func, or_, select, text
@@ -105,17 +105,18 @@ async def create_item(db: AsyncSession, *, actor: Principal, list_name: str, nam
 
 
 async def _locked(db: AsyncSession, actor: Principal, list_name: str, item_id: int):
-    """The item, locked, if the caller may write it: another group's item does not exist for him (404)."""
+    """The item, locked, if the caller may write it: another group's item does not exist for him (404). The scope is
+    checked BEFORE the lock (`group_id` never changes), so a refused request never makes a report wait."""
     model = LISTS[list_name][0]
+    row = (await db.execute(select(model.group_id).where(model.id == item_id))).first()
+    if row is None or (actor.scope(WRITE_CAPABILITY[list_name]) is not Scope.ALL and row.group_id is not None
+                       and row.group_id not in actor.group_ids):
+        raise DomainError("list_item_not_found", 404)
+    _require_writable(actor, list_name, row.group_id)
     item = (await db.execute(select(model).where(model.id == item_id).with_for_update()
                              .execution_options(populate_existing=True))).scalar_one_or_none()
-    if item is None:
+    if item is None:  # deleted between the two reads
         raise DomainError("list_item_not_found", 404)
-    if actor.scope(WRITE_CAPABILITY[list_name]) is not Scope.ALL and item.group_id is not None \
-            and item.group_id not in actor.group_ids:
-        await db.rollback()
-        raise DomainError("list_item_not_found", 404)
-    _require_writable(actor, list_name, item.group_id)
     return item
 
 
