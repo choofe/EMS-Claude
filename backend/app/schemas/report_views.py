@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, StrictBool
 
+from app.schemas.episodes import EpisodeChipOut
+
 
 class GroupRef(BaseModel):
     id: int
@@ -74,7 +76,14 @@ class ParticipantOut(BaseModel):
     is_me: bool
 
 
+class ReportFailureOut(BaseModel):
+    role: str  # OPEN | SESSION | RESTORE | INSTANT
+    causes: list[EpisodeChipOut]  # first = main; empty when the episode belongs to a group the viewer cannot see
+    actions: list[EpisodeChipOut]
+
+
 class ReportDetail(ReportListItem):
+    failure: ReportFailureOut | None = None  # null: not attached to a stop
     description: str
     locked_at: datetime | None
     participants: list[ParticipantOut]

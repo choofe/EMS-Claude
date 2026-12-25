@@ -5,6 +5,7 @@ import type { FailureOutcome, FailureState } from "../../api/types";
 import { ErrorAlert, Loading } from "../../components/common";
 import { formatJalaliDateTime } from "../../lib/dates";
 import { useLoad } from "../../lib/useLoad";
+import { FailureHelp } from "./FailureHelp";
 import { TagPicker } from "./TagPicker";
 import { needsAction, needsCause, type Chip, type FailureRole } from "./reportForm";
 
@@ -38,7 +39,10 @@ export function FailureSection(p: {
     <Stack gap={2}>
       {open && <Alert severity="warning">این تجهیز از {formatJalaliDateTime(open.started_at)} متوقف است.</Alert>}
       <FormControl error={!!p.errors.outcome}>
-        <FormLabel id="failure-outcome">وضعیت تجهیز بعد از این کار</FormLabel>
+        <Stack direction="row" alignItems="center" gap={0.5}>
+          <FormLabel id="failure-outcome">وضعیت تجهیز بعد از این کار</FormLabel>
+          <FailureHelp />
+        </Stack>
         <RadioGroup aria-labelledby="failure-outcome" value={p.outcome}
           onChange={(e) => { setChanged(p.outcome !== ""); p.onOutcome(e.target.value as FailureOutcome); }}>
           <FormControlLabel value="STOPPED" control={<Radio />} label={labels.STOPPED} />

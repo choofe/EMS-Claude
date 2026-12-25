@@ -62,3 +62,19 @@ def save(db: AsyncSession, episode_id: int, kind: str, chips: tuple[Chip, ...]) 
     for position, c in enumerate(chips, start=1):
         db.add(EpisodeTag(episode_id=episode_id, kind=kind, position=position, other_text=c.text,
                           **{_FK[kind]: c.item_id}))
+
+
+async def read(db: AsyncSession, episode_ids: list[int]) -> dict[tuple[int, str], list[dict]]:
+    """Chips of the given episodes by (episode id, kind), first = main. List items carry their CURRENT name (renames
+    follow everywhere). Visibility of the episodes is the caller's duty."""
+    out: dict[tuple[int, str], list[dict]] = {}
+    if not episode_ids:
+        return out
+    for kind, model in LIST_MODEL.items():
+        rows = (await db.execute(select(EpisodeTag.episode_id, getattr(EpisodeTag, _FK[kind]), EpisodeTag.other_text, model.name)
+                                 .outerjoin(model, model.id == getattr(EpisodeTag, _FK[kind]))
+                                 .where(EpisodeTag.episode_id.in_(episode_ids), EpisodeTag.kind == kind)
+                                 .order_by(EpisodeTag.episode_id, EpisodeTag.position))).all()
+        for eid, item_id, text, name in rows:
+            out.setdefault((eid, kind), []).append({"item_id": item_id, "name": name, "text": text})
+    return out
