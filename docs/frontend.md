@@ -187,3 +187,7 @@ Read-only screens over the failure summary API (`/failure-summary`, see `report-
 
 Chip in the list and the detail (text and icon, not colour alone); the mark button in the detail only when the server says
 `can_mark_followup`; filter «فقط پیگیری‌نشده»; checkbox in the form for types with `followup_mode` `OPTIONAL`.
+
+## Lists page (`/lists`, `reports-redesign-lists-page`)
+
+Management of the failure-type and restore-action lists, one tab each. MANAGEMENT adds, renames, deactivates, activates and deletes (delete is offered only for an unused item); AUDITOR reads active items only, as the API returns them. A new item is for every group or for one active group, fixed at creation. Renaming a used item warns that old reports show the new name. The view filter (all, general only, one group's own items) is client-side. All rules are enforced by the API.

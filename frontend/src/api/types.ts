@@ -116,6 +116,8 @@ export type FailureOutcome = "STOPPED" | "RESTORED";
 export type TagIn = { item_id: number; other_text?: null } | { item_id?: null; other_text: string };
 export interface FailureState { equipment_id: number; open_episode: { id: number; started_at: string; start_entered_at_restore: boolean } | null }
 export interface TagItem { id: number; group_id: number | null; name: string; is_active: boolean }
+/** A list item as managers get it; `usage_count` (chips using it) is null for everyone else. */
+export interface ManagedTagItem extends TagItem { usage_count: number | null }
 export interface DraftPayload {
   needs_followup?: boolean;
   ended_at?: string | null;

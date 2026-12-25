@@ -1,0 +1,125 @@
+import { useState } from "react";
+import { Alert, Button, IconButton, MenuItem, Paper, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import DeleteIcon from "@mui/icons-material/DeleteOutline";
+import EditIcon from "@mui/icons-material/EditOutlined";
+import PowerIcon from "@mui/icons-material/PowerSettingsNewOutlined";
+import { groupsApi, tagListsApi, type ListName } from "../api/resources";
+import type { Group, ManagedTagItem } from "../api/types";
+import { useAuth } from "../auth/AuthProvider";
+import { ConfirmDialog, Empty, ErrorAlert, FormDialog, Loading, PageHeader, StatusChip } from "../components/common";
+import { isManagement } from "../lib/access";
+import { toPersianDigits } from "../lib/dates";
+import { useLoad } from "../lib/useLoad";
+
+const LISTS: { name: ListName; label: string }[] = [
+  { name: "failure-types", label: "انواع خرابی" },
+  { name: "restore-actions", label: "اقدام‌های رفع" },
+];
+const MAX_NAME = 50; // the server's limit for a list item name
+const ALL_GROUPS = "همهٔ گروه‌ها";
+
+type Dlg = null | { kind: "create" } | { kind: "rename" | "toggle" | "delete"; item: ManagedTagItem };
+
+export function TagListsPage() {
+  const [list, setList] = useState<ListName>("failure-types");
+  const groups = useLoad(() => groupsApi.list({ limit: 100, offset: 0, include_inactive: true }), []);
+  return (
+    <>
+      <PageHeader title="فهرست‌ها" />
+      <Tabs value={list} onChange={(_, v: ListName) => setList(v)} sx={{ mb: 2 }}>
+        {LISTS.map((l) => <Tab key={l.name} value={l.name} label={l.label} />)}
+      </Tabs>
+      <ErrorAlert error={groups.error} />
+      {/* keyed: rows of one list must never show under the other tab while it loads */}
+      <ListSection key={list} list={list} groups={groups.data?.items ?? []} />
+    </>
+  );
+}
+
+function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
+  const { user } = useAuth();
+  const manage = isManagement(user);
+  const [dlg, setDlg] = useState<Dlg>(null);
+  const [name, setName] = useState("");
+  const [groupId, setGroupId] = useState(0); // 0 = usable in every group
+  const [filter, setFilter] = useState(-1); // -1 = everything, 0 = general only, else one group's own items
+  const { data, error, loading, reload } = useLoad(() => tagListsApi.list(list, manage), [list, manage]);
+
+  const item = dlg && dlg.kind !== "create" ? dlg.item : null;
+  const rows = data?.filter((i) => filter === -1 || (i.group_id ?? 0) === filter);
+  const groupName = (id: number | null) => (id === null ? ALL_GROUPS : groups.find((g) => g.id === id)?.name ?? "—");
+  const close = () => setDlg(null);
+  /** A refusal can mean the row changed elsewhere, so the list is reloaded in both cases. */
+  const run = async (action: Promise<unknown>) => { try { await action; } finally { reload(); } };
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+        <TextField select size="small" label="نمایش" value={filter} onChange={(e) => setFilter(Number(e.target.value))} sx={{ minWidth: 200 }}>
+          <MenuItem value={-1}>همهٔ موارد</MenuItem>
+          <MenuItem value={0}>فقط مشترک</MenuItem>
+          {groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+        </TextField>
+        {manage && (
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setName(""); setGroupId(filter > 0 && groups.find((g) => g.id === filter)?.is_active ? filter : 0); setDlg({ kind: "create" }); }}>
+            مورد جدید
+          </Button>
+        )}
+      </div>
+      <ErrorAlert error={error} />
+      {loading && !data ? <Loading /> : rows && rows.length === 0 ? <Empty /> : rows && (
+        <TableContainer component={Paper} variant="outlined">
+          <Table size="small">
+            <TableHead><TableRow><TableCell>نام</TableCell><TableCell>گروه</TableCell>{manage && <><TableCell>دفعات استفاده</TableCell><TableCell>وضعیت</TableCell><TableCell /></>}</TableRow></TableHead>
+            <TableBody>
+              {rows.map((i) => (
+                <TableRow key={i.id} hover>
+                  <TableCell>{i.name}</TableCell>
+                  <TableCell>{groupName(i.group_id)}</TableCell>
+                  {manage && (
+                    <>
+                      <TableCell>{toPersianDigits(String(i.usage_count ?? 0))}</TableCell>
+                      <TableCell><StatusChip active={i.is_active} /></TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        <Tooltip title="تغییر نام"><IconButton aria-label={`تغییر نام ${i.name}`} onClick={() => { setName(i.name); setDlg({ kind: "rename", item: i }); }}><EditIcon fontSize="small" /></IconButton></Tooltip>
+                        <Tooltip title={i.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}><IconButton aria-label={`${i.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"} ${i.name}`} onClick={() => setDlg({ kind: "toggle", item: i })}><PowerIcon fontSize="small" /></IconButton></Tooltip>
+                        {i.usage_count === 0 && <Tooltip title="حذف"><IconButton aria-label={`حذف ${i.name}`} onClick={() => setDlg({ kind: "delete", item: i })}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+                      </TableCell>
+                    </>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+
+      <FormDialog open={dlg?.kind === "create" || dlg?.kind === "rename"} title={dlg?.kind === "rename" ? "تغییر نام" : "مورد جدید"}
+        onClose={close} submitDisabled={!name.trim()} resetKey={`${name}|${groupId}`}
+        onSubmit={() => run(dlg?.kind === "rename" ? tagListsApi.rename(list, dlg.item.id, name) : tagListsApi.create(list, { name, group_id: groupId || null }))}>
+        {dlg?.kind === "rename" && !!item?.usage_count && (
+          <Alert severity="warning">
+            این مورد {toPersianDigits(String(item.usage_count))} بار استفاده شده و نام جدید در گزارش‌های قبلی هم نمایش داده می‌شود. فقط برای اصلاح نگارش تغییر دهید؛ اگر معنا عوض می‌شود، مورد جدید بسازید و این را غیرفعال کنید.
+          </Alert>
+        )}
+        <TextField label="نام" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_NAME } }} />
+        {dlg?.kind === "create" && (
+          <TextField select label="گروه" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} helperText="پس از ساخت قابل تغییر نیست.">
+            <MenuItem value={0}>{ALL_GROUPS}</MenuItem>
+            {groups.filter((g) => g.is_active).map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+          </TextField>
+        )}
+      </FormDialog>
+
+      <ConfirmDialog open={dlg?.kind === "toggle"} onClose={close} danger={!!item?.is_active}
+        title={item?.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}
+        text={item ? `«${item.name}» ${item.is_active ? "غیرفعال" : "فعال"} شود؟ گزارش‌های قبلی تغییر نمی‌کنند.` : ""}
+        onConfirm={async () => { if (item) await run(tagListsApi.setActive(list, item.id, !item.is_active)); }} />
+
+      <ConfirmDialog open={dlg?.kind === "delete"} onClose={close} danger title="حذف" confirmLabel="حذف"
+        text={item ? `«${item.name}» برای همیشه حذف شود؟` : ""}
+        onConfirm={async () => { if (item) await run(tagListsApi.remove(list, item.id)); }} />
+    </>
+  );
+}
