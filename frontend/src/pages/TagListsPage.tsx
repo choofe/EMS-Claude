@@ -40,6 +40,7 @@ export function TagListsPage() {
 function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
   const { user } = useAuth();
   const manage = isManagement(user);
+  const grouped = list === "failure-types"; // restore actions are common to every group (the API could scope them; the rule does not)
   const [dlg, setDlg] = useState<Dlg>(null);
   const [name, setName] = useState("");
   const [groupId, setGroupId] = useState(0); // 0 = usable in every group
@@ -56,11 +57,11 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
   return (
     <>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
-        <TextField select size="small" label="نمایش" value={filter} onChange={(e) => setFilter(Number(e.target.value))} sx={{ minWidth: 200 }}>
+        {grouped && <TextField select size="small" label="نمایش" value={filter} onChange={(e) => setFilter(Number(e.target.value))} sx={{ minWidth: 200 }}>
           <MenuItem value={-1}>همهٔ موارد</MenuItem>
           <MenuItem value={0}>فقط مشترک</MenuItem>
           {groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
-        </TextField>
+        </TextField>}
         {manage && (
           <Button variant="contained" startIcon={<AddIcon />} onClick={() => { setName(""); setGroupId(filter > 0 && groups.find((g) => g.id === filter)?.is_active ? filter : 0); setDlg({ kind: "create" }); }}>
             مورد جدید
@@ -71,12 +72,12 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
       {loading && !data ? <Loading /> : rows && rows.length === 0 ? <Empty /> : rows && (
         <TableContainer component={Paper} variant="outlined">
           <Table size="small">
-            <TableHead><TableRow><TableCell>نام</TableCell><TableCell>گروه</TableCell>{manage && <><TableCell>دفعات استفاده</TableCell><TableCell>وضعیت</TableCell><TableCell /></>}</TableRow></TableHead>
+            <TableHead><TableRow><TableCell>نام</TableCell>{grouped && <TableCell>گروه</TableCell>}{manage && <><TableCell>دفعات استفاده</TableCell><TableCell>وضعیت</TableCell><TableCell /></>}</TableRow></TableHead>
             <TableBody>
               {rows.map((i) => (
                 <TableRow key={i.id} hover>
                   <TableCell>{i.name}</TableCell>
-                  <TableCell>{groupName(i.group_id)}</TableCell>
+                  {grouped && <TableCell>{groupName(i.group_id)}</TableCell>}
                   {manage && (
                     <>
                       <TableCell>{toPersianDigits(String(i.usage_count ?? 0))}</TableCell>
@@ -104,7 +105,7 @@ function ListSection({ list, groups }: { list: ListName; groups: Group[] }) {
           </Alert>
         )}
         <TextField label="نام" value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_NAME } }} />
-        {dlg?.kind === "create" && (
+        {dlg?.kind === "create" && grouped && (
           <TextField select label="گروه" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} helperText="پس از ساخت قابل تغییر نیست.">
             <MenuItem value={0}>{ALL_GROUPS}</MenuItem>
             {groups.filter((g) => g.is_active).map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}

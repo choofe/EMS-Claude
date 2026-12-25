@@ -69,6 +69,22 @@ describe("lists page", () => {
     await waitFor(() => expect(m.count("POST /restore-actions/1/deactivate")).toBe(1));
   });
 
+  it("creates a restore action for every group, with no group choice", async () => {
+    const m = mockFetch({
+      ...base(),
+      "GET /restore-actions": () => json(200, []),
+      "POST /restore-actions": () => json(201, item(5, "تنظیم مجدد")),
+    });
+    renderApp("/lists");
+    await userEvent.click(await screen.findByRole("tab", { name: "اقدام‌های رفع" }));
+    await userEvent.click(screen.getByRole("button", { name: /مورد جدید/ }));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("نام"), "تنظیم مجدد");
+    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
+    await waitFor(() => expect(m.count("POST /restore-actions")).toBe(1));
+    expect(m.calls.find((c) => c.method === "POST" && c.path === "/restore-actions")!.body).toEqual({ name: "تنظیم مجدد", group_id: null });
+  });
+
   it("is read-only for an AUDITOR", async () => {
     mockFetch(base(makeUser({ role_code: "AUDITOR", username: "aud" })));
     renderApp("/lists");
