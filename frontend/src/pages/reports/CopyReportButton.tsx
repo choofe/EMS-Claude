@@ -12,7 +12,6 @@ export function CopyReportButton({ report }: { report: ReportDetail }) {
   const [result, setResult] = useState<boolean | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const text = reportText(report, people);
-  const others = report.participants.some((p) => !p.is_me);
   return (
     <>
       <Button variant="outlined" size="small" startIcon={<CopyIcon />} onClick={() => { setPeople(false); setResult(null); setOpen(true); }}>کپی متن</Button>
@@ -23,7 +22,6 @@ export function CopyReportButton({ report }: { report: ReportDetail }) {
             <FormControlLabel control={<Checkbox checked={people} onChange={(e) => { setPeople(e.target.checked); setResult(null); }} />}
               label={report.participants_complete ? "نام افراد و ساعت کار هم باشد" : "ساعت کار من هم باشد"} />
           )}
-          {people && others && <Alert severity="warning" sx={{ mb: 1 }}>نام و ساعت همکاران هم در متن است و هر جا بفرستید دیده می‌شود.</Alert>}
           <TextField multiline fullWidth minRows={6} value={text} inputRef={field} slotProps={{ htmlInput: { readOnly: true, "aria-label": "متن گزارش" } }} />
           {result !== null && (
             <Alert severity={result ? "success" : "info"} sx={{ mt: 1 }}>{result ? "کپی شد." : "کپی خودکار انجام نشد؛ متن انتخاب شده را دستی کپی کنید."}</Alert>

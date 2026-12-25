@@ -62,7 +62,7 @@ The detail also has `can_mark_followup`. `GET /reports?followup_pending=true` li
 
 ## Extras (redesign-report-extras)
 
-- **Copy text** (report page): a preview of the fixed-format text, built only from the detail answer this viewer got. Names and time are off by default; a viewer with partial labor gets only his own row. A warning shows when colleagues' rows are included: the text leaves the system's access control.
+- **Copy text** (report page): a preview of the fixed-format text, built only from the detail answer this viewer got. Names and time are off by default; a viewer with partial labor gets only his own row. No warning is shown (Supervisor, 2026-12-25): hours are not confidential, they are just not published unless needed, as in this text.
 - The detail answer has `failure` (`role`, `causes`, `actions`) for a report attached to a stop. Chips are scoped by the episode's frozen group (empty for a viewer outside it); actions only for `RESTORE`/`INSTANT`.
 - **Help** beside «وضعیت تجهیز بعد از این کار»: a text table of the four situations (to be replaced by the Supervisor's infographic).
 - **Colours**: the report type is a chip in a theme colour per built-in kind; generic types are neutral.

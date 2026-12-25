@@ -34,14 +34,12 @@ describe("report text", () => {
     expect(text).not.toContain("امید");
   });
 
-  it("the dialog starts without people, warns about colleagues and copies what it shows", async () => {
+  it("the dialog starts without people and copies what it shows", async () => {
     const user = userEvent.setup();
     const write = vi.spyOn(navigator.clipboard, "writeText");
     render(<CopyReportButton report={base} />);
     await user.click(screen.getByRole("button", { name: "کپی متن" }));
-    expect(screen.queryByText(/نام و ساعت همکاران/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox"));
-    expect(screen.getByText(/نام و ساعت همکاران/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "کپی" }));
     expect(write).toHaveBeenCalledWith(reportText(base, true));
     expect(await screen.findByText("کپی شد.")).toBeInTheDocument();
