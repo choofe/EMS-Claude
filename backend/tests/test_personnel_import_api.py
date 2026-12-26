@@ -121,7 +121,9 @@ async def test_commit_creates_people_without_profile_and_audits_without_mobile(a
     audit = (await db.execute(select(m.AuditLog).where(m.AuditLog.action == "personnel.import"))).scalars().one()
     assert audit.actor_id == world.boss.id and audit.entity_id == batch.id
     assert audit.metadata_json["created"] == 2 and audit.metadata_json["rejected"] == 1
-    assert "912" not in json.dumps(audit.metadata_json)
+    # the file hash is random hex (an xlsx carries its creation time) and may contain "912" by chance
+    assert audit.metadata_json["file_sha256"] == sha(data)
+    assert "912" not in json.dumps({k: v for k, v in audit.metadata_json.items() if k != "file_sha256"})
 
 
 async def test_import_creates_the_same_person_as_create_person(api, world, db):
