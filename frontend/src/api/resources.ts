@@ -1,6 +1,6 @@
 import { request } from "./http";
 import type {
-  ManagedTagItem, TagItem, FailureState, Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+  ManagedTagItem, MergeCandidate, Part, SimilarPart, Unit, TagItem, FailureState, Candidate, EpisodeSummary, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -90,6 +90,25 @@ export const tagListsApi = {
   setActive: (name: ListName, id: number, active: boolean) =>
     request<ManagedTagItem>(`/${name}/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
   remove: (name: ListName, id: number) => request<void>(`/${name}/${id}`, { method: "DELETE" }),
+};
+
+/** Units and consumable parts (docs/management-api.md). */
+export const unitsApi = {
+  list: (include_inactive: boolean) => request<Unit[]>("/units", { query: { include_inactive } }),
+  create: (name: string) => request<Unit>("/units", { method: "POST", body: { name } }),
+  rename: (id: number, name: string) => request<Unit>(`/units/${id}`, { method: "PATCH", body: { name } }),
+  setActive: (id: number, active: boolean) => request<Unit>(`/units/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  remove: (id: number) => request<void>(`/units/${id}`, { method: "DELETE" }),
+};
+export const partsApi = {
+  list: (include_inactive: boolean) => request<Part[]>("/parts", { query: { include_inactive } }),
+  similar: (name: string) => request<SimilarPart[]>("/parts/similar", { query: { name } }),
+  mergePreview: (name: string) => request<MergeCandidate[]>("/parts/merge-preview", { query: { name } }),
+  create: (body: { name: string; unit_id: number; group_id: number | null; merge_part_ids?: number[] }) =>
+    request<Part>("/parts", { method: "POST", body }),
+  update: (id: number, body: { name?: string; unit_id?: number }) => request<Part>(`/parts/${id}`, { method: "PATCH", body }),
+  setActive: (id: number, active: boolean) => request<Part>(`/parts/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  remove: (id: number) => request<void>(`/parts/${id}`, { method: "DELETE" }),
 };
 
 export const settingsApi = {

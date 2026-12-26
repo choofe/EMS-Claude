@@ -11,11 +11,15 @@ import { ConfirmDialog, Empty, ErrorAlert, FormDialog, Loading, PageHeader, Stat
 import { isManagement } from "../lib/access";
 import { toPersianDigits } from "../lib/dates";
 import { useLoad } from "../lib/useLoad";
+import { PartsSection } from "./lists/PartsSection";
+import { UnitsSection } from "./lists/UnitsSection";
 
 const LISTS: { name: ListName; label: string }[] = [
   { name: "failure-types", label: "انواع خرابی" },
   { name: "restore-actions", label: "اقدام‌های رفع" },
 ];
+type Tabbed = ListName | "parts" | "units";
+const TABS: { name: Tabbed; label: string }[] = [...LISTS, { name: "parts", label: "قطعات" }, { name: "units", label: "واحدها" }];
 const MAX_NAME = 50; // the server's limit for a list item name
 const ALL_GROUPS = "همهٔ گروه‌ها";
 const INACTIVE_GROUP = "گروه غیرفعال";
@@ -24,18 +28,20 @@ type Dlg = null | { kind: "create" } | { kind: "rename" | "toggle" | "delete"; i
 
 export function TagListsPage() {
   const { user } = useAuth();
-  const expert = user?.role_code === "EXPERT"; // failure types only: restore actions are not his to manage
-  const [list, setList] = useState<ListName>("failure-types");
+  const expert = user?.role_code === "EXPERT"; // failure types and parts only: restore actions and units are not his
+  const [list, setList] = useState<Tabbed>("failure-types");
   const groups = useLoad(() => groupsApi.list({ limit: 100, offset: 0, include_inactive: true }), []);
   return (
     <>
       <PageHeader title="فهرست‌ها" />
-      {!expert && <Tabs value={list} onChange={(_, v: ListName) => setList(v)} sx={{ mb: 2 }}>
-        {LISTS.map((l) => <Tab key={l.name} value={l.name} label={l.label} />)}
-      </Tabs>}
+      <Tabs value={list} onChange={(_, v: Tabbed) => setList(v)} sx={{ mb: 2 }} variant="scrollable" allowScrollButtonsMobile>
+        {TABS.filter((t) => !expert || t.name === "failure-types" || t.name === "parts").map((t) => <Tab key={t.name} value={t.name} label={t.label} />)}
+      </Tabs>
       <ErrorAlert error={groups.error} />
-      {/* keyed: rows of one list must never show under the other tab while it loads */}
-      <ListSection key={list} list={list} groups={groups.data?.items ?? []} />
+      {/* keyed: rows of one list must never show under another tab while it loads */}
+      {list === "parts" ? <PartsSection groups={groups.data?.items ?? []} />
+        : list === "units" ? <UnitsSection />
+        : <ListSection key={list} list={list} groups={groups.data?.items ?? []} />}
     </>
   );
 }

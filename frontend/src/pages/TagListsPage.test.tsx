@@ -94,7 +94,7 @@ describe("lists page", () => {
     renderApp("/lists");
     expect(await screen.findByRole("button", { name: "تغییر نام صدای موتور" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "تغییر نام قطعی برق" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["انواع خرابی", "قطعات"]);
     await userEvent.click(screen.getByRole("button", { name: /مورد جدید/ }));
     await userEvent.type(screen.getByLabelText("نام"), "لرزش");
     await userEvent.click(screen.getByRole("combobox", { name: "گروه" }));
