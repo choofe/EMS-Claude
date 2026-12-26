@@ -22,7 +22,7 @@ from app.core.errors import DomainError
 from app.core.permissions import Capability as C, Principal, Scope
 from app.models import Equipment, Group, Report, ReportParticipant, ReportType, User
 from app.models.failure_episode import FailureEpisode
-from app.services import episode_tags
+from app.services import episode_tags, report_parts
 from app.services.queries import LIKE_ESCAPE, contains_pattern
 from app.services.report_columns import SORTABLE, can_sort_by
 
@@ -168,7 +168,8 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
     rows = list((await db.execute(_loaded(select(Report).where(*where).order_by(*order).limit(limit + 1)))).scalars())
     page, has_more = rows[:limit], len(rows) > limit
     parts = await _participants(db, [r.id for r in page])
-    out = {"items": [_item(principal, r, parts[r.id]) for r in page], "next_cursor": None,
+    lines = await report_parts.read_lines(db, [r.id for r in page])
+    out = {"items": [{**_item(principal, r, parts[r.id]), "part_lines": lines[r.id]} for r in page], "next_cursor": None,
            "other_group_reports_may_exist": False}
     if has_more:
         out["next_cursor"] = _encode_cursor(getattr(page[-1], sort_by), page[-1].id)
@@ -215,4 +216,5 @@ async def get_report(db: AsyncSession, principal: Principal, report_id: int) -> 
             "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes,
                               "is_me": p.user_id == principal.user_id} for p in sorted(shown, key=lambda p: names[p.user_id])],
             "participants_complete": full, "failure": await _failure(db, principal, r),
-            "can_mark_followup": r.followup_requested and can_mark_followup(principal, r.group_id)}
+            "can_mark_followup": r.followup_requested and can_mark_followup(principal, r.group_id),
+            "part_lines": (await report_parts.read_lines(db, [r.id]))[r.id]}

@@ -56,18 +56,23 @@ Out-of-scope objects answer exactly like missing ones (`404`, same body) — no 
 See `docs/report-creation.md`, section «Failure causes and restore actions». Endpoints `/failure-types` and `/restore-actions` (read: every role; write: `MANAGEMENT`, and for `/failure-types` also an EXPERT on the items of their own groups: all-groups items are `403`, other groups' items `404`; a name is unique inside a group and against the all-groups items, so two groups may each use it (migration `a3f7c1d9b265`); `include_inactive` and `usage_count` apply to the items the caller may write). The two GET endpoints are the exception to the `{items, total, limit, offset}` list shape: they return a plain, unpaginated JSON array (the lists are small), so clients must not expect an `items` field.
 
 ## Units and consumable parts (redesign-parts-lists)
-Migration `b4d8e2f6a931`. No stock, price or purchasing data. Report lines that use these lists come in `redesign-parts-lines`.
+Migration `b4d8e2f6a931`. No stock, price or purchasing data. Report lines that use these lists: `redesign-parts-lines` (`docs/report-creation.md`), migration `c1e5f7a9d360`.
 
 | Endpoint | Who |
 |---|---|
 | `GET /units` | every role; `include_inactive` and `usage_count` only for `MANAGEMENT` |
 | `POST /units`, `PATCH`/`DELETE /units/{id}`, `POST /units/{id}/(de)activate` | `MANAGEMENT` |
 | `GET /parts?group_id=&source=all\|group\|general&q=&include_inactive=` | every role: general parts plus own groups (`MANAGEMENT`, `AUDITOR`: all) |
+| `GET /parts/merge-preview?name=` | `MANAGEMENT`; the group parts of this name with `usage_count` (report lines); `part_name_taken` if a general part already has it |
 | `GET /parts/similar?name=` | `parts.edit`; searches the general list and EVERY group (up to 10); returns only `name`, `group_id`, `group_code`, `unit_name`, `is_active` |
 | `POST /parts` (`name`, `unit_id`, `group_id` null = general) | `MANAGEMENT`; `EXPERT` for own groups and the general list |
 | `PATCH /parts/{id}` (`name`, `unit_id`), `DELETE`, `POST /parts/{id}/(de)activate` | `MANAGEMENT`; `EXPERT` own groups only (general `403`, other groups `404`) |
 
 Rules: a part name (at most 80) is unique inside a group and among general parts, and a group part never repeats a general name or the reverse (`part_name_taken`); two groups may share a name; a part never changes group. A unit (at most 30) that any part references cannot be renamed or deleted (`unit_in_use`), only deactivated; an inactive unit cannot be chosen (`unit_inactive`). Like the other list endpoints, the two `GET`s return plain arrays. The downgrade refuses while either list has entries.
+
+A part used on a report line cannot be deleted (`part_in_use`), only deactivated; units count report lines as references too, and `usage_count` of a unit includes them.
+
+**Merge into general (`MANAGEMENT`).** `POST /parts` with `group_id` null and a name that group parts have answers `part_merge_required`. Show the preview, then send the same request with `merge_part_ids` = exactly the previewed ids; any difference answers `part_merge_stale` (preview again). In one transaction the general part is created, the report lines of those parts move to it (each line keeps its own unit), the group parts are deleted (inactive ones too) and `part.merge` is audited. Irreversible. «سایر» lines are not moved; a draft holding a deleted part must pick again. Renaming an existing general part to a group part's name is still refused.
 
 ## Notes for later phases
 * Phase 6 report creation must take a SHARE lock on the report-type row (and on the equipment's group) before inserting, mirroring

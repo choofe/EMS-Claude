@@ -93,7 +93,18 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 - **Group rule after a move.** A group item is accepted only when its group equals BOTH the group frozen on the episode and the equipment's current group; after a management move of stopped equipment only all-groups items qualify (no cross-group reference is created).
 - **Deployment requirement:** like `Rb`, never run an older instance against a database this version has used (an old writer would accept a FAILURE report without chips). Conversely, an `Rb`-contract caller gets `422` on opening, restoring and instant fixes until it sends chips; the shipped web form cannot file a FAILURE report before `redesign-form` anyway, so do not deploy for real use before that letter. The downgrade also refuses while a list was changed by MANAGEMENT.
 
+## Part lines (`redesign-parts-lines`)
+`POST /reports` takes `part_lines` (at most 30): `part_id` OR `other_name` («سایر», at most 80), `unit_id`, `quantity` (> 0, at most 1,000,000, up to 2 decimals), `note` (at most 200). Stored in `report_parts` in the order sent.
+
+- Allowed on every kind except `TOPIC`, generic types included, never on a «فقط اعلام توقف» report (`part_lines_not_allowed`). On `MATERIAL_REQUEST` they mean «needed», not consumption. No stock, price or purchasing.
+- Usable parts: general ones and those of the report's group (`part_not_found`), active (`part_inactive`), each once per report (`part_duplicate`).
+- `unit_id` is always sent. For a list part it must equal the part's unit (`part_unit_changed`), so a quantity typed against another unit is never stored; for «سایر» it must be an active unit.
+- Lines keep their unit when the part's unit changes. Statistics must group by part AND unit.
+- Read: `part_lines` in the report detail and in `GET /reports` (also the equipment history), restricted rows included. The stop screens return `null`.
+- Drafts keep `part_lines` as typed (`quantity` is text).
+
 ## Numbering and concurrency
+Part lines lock their parts, then the units of «سایر» lines (`FOR SHARE`, id order), before the sequence; a delete or merge of a part therefore waits for the report, or the report finds the part gone.
 One transaction, fixed lock order: equipment (`FOR SHARE`; `FOR UPDATE` for `FAILURE` reports) → report type (`FOR SHARE`, so a concurrent `is_failure` freeze serialises with us) → group (`FOR SHARE`, general reports only) → draft (`FOR UPDATE`) → `report_sequences` (`INSERT … ON CONFLICT DO NOTHING`, then `UPDATE … SET last_number = last_number+1 RETURNING`) → inserts → audit → commit.
 The sequence row lock is taken last and released at commit, so concurrent creators queue on it, numbers are unique, and a failed creation rolls the counter back (**no gaps from failures**). `UNIQUE(report_number)` is the last line of defence. Format `YY-GROUPCODE-NNN`, YY = Jalali year of `created_at` (Asia/Tehran), frozen in `report_jalali_year`.
 `created_at` is set once by the service at INSERT; no endpoint can change it.

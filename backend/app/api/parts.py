@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_capability
 from app.core.permissions import Capability as C, Principal
 from app.db.session import get_db
-from app.schemas.parts import PartCreate, PartOut, PartUpdate, SimilarPartOut, UnitIn, UnitOut
+from app.schemas.parts import MergeCandidateOut, PartCreate, PartOut, PartUpdate, SimilarPartOut, UnitIn, UnitOut
 from app.services import parts
 
 units_router = APIRouter(prefix="/units", tags=["units"])
@@ -62,9 +62,15 @@ async def similar(name: str = Query(max_length=200), _: Principal = Depends(_edi
     return await parts.similar_parts(db, name)
 
 
+@parts_router.get("/merge-preview", response_model=list[MergeCandidateOut])
+async def merge_preview(name: str = Query(max_length=200), actor: Principal = Depends(_edit), db: AsyncSession = Depends(get_db)):
+    return await parts.merge_preview(db, actor, name)
+
+
 @parts_router.post("", response_model=PartOut, status_code=201)
 async def create_part(body: PartCreate, actor: Principal = Depends(_edit), db: AsyncSession = Depends(get_db)):
-    return await parts.create_part(db, actor=actor, name=body.name, unit_id=body.unit_id, group_id=body.group_id)
+    return await parts.create_part(db, actor=actor, name=body.name, unit_id=body.unit_id, group_id=body.group_id,
+                                   merge_part_ids=body.merge_part_ids)
 
 
 @parts_router.patch("/{part_id}", response_model=PartOut)

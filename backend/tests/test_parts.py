@@ -52,7 +52,7 @@ async def test_name_rules_between_groups_and_general(api, world, unit):
     assert (await add(api, unit, "کنتاکتور", world.elv)).status_code == 201
     assert (await add(api, unit, "کنتاکتور", world.door)).status_code == 201  # two groups may share a name
     assert (await add(api, unit, "كنتاكتور", world.elv)).json()["detail"] == "part_name_taken"  # Arabic kaf
-    assert (await add(api, unit, "کنتاکتور")).json()["detail"] == "part_name_taken"  # general repeats no group name
+    assert (await add(api, unit, "کنتاکتور")).json()["detail"] == "part_merge_required"  # MANAGEMENT must confirm a merge
     assert (await add(api, unit, "فیوز")).status_code == 201
     assert (await add(api, unit, "فیوز", world.door)).json()["detail"] == "part_name_taken"
     other = (await add(api, unit, "رله", world.elv)).json()["id"]

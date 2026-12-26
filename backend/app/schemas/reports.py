@@ -7,7 +7,9 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.models.parts import MAX_PART_LINES
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
+from app.schemas.parts import PartLineIn, PartLineOut
 
 MAX_DESCRIPTION_LENGTH = 5000
 MAX_PARTICIPANTS = 30
@@ -43,6 +45,7 @@ class ReportCreate(_Request):
     time_unknown: bool = False  # date-only report (MONITORING only): only the date of event_datetime counts, see report_timing
     description: str = Field(max_length=MAX_DESCRIPTION_LENGTH * 2)  # real limit enforced after trimming
     participants: list[ParticipantIn] = Field(default_factory=list, max_length=MAX_PARTICIPANTS)
+    part_lines: list[PartLineIn] = Field(default_factory=list, max_length=MAX_PART_LINES)
     draft_id: int | None = None
     # Built-in FAILURE kind only (redesign Rb): exactly one outcome, and the open episode the form saw (null = none open);
     # the server reads the real state itself and answers 409 failure_state_changed when they differ. Rejected for other kinds.
@@ -83,6 +86,7 @@ class ReportCreated(BaseModel):
     time_unknown: bool = False
     description: str
     participants: list[ParticipantOut]
+    part_lines: list[PartLineOut] = Field(default_factory=list)
     episode_id: int | None = None  # failure episode this FAILURE report belongs to
     episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT
     followup_requested: bool = False
@@ -96,6 +100,14 @@ class DraftParticipant(_Request):
     # (e.g. no equipment chosen yet). Purely cosmetic and never trusted: submit uses user_id only.
     name: str | None = Field(default=None, max_length=128)
     minutes: int = Field(default=0, ge=0, le=MAX_PARTICIPANT_MINUTES)
+
+
+class DraftPartLine(_Request):
+    part_id: int | None = None
+    other_name: str | None = Field(default=None, max_length=200)
+    unit_id: int | None = None
+    quantity: str | None = Field(default=None, max_length=16)  # as typed
+    note: str | None = Field(default=None, max_length=400)
 
 
 class DraftPayload(_Request):
@@ -121,6 +133,7 @@ class DraftPayload(_Request):
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
     needs_followup: bool = False
+    part_lines: list[DraftPartLine] = Field(default_factory=list, max_length=MAX_PART_LINES)
 
 
 class DraftCreate(_Request):

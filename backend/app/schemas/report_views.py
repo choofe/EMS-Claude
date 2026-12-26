@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from app.schemas.episodes import EpisodeChipOut
+from app.schemas.parts import PartLineOut
 
 
 class GroupRef(BaseModel):
@@ -59,6 +60,8 @@ class ReportListItem(BaseModel):
     total_minutes: int | None  # only where the viewer may see ALL labor rows of this report
     people_count: int | None
     followup: FollowupOut | None = None  # None: this report does not ask for follow-up
+    # Filled by the list (also the equipment history) and the detail, restricted rows too; None where not provided.
+    part_lines: list[PartLineOut] | None = None
 
 
 class ReportListOut(BaseModel):

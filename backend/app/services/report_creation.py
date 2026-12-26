@@ -3,7 +3,7 @@ Report creation (Phase 6; spec s.14-17, Phase 0 decisions #4/#6, 2026-09-27 snap
 
 ONE transaction does everything, in a fixed lock order so concurrent creators can never deadlock:
   equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> [open episode FOR UPDATE, then the list items of its chips FOR SHARE in id order; FAILURE reports] -> report_sequences row
-  (the UPDATE ... RETURNING) -> inserts -> audit -> commit.
+  (the UPDATE ... RETURNING; part lines lock their parts and units just before it, see `report_parts`) -> inserts -> audit -> commit.
 The sequence row is taken last and held only until commit, so numbers are unique and gap-free: a failed
 creation rolls the counter back with everything else.
 
@@ -33,6 +33,7 @@ from app.core.scoping import apply_equipment_scope, apply_group_scope
 from app.models.equipment import Equipment
 from app.models.favorite_person import FavoritePerson, UserReportPreference
 from app.models.group import Group
+from app.models.parts import ReportPart
 from app.models.report import Report
 from app.models.report_draft import ReportDraft
 from app.models.report_participant import ReportParticipant
@@ -42,7 +43,7 @@ from app.models.user import User
 from app.models.user_group import UserGroup
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, ReportCreate
-from app.services import failure_episodes
+from app.services import failure_episodes, report_parts
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
 from app.services.queries import LIKE_ESCAPE, contains_pattern
@@ -244,6 +245,7 @@ async def _existing_by_key(db: AsyncSession, principal: Principal, key: str | No
         "event_datetime": report.event_datetime, "created_at": report.created_at,
         "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": u, "full_name": n, "minutes": m} for u, n, m in rows],
+        "part_lines": (await report_parts.read_lines(db, [report.id]))[report.id],
         "episode_id": report.episode_id, "episode_role": report.episode_role, "followup_requested": report.followup_requested, "already_created": True,
     }
 
@@ -318,6 +320,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("followup_not_allowed", 422)
     followup = rtype.followup_mode == "REQUIRED" or body.needs_followup
 
+    # No lines on a topic, nor on a report that only announces a stop. On a material request they mean «needed».
+    if body.part_lines and (rtype.kind == "TOPIC" or body.stop_notice_only):
+        raise DomainError("part_lines_not_allowed", 422)
+
     user_ids = [p.user_id for p in body.participants]
     if len(set(user_ids)) != len(user_ids):
         raise DomainError("participant_duplicate", 422)
@@ -354,6 +360,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                                                    causes=body.failure_causes, actions=body.restore_actions,
                                                    notice_only=body.stop_notice_only,
                                                    stop_started=body.stop_started_at.astimezone(timezone.utc) if body.stop_started_at else None)
+    lines = await report_parts.plan_lines(db, body.part_lines, group_id=group.id)
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
 
@@ -383,6 +390,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         return await _lost_race_or_conflict(db, principal, body)
     for p in body.participants:
         db.add(ReportParticipant(report_id=report.id, user_id=p.user_id, minutes=p.minutes))
+    for line in lines:
+        db.add(ReportPart(report_id=report.id, **line))
     if plan is not None:
         failure_episodes.audit_plan(db, plan, episode, actor_id=principal.user_id, report_id=report.id)
     add_audit(db, actor_id=principal.user_id, action="report.create", entity_type="report", entity_id=report.id,
@@ -390,7 +399,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                         "group_id": group.id, "report_type_id": rtype.id, "is_general": report.is_general,
                         "labor_mode": rtype.labor_mode, "event_datetime": event.isoformat(),
                         "ended_at": ended.isoformat() if ended else None, "time_unknown": time_unknown,
-                        "participant_count": len(body.participants),
+                        "participant_count": len(body.participants), "part_line_count": len(lines),
                         "total_minutes": sum(p.minutes for p in body.participants),
                         "from_draft": body.draft_id is not None,
                         "episode_id": report.episode_id, "episode_role": report.episode_role,
@@ -403,6 +412,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         return await _lost_race_or_conflict(db, principal, body)
 
     names = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(user_ids)))).all())
+    stored = (await report_parts.read_lines(db, [report.id]))[report.id]
     return {
         "id": report.id, "report_number": report.report_number,
         "equipment_id": equipment.id if equipment else None,
@@ -411,6 +421,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes}
                          for p in body.participants],
+        "part_lines": stored,
         "episode_id": report.episode_id, "episode_role": report.episode_role,
         "followup_requested": report.followup_requested,
         "already_created": False,
