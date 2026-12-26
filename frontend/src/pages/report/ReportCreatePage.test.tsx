@@ -511,6 +511,30 @@ describe("drafts and heartbeat", () => {
     expect(posts(m, "/reports")[1].body).toMatchObject({ draft_id: 1 }); // same draft id on the retry
   });
 
+  it("leaving after only choosing a type keeps nothing to restore", async () => {
+    mockFetch(routes());
+    const first = renderApp("/reports/new");
+    await chooseType("تعمیر خرابی جزئی");
+    await screen.findByLabelText("شرح گزارش");
+    await act(async () => { await new Promise((r) => setTimeout(r, 1800)); });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    first.unmount();
+    renderApp("/reports/new");
+    await screen.findByRole("radiogroup", { name: "نوع گزارش" });
+    expect(screen.queryByText(/بازیابی شد/)).not.toBeInTheDocument();
+  }, 20_000);
+
+  it("drops an empty server draft instead of restoring it", async () => {
+    const empty = draftOf({ payload: { report_type_id: 5, description: null, participants: [{ user_id: 2, minutes: 60 }] } });
+    const m = mockFetch(routes({ "DELETE /reports/drafts/1": () => json(204) }, { drafts: [empty], cfgOver: { default_labor_minutes: 60 } }));
+    renderApp("/reports/new");
+    await screen.findByRole("radiogroup", { name: "نوع گزارش" });
+    expect(m.count("DELETE /reports/drafts/1")).toBe(1);
+    expect(screen.queryByText(/بازیابی شد/)).not.toBeInTheDocument();
+  });
+
   it("discarding the restored draft deletes it on the server and starts clean", async () => {
     const m = mockFetch(routes({ "DELETE /reports/drafts/1": () => json(204) }, { drafts: [draftOf({ payload: { description: "قدیمی" } })] }));
     renderApp("/reports/new");

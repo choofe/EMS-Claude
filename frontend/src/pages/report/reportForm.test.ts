@@ -196,10 +196,16 @@ describe("drafts", () => {
     expect(back.labor[0].name).toBe("کاربر 99");
   });
   it("blank detection ignores the clock-defaulted date", () => {
-    expect(isBlank(emptyState(NOW))).toBe(true);
-    expect(isBlank({ ...emptyState(NOW), description: "x" })).toBe(false);
-    expect(isBlank({ ...emptyState(NOW), typeId: 5 })).toBe(false);
-    expect(isBlank({ ...emptyState(NOW), groupId: 1 })).toBe(true); // an auto-selected group alone is not user input
+    const blank = (p: Partial<FormState> = {}) => isBlank({ ...emptyState(NOW), ...p }, 2, 60);
+    const own = { key: "a", userId: 2, name: "علی", hours: "", minutes: "" };
+    const prefilled = authorRow({ id: 2, full_name: "علی" }, 60);
+    expect(blank()).toBe(true);
+    expect(blank({ typeId: 5, groupId: 1, laborOpened: true, labor: [prefilled] })).toBe(true); // nothing typed
+    expect(blank({ description: "x" })).toBe(false);
+    expect(blank({ labor: [{ ...prefilled, minutes: "30" }] })).toBe(false); // edited minutes
+    expect(blank({ labor: [{ ...own, userId: 3 }] })).toBe(false);
+    expect(blank({ outcome: "STOPPED" })).toBe(false);
+    expect(blank({ endTimeText: "10:00" })).toBe(false);
   });
 });
 
