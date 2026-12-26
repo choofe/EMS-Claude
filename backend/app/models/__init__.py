@@ -16,6 +16,7 @@ from app.models.report_type import ReportType  # noqa: F401
 from app.models.report_sequence import ReportSequence  # noqa: F401
 from app.models.failure_episode import FailureEpisode  # noqa: F401
 from app.models.episode_lists import EpisodeTag, FailureType, RestoreAction  # noqa: F401
+from app.models.parts import Part, Unit  # noqa: F401
 from app.models.report import Report  # noqa: F401
 from app.models.report_participant import ReportParticipant  # noqa: F401
 from app.models.report_draft import ReportDraft  # noqa: F401
@@ -39,6 +40,8 @@ __all__ = [
     "FailureType",
     "RestoreAction",
     "EpisodeTag",
+    "Unit",
+    "Part",
     "Report",
     "ReportParticipant",
     "ReportDraft",

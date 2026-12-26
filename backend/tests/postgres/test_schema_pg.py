@@ -25,7 +25,7 @@ async def test_every_model_has_a_table(db):
     conn = await db.connection()
     tables = await conn.run_sync(lambda sc: set(inspect(sc).get_table_names()))
     assert set(Base.metadata.tables) <= tables
-    assert len(Base.metadata.tables) == 22  # 11 (Phase 2) + refresh_tokens, login_attempts (Phase 3) + equipment_import_batches (Phase 5) + report_drafts (Phase 6) + favorite_people, user_report_preferences (Phase 6d) + personnel_import_batches (Pd) + failure_episodes (Rb) + failure_types, restore_actions, episode_tags (redesign-lists)
+    assert len(Base.metadata.tables) == 24  # 11 (Phase 2) + refresh_tokens, login_attempts (Phase 3) + equipment_import_batches (Phase 5) + report_drafts (Phase 6) + favorite_people, user_report_preferences (Phase 6d) + personnel_import_batches (Pd) + failure_episodes (Rb) + failure_types, restore_actions, episode_tags (redesign-lists) + units, parts (redesign-parts-lists)
 
 
 async def test_seed_roles(db):
