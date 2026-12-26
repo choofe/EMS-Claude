@@ -3,6 +3,7 @@ and the merge of group parts into a new general part. Locks and the migration: t
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 import app.models as m
 from tests import factories as f
@@ -138,3 +139,14 @@ async def test_a_draft_keeps_half_typed_lines(api, world, kit):
     lines = [{"part_id": None, "other_name": "سیم", "unit_id": None, "quantity": "1.", "note": None}]
     r = await api.post("/reports/drafts", "ali", json={"payload": {"part_lines": lines}})
     assert r.status_code == 201 and r.json()["payload"]["part_lines"] == lines
+
+
+async def test_the_database_itself_refuses_a_bad_line(api, db, world, kit):
+    fuse = await kit["part"]("فیوز")
+    rid = (await file(api, world, kit, [])).json()["id"]
+    for bad in ({"part_id": fuse, "other_name": "x", "quantity": 1}, {"part_id": None, "other_name": None, "quantity": 1},
+                {"part_id": fuse, "other_name": None, "quantity": 0}):
+        db.add(m.ReportPart(report_id=rid, position=0, unit_id=kit["unit"], **bad))
+        with pytest.raises(IntegrityError):
+            await db.flush()
+        await db.rollback()
