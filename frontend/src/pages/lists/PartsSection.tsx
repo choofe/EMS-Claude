@@ -18,7 +18,7 @@ const GENERAL = "عمومی";
 const SIMILAR_WAIT_MS = 300;
 
 type Dlg = null | { kind: "create" } | { kind: "edit" | "toggle" | "delete"; part: Part };
-interface Merge { name: string; unitId: number; found: MergeCandidate[] }
+interface Merge { name: string; unitId: number; found: MergeCandidate[]; stale?: boolean }
 
 /** Names close to the typed one, in the general list and every group. A hint only: a failed lookup shows nothing. */
 function useSimilar(name: string | null) {
@@ -61,6 +61,10 @@ export function PartsSection({ groups }: { groups: Group[] }) {
   const targets = ownGroups.filter((g) => g.is_active);
   const groupName = (p: { group_id: number | null; group_code: string | null }) =>
     p.group_id === null ? GENERAL : groups.find((g) => g.id === p.group_id)?.name ?? p.group_code ?? "—";
+  // the server does not name an EXPERT's deactivated groups, but still returns their parts: they stay filterable
+  const unnamed = new Map((parts.data ?? []).filter((p) => expert && mine(p.group_id) && !groups.some((g) => g.id === p.group_id))
+    .map((p) => [p.group_id as number, p.group_code ?? "—"]));
+  const filterGroups = [...ownGroups, ...[...unnamed].map(([id, code]) => ({ id, name: `${code} (غیرفعال)` }))];
   const needle = query.trim().toLocaleLowerCase();
   const rows = parts.data?.filter((p) => (filter === -1 || (p.group_id ?? 0) === filter) && p.name.toLocaleLowerCase().includes(needle));
   const formOpen = dlg?.kind === "create" || dlg?.kind === "edit";
@@ -99,7 +103,10 @@ export function PartsSection({ groups }: { groups: Group[] }) {
       await run(partsApi.create({ name: merge.name, unit_id: merge.unitId, group_id: null, merge_part_ids: merge.found.map((p) => p.id) }));
     } catch (e) {
       // show what exists NOW; the manager confirms again (nothing was merged)
-      if (e instanceof ApiError && e.code === "part_merge_stale") setMerge({ ...merge, found: await partsApi.mergePreview(merge.name) });
+      if (e instanceof ApiError && e.code === "part_merge_stale") {
+        setMerge({ ...merge, stale: true }); // blocks confirming the old list, also when the reload below fails
+        setMerge({ ...merge, found: await partsApi.mergePreview(merge.name), stale: false });
+      }
       throw e;
     }
   }
@@ -110,7 +117,7 @@ export function PartsSection({ groups }: { groups: Group[] }) {
         <TextField select size="small" label="نمایش" value={filter} onChange={(e) => setFilter(Number(e.target.value))} sx={{ minWidth: 200 }}>
           <MenuItem value={-1}>همهٔ قطعات</MenuItem>
           <MenuItem value={0}>فقط عمومی</MenuItem>
-          {ownGroups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
+          {filterGroups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name}</MenuItem>)}
         </TextField>
         <TextField size="small" label="جستجوی نام" value={query} onChange={(e) => setQuery(e.target.value)} />
         {editor && (
@@ -173,7 +180,7 @@ export function PartsSection({ groups }: { groups: Group[] }) {
         {dlg?.kind === "edit" && <Typography variant="body2" color="text.secondary">نام جدید در گزارش‌های قبلی هم دیده می‌شود؛ واحد ردیف‌های قبلی تغییر نمی‌کند.</Typography>}
       </FormDialog>
 
-      <FormDialog open={merge !== null} title="ادغام در فهرست عمومی" submitLabel="ادغام" danger onClose={() => setMerge(null)} onSubmit={confirmMerge}>
+      <FormDialog open={merge !== null} title="ادغام در فهرست عمومی" submitLabel="ادغام" danger submitDisabled={!!merge?.stale} onClose={() => setMerge(null)} onSubmit={confirmMerge}>
         {merge && (
           <>
             <Typography>قطعهٔ عمومی «{merge.name}» با واحد «{unitOptions.find((u) => u.id === merge.unitId)?.name}» ساخته می‌شود و این قطعات گروهی حذف می‌شوند:</Typography>
@@ -182,6 +189,7 @@ export function PartsSection({ groups }: { groups: Group[] }) {
                 {groupName(p)}: {p.name} ({p.unit_name}{p.is_active ? "" : "، غیرفعال"}) — {toPersianDigits(String(p.usage_count))} ردیف گزارش
               </Typography>
             ))}
+            {merge.stale && <Alert severity="error">این فهرست قدیمی است. اگر به‌روز نشد، پنجره را ببندید و دوباره اقدام کنید.</Alert>}
             <Alert severity="warning">ردیف‌های گزارش به قطعهٔ عمومی منتقل می‌شوند و واحد خود را نگه می‌دارند. این کار برگشت‌پذیر نیست.</Alert>
           </>
         )}

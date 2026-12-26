@@ -41,6 +41,30 @@ describe("parts tab", () => {
     expect(screen.queryByRole("tab", { name: "اقدام‌های رفع" })).not.toBeInTheDocument();
   });
 
+  it("keeps an EXPERT's deactivated group in the view filter", async () => {
+    mockFetch({ ...base(makeUser({ role_code: "EXPERT", group_ids: [3, 7] })), "GET /parts": () => json(200, [part(1, "لامپ"), part(8, "بلبرینگ", { group_id: 7, group_code: "OLD" })]) });
+    await open("قطعات");
+    await screen.findByText("بلبرینگ");
+    await choose("نمایش", "OLD (غیرفعال)");
+    expect(screen.queryByText("لامپ")).not.toBeInTheDocument();
+  });
+
+  it("blocks confirming a stale merge preview whose reload failed", async () => {
+    let previews = 0;
+    mockFetch({
+      ...base(),
+      "GET /parts/merge-preview": () => (++previews === 1 ? json(200, [candidate(5, 3)]) : json(500)),
+      "POST /parts": () => json(409, { detail: { code: "part_merge_stale" } }),
+    });
+    await open("قطعات");
+    await newPart("فیوز");
+    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
+    await userEvent.click(await screen.findByRole("button", { name: "ادغام" }));
+    expect(await screen.findByText(/این فهرست قدیمی است/)).toBeInTheDocument();
+    await waitFor(() => expect(previews).toBe(2));
+    expect(screen.getByRole("button", { name: "ادغام" })).toBeDisabled();
+  });
+
   it("gives an AUDITOR no write control", async () => {
     mockFetch(base(makeUser({ role_code: "AUDITOR" })));
     await open("قطعات");
