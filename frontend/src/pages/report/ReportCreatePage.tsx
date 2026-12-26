@@ -527,7 +527,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           )}
 
           {eq && (
-            <StopContext key={`${eq.id}:${openId ?? ""}`} equipmentId={eq.id}
+            <StopContext key={`${eq.id}:${openId ?? ""}`} equipmentId={eq.id} linksRequest={type?.kind === "MATERIAL_REQUEST"}
               onFileFailure={!isFailure(type) && failureType ? () => chooseType(failureType.id) : undefined} />
           )}
 

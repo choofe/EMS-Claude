@@ -104,7 +104,7 @@ def _overlaps(principal: Principal, reports: list[Report]) -> dict[int, list[dic
     if principal.scope(C.LABOR_VIEW) not in (Scope.ALL, Scope.GROUPS):  # USER: nothing, not even on his own reports
         return {r.id: None for r in reports}
     out: dict[int, list[dict]] = {r.id: [] for r in reports}
-    timed = sorted((r for r in reports if r.ended_at is not None and r.episode_role != REQUEST), key=lambda r: r.id)
+    timed = sorted((r for r in reports if r.ended_at is not None), key=lambda r: r.id)
     for i, later in enumerate(timed):
         out[later.id] = [{"id": r.id, "report_number": r.report_number} for r in timed[:i]
                          if _utc(r.event_datetime) < _utc(later.ended_at) and _utc(later.event_datetime) < _utc(r.ended_at)]

@@ -106,9 +106,10 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 ## Material request on a stopped equipment (`redesign-parts-episode`)
 
 * The built-in material request takes an OPTIONAL equipment (migration `d2f6b8a4c571`).
-* If it names an equipment that has an OPEN stop when it is submitted, the backend links it: `episode_id` + `episode_role = REQUEST`. Event start and end are ignored. A request without that equipment never links.
+* If it names an equipment that has an OPEN stop when it is submitted, the backend links it: `episode_id` + `episode_role = REQUEST`. The server dates every material request itself (below). A request without that equipment never links.
+* **Dates**: `event_datetime` of a material request is the server's creation time; `event_datetime`, `ended_at` and `time_unknown` sent by the client are ignored, with or without equipment. A later editing path must not let anyone change it.
 * `expected_episode_id` (optional; the «request part» button of an episode page sends it): if that stop is no longer the open one, `409 failure_state_changed`. On any other report it stays refused.
-* A request is listed under the episode but is NOT a work session: it is not held to the episode's time bounds and is left out of corrections, the restore check, overlap marks and person-minutes. Its report detail has no `failure` block. Code that reasons about the sessions of an episode must skip this role.
+* A request is listed under the episode but is NOT a work session: it is not held to the episode's time bounds and is left out of corrections, the restore check and person-minutes (it has no end, so it takes no part in overlap marks). Its report detail has no `failure` block. Code that reasons about the sessions of an episode must skip this role.
 * The downgrade refuses once any request is linked.
 
 ## Numbering and concurrency

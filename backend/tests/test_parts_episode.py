@@ -28,13 +28,13 @@ async def summary(api, stop, who="boss"):
     return r.json()
 
 
-async def test_a_request_joins_the_open_stop_even_with_an_earlier_event_time(api, db, world, kinds):
+async def test_a_request_joins_the_open_stop_whatever_times_are_sent(api, db, world, kinds):
     stop = await open_stop(api, world, kinds, start_h=4)
     r = await request(api, db, world, event_datetime=ago(30))  # before the stop began: times are ignored
     assert r.status_code == 201, r.text
     assert r.json()["episode_id"] == stop["episode_id"] and r.json()["episode_role"] == "REQUEST"
     out = await summary(api, stop)
-    assert [x["episode_role"] for x in out["reports"]] == ["REQUEST", "OPEN"] and out["is_open"] is True
+    assert [x["episode_role"] for x in out["reports"]] == ["OPEN", "REQUEST"] and out["is_open"] is True
     detail = (await api.get(f"/reports/{r.json()['id']}", "ali")).json()
     assert detail["failure"] is None  # it did nothing to the stop
 
@@ -68,22 +68,30 @@ async def test_an_expected_stop_belongs_only_to_a_request_naming_the_equipment(a
         assert r.status_code == 422 and r.json()["detail"] == "failure_outcome_not_allowed", r.text
 
 
-async def test_a_request_does_not_bound_the_restore_or_mark_overlaps(api, db, world, kinds):
+async def test_the_server_dates_a_material_request(api, db, world):
+    for over in ({"event_datetime": ago(30), "ended_at": ago(29)}, {"event_datetime": ago(-48)}, {"time_unknown": True}):
+        r = await request(api, db, world, **over)
+        assert r.status_code == 201, r.text
+        out = r.json()
+        assert out["event_datetime"] == out["created_at"] and out["ended_at"] is None and out["time_unknown"] is False
+
+
+async def test_a_request_does_not_bound_the_restore(api, db, world, kinds):
     stop = await open_stop(api, world, kinds, start_h=6)
-    req = await request(api, db, world, event_datetime=ago(1), ended_at=ago(0.2))  # ends after the restore below
-    assert req.status_code == 201, req.text
+    assert (await request(api, db, world)).status_code == 201  # dated now, after the end of the restore below
     done = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", expected=stop["episode_id"], start_h=3, end_h=0.5))
     assert done.status_code == 201, done.text
-    assert all(not x["overlaps_with"] for x in (await summary(api, stop))["reports"])
 
 
 async def test_a_request_does_not_block_a_correction(api, db, world, kinds):
     stop = await open_stop(api, world, kinds, start_h=6)
-    assert (await request(api, db, world, event_datetime=ago(30))).status_code == 201
+    assert (await request(api, db, world)).status_code == 201
+    done = await api.post("/reports", "ali", json=fb(world, kinds, "RESTORED", expected=stop["episode_id"], start_h=3, end_h=2))
+    assert done.status_code == 201, done.text
     seen = (await api.get(f"/failure-episodes/{stop['episode_id']}", "boss")).json()
     r = await api.post(f"/failure-episodes/{stop['episode_id']}/corrections", "boss",
-                       json={"expected_updated_at": seen["updated_at"], "reason": "شروع زودتر", "started_at": ago(8)})
-    assert r.status_code == 200, r.text  # the request of 30 hours ago stays outside and does not count
+                       json={"expected_updated_at": seen["updated_at"], "reason": "پایان دقیق‌تر", "ended_at": ago(1)})
+    assert r.status_code == 200, r.text  # the request, dated after the new end, does not count
 
 
 async def test_a_colleagues_request_does_not_hide_the_person_minutes(api, db, world, kinds):

@@ -273,15 +273,19 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     if earlier is not None:
         return earlier
     now = datetime.now(timezone.utc)
-    event = body.event_datetime.astimezone(timezone.utc)
-    if not body.time_unknown and event > now + FUTURE_TOLERANCE:  # a date-only report is checked by its date in resolve_timing
-        raise DomainError("event_in_future", 422)
     description = _clean_description(body.description)
 
     # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
     equipment = group = None
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
+    # A material request is dated by the SERVER (Supervisor, 2026-12-26): whatever times the client sends are ignored.
+    if kind == "MATERIAL_REQUEST":
+        event, sent_end, date_only = now, None, False
+    else:
+        event, sent_end, date_only = body.event_datetime.astimezone(timezone.utc), body.ended_at, body.time_unknown
+    if not date_only and event > now + FUTURE_TOLERANCE:  # a date-only report is checked by its date in resolve_timing
+        raise DomainError("event_in_future", 422)
     if body.equipment_id is not None:
         equipment, group = await _equipment_for_report(db, principal, body.equipment_id, lock=True, exclusive=kind == "FAILURE")
         if body.group_id is not None and body.group_id != group.id:
@@ -307,7 +311,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("labor_required", 422)
 
     event, ended, time_unknown = resolve_timing(
-        rtype, event=event, ended_at=body.ended_at, time_unknown=body.time_unknown, now=now,
+        rtype, event=event, ended_at=sent_end, time_unknown=date_only, now=now,
         minutes_by_user=[(p.user_id, p.minutes) for p in body.participants], future_limit=now + FUTURE_TOLERANCE)
 
     is_failure_kind = rtype.kind == "FAILURE"

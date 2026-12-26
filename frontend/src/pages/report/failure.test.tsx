@@ -252,6 +252,18 @@ describe("around a running stop", () => {
     expect(screen.queryByRole("button", { name: "تغییر به گزارش خرابی" })).not.toBeInTheDocument();
   });
 
+  it("a material request is told that it joins the stop", async () => {
+    const material = rtype({ id: 3, code: "MATERIAL_REQUEST", name_fa: "درخواست متریال", kind: "MATERIAL_REQUEST", is_failure: false, labor_mode: "NONE", equipment_mode: "OPTIONAL", followup_mode: "REQUIRED" });
+    routes({ ...stopped, "GET /report-types": () => json(200, [rtype(), material]) });
+    renderApp("/reports/new");
+    await userEvent.click(await screen.findByRole("radio", { name: /درخواست متریال/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "افزودن تجهیز - اختیاری" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: /^تجهیز/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /ELV-001/ }));
+    expect(await screen.findByText(/به همین توقف وصل می‌شود/)).toBeInTheDocument();
+    expect(screen.queryByText(/به توقف وصل نمی‌شود/)).not.toBeInTheDocument();
+  });
+
   it("opened from a stop, a blank form is a failure report for that equipment", async () => {
     routes(stopped);
     renderApp("/reports/new?stopped_equipment=9");
