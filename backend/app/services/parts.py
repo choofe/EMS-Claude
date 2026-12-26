@@ -267,16 +267,18 @@ async def create_part(db: AsyncSession, *, actor: Principal, name: str, unit_id:
     if merge_part_ids is not None and not manager_general:
         raise DomainError("forbidden", 403)
     found: list[int] = []
+    locked: list[int] = []
     if manager_general:  # lock order: the parts to absorb, then the unit, then the name
         name, key = _clean_part_name(name)
-        await db.execute(_group_parts_named(key).with_for_update())
+        locked = list((await db.execute(_group_parts_named(key).with_for_update())).scalars())
         await _usable_unit(db, unit_id)
         await _lock_name(db, key)
         await _general_name_free(db, key)
         found = list((await db.execute(_group_parts_named(key))).scalars())  # read again under the name lock
         if found and merge_part_ids is None:
             raise DomainError("part_merge_required", 409)
-        if set(found) != set(merge_part_ids or []):
+        # Only locked parts may be absorbed: one renamed away and back in between would be moved and counted unlocked.
+        if set(found) != set(merge_part_ids or []) or not set(found) <= set(locked):
             raise DomainError("part_merge_stale", 409)
     else:
         await _usable_unit(db, unit_id)

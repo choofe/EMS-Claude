@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 import app.models as m
+from app.services import parts
 from tests import factories as f
 from tests.test_report_creation import body
 
@@ -150,3 +151,18 @@ async def test_the_database_itself_refuses_a_bad_line(api, db, world, kit):
         with pytest.raises(IntegrityError):
             await db.flush()
         await db.rollback()
+
+
+async def test_merge_refuses_a_part_it_did_not_lock(api, db, world, kit, monkeypatch):
+    cable = await kit["part"]("سیم", world.elv)
+    original = parts._lock_name
+
+    async def renamed_in_between(session, key):  # the part takes the name only after the locking read
+        row = await session.get(m.Part, cable)
+        row.name = row.name_key = "کابل"
+        await session.flush()
+        await original(session, key)
+
+    monkeypatch.setattr(parts, "_lock_name", renamed_in_between)
+    r = await api.post("/parts", "boss", json={"name": "کابل", "unit_id": kit["unit"], "merge_part_ids": [cable]})
+    assert r.json()["detail"] == "part_merge_stale", r.text

@@ -122,6 +122,7 @@ async def test_commit_creates_people_without_profile_and_audits_without_mobile(a
     assert audit.actor_id == world.boss.id and audit.entity_id == batch.id
     assert audit.metadata_json["created"] == 2 and audit.metadata_json["rejected"] == 1
     # the file hash is random hex (an xlsx carries its creation time) and may contain "912" by chance
+    assert audit.metadata_json["file_sha256"] == sha(data)
     assert "912" not in json.dumps({k: v for k, v in audit.metadata_json.items() if k != "file_sha256"})
 
 
