@@ -59,7 +59,7 @@ Migration `e7c3a9d5b184`. Design record: Handoff, Section 3 «Report redesign».
 Backend only; the form UI comes in `Rd`. Migration `a8d4c1e7f963`. Code: `app/models/failure_episode.py`, `app/services/failure_episodes.py`, hook in `report_creation`.
 
 * **Episode** (`failure_episodes`): one stop of one equipment: `started_at` = start of the session of the opening report, `ended_at` = end of the session of the closing one (NULL while open), `start_entered_at_restore`, `group_id` (snapshot at open). The database allows ONE open episode per equipment (partial unique index `uq_failure_episodes_one_open`) and requires `ended_at > started_at`. Times live only on the episode; their correction by MANAGEMENT is a later letter.
-* **Report link**: `reports.episode_id` + `episode_role` (set by the backend, both or neither, CHECK): `OPEN` (reported stopped, opened it), `SESSION` (work session, still stopped), `RESTORE` (closed an open episode), `INSTANT` (no episode was open; opened and closed by this one report, flagged `start_entered_at_restore`). Only built-in `FAILURE` reports have them; Monitoring never attaches, even on a stopped equipment.
+* **Report link**: `reports.episode_id` + `episode_role` (set by the backend, both or neither, CHECK): `OPEN` (reported stopped, opened it), `SESSION` (work session, still stopped), `RESTORE` (closed an open episode), `INSTANT` (no episode was open; opened and closed by this one report, flagged `start_entered_at_restore`). Those four roles belong to built-in `FAILURE` reports only; Monitoring never attaches, even on a stopped equipment. A material request has its own role, `REQUEST` (below).
 * **Request**: `failure_outcome` (`STOPPED` | `RESTORED`, required for `FAILURE`, `422 failure_outcome_required`; `422 failure_outcome_not_allowed` for other kinds) and `expected_episode_id` (the open episode the form saw, null = none). The server reads the real state under the lock; a different answer is `409 failure_state_changed` (`open_episode_id` in the detail) and nothing is written. `GET /reports/failure-state?equipment_id=` returns the open episode (id, `started_at`, flag; no people or labor) for the equipment the caller may file in.
 * **Rules** (open episode? / outcome → role): no / `RESTORED` → `INSTANT`: end and labor mandatory. no / `STOPPED` → `OPEN`: end and labor mandatory, unless `stop_notice_only` (see below; changed by `redesign-notice`). yes / `STOPPED` → `SESSION`: end and labor mandatory. yes / `RESTORED` → `RESTORE`: end and labor mandatory, end after the episode start (`422 end_before_episode_start`). Missing: `422 ended_at_required`, `422 labor_required`. The report's own session start is always asked; the failure start comes from the open episode. When a report opens an episode, the stop may be recorded as earlier than its work (next section).
 * **No overlap**: a new episode (`OPEN`, `INSTANT`) may not overlap an earlier one of the same equipment (`422 episode_overlap`; touching is allowed).
@@ -102,6 +102,14 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 - Lines keep their unit when the part's unit changes. Statistics must group by part AND unit.
 - Read: `part_lines` in the report detail and in `GET /reports` (also the equipment history), restricted rows included. The stop screens return `null`.
 - Drafts keep `part_lines` as typed (`quantity` is text).
+
+## Material request on a stopped equipment (`redesign-parts-episode`)
+
+* The built-in material request takes an OPTIONAL equipment (migration `d2f6b8a4c571`).
+* If it names an equipment that has an OPEN stop when it is submitted, the backend links it: `episode_id` + `episode_role = REQUEST`. Event start and end are ignored. A request without that equipment never links.
+* `expected_episode_id` (optional; the «request part» button of an episode page sends it): if that stop is no longer the open one, `409 failure_state_changed`. On any other report it stays refused.
+* A request is listed under the episode but is NOT a work session: it is not held to the episode's time bounds and is left out of corrections, the restore check, overlap marks and person-minutes. Its report detail has no `failure` block. Code that reasons about the sessions of an episode must skip this role.
+* The downgrade refuses once any request is linked.
 
 ## Numbering and concurrency
 Part lines lock their parts, then the units of «سایر» lines (`FOR SHARE`, id order), before the sequence; a delete or merge of a part therefore waits for the report, or the report finds the part gone.

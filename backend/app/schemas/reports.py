@@ -87,8 +87,8 @@ class ReportCreated(BaseModel):
     description: str
     participants: list[ParticipantOut]
     part_lines: list[PartLineOut] = Field(default_factory=list)
-    episode_id: int | None = None  # failure episode this FAILURE report belongs to
-    episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT
+    episode_id: int | None = None  # failure episode this report belongs to (FAILURE, or a linked material request)
+    episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT | REQUEST
     followup_requested: bool = False
     already_created: bool = False  # True when the idempotency key matched a report created by an earlier attempt
 

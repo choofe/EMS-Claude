@@ -193,7 +193,7 @@ async def _failure(db: AsyncSession, principal: Principal, r: Report) -> dict | 
     """What this report did to its stop (`episode_role`) and the stop's chips. The chips belong to the EPISODE, so they are
     scoped by the episode's frozen group, which differs from the report's after a move of stopped equipment. Actions are
     given only to the report that restored: an earlier session must not claim them. No times are added here."""
-    if r.episode_id is None:
+    if r.episode_id is None or r.episode_role == "REQUEST":  # a request did nothing to the stop: no status, no chips
         return None
     group_id = (await db.execute(select(FailureEpisode.group_id).where(FailureEpisode.id == r.episode_id))).scalar_one()
     scope = principal.scope(C.REPORT_VIEW)

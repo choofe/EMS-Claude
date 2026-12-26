@@ -33,6 +33,9 @@ from app.services import episode_tags
 from app.services.audit import add_audit
 
 OPEN, SESSION, RESTORE, INSTANT = "OPEN", "SESSION", "RESTORE", "INSTANT"
+# A material request on an open stop (redesign-parts-episode): listed under the episode, but no work session. Every rule
+# that reasons about the sessions of an episode (coverage, latest end, overlap, labor) must leave this role out.
+REQUEST = "REQUEST"
 OUTCOMES = ("STOPPED", "RESTORED")
 
 
@@ -93,7 +96,7 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
         # a report is never thrown out of its episode. Needed since MANAGEMENT can move the start back (redesign-corrections):
         # `ended > episode start` alone no longer proves it. A session without an end counts as its start.
         latest = (await db.execute(select(func.max(func.coalesce(Report.ended_at, Report.event_datetime)))
-                                   .where(Report.episode_id == episode.id))).scalar_one_or_none()
+                                   .where(Report.episode_id == episode.id, Report.episode_role != REQUEST))).scalar_one_or_none()
         if latest is not None:
             latest = latest if latest.tzinfo else latest.replace(tzinfo=timezone.utc)
             if ended < latest:
