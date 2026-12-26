@@ -66,6 +66,22 @@ async def test_a_unit_rename_waits_for_a_part_that_is_taking_the_unit(committed_
         await _cleanup_group(committed_engine)
 
 
+async def test_downgrade_waits_for_a_writer_and_then_refuses(pg_migrated, alembic_cfg, committed_engine):
+    maker = async_sessionmaker(committed_engine, expire_on_commit=False)
+    try:
+        async with maker() as writer:
+            writer.add(m.Unit(name="y", name_key="y"))
+            await writer.flush()
+            task = asyncio.create_task(asyncio.to_thread(command.downgrade, alembic_cfg, PREV))
+            done, _ = await asyncio.wait({task}, timeout=1.5)
+            assert not done
+            await writer.commit()
+        with pytest.raises(RuntimeError, match="units list has entries"):
+            await asyncio.wait_for(task, 10)
+    finally:
+        await _run(pg_migrated, "DELETE FROM units")
+
+
 async def test_downgrade_refuses_while_the_lists_have_entries(pg_migrated, alembic_cfg):
     await _run(pg_migrated, "INSERT INTO units (name, name_key) VALUES ('x', 'x')")
     try:

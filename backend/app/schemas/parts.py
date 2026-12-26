@@ -2,7 +2,7 @@
 """Units and consumable parts (redesign-parts-lists). Requests forbid unknown fields; real name limits are in the service."""
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.admin import Request
 
@@ -25,9 +25,25 @@ class PartCreate(Request):
 
 
 class PartUpdate(Request):
-    """Only the fields present change; the group never does."""
+    """Only the fields present change (an explicit null is refused); the group never does."""
     name: str | None = Field(default=None, max_length=200)
     unit_id: int | None = None
+
+    @field_validator("name", "unit_id")
+    @classmethod
+    def not_null(cls, value):
+        if value is None:
+            raise ValueError("null is not allowed")
+        return value
+
+
+class SimilarPartOut(BaseModel):
+    """What the duplicate check may show from any group: no ids of parts or units, no times."""
+    group_id: int | None
+    group_code: str | None
+    name: str
+    unit_name: str
+    is_active: bool
 
 
 class PartOut(BaseModel):

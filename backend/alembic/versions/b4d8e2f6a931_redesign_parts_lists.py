@@ -53,6 +53,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name == "postgresql":  # no write between the emptiness checks and the drops
+        op.execute("LOCK TABLE parts, units IN ACCESS EXCLUSIVE MODE")
     for table in ("parts", "units"):
         if bind.execute(sa.text(f"SELECT 1 FROM {table} LIMIT 1")).first():
             raise RuntimeError(f"The {table} list has entries; a downgrade would destroy them. Stop here.")

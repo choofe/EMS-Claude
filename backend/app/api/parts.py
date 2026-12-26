@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_capability
 from app.core.permissions import Capability as C, Principal
 from app.db.session import get_db
-from app.schemas.parts import PartCreate, PartOut, PartUpdate, UnitIn, UnitOut
+from app.schemas.parts import PartCreate, PartOut, PartUpdate, SimilarPartOut, UnitIn, UnitOut
 from app.services import parts
 
 units_router = APIRouter(prefix="/units", tags=["units"])
@@ -57,7 +57,7 @@ async def list_parts(group_id: int | None = None, source: Literal["all", "group"
     return await parts.list_parts(db, principal, group_id=group_id, source=source, q=q, include_inactive=include_inactive)
 
 
-@parts_router.get("/similar", response_model=list[PartOut])
+@parts_router.get("/similar", response_model=list[SimilarPartOut])
 async def similar(name: str = Query(max_length=200), _: Principal = Depends(_edit), db: AsyncSession = Depends(get_db)):
     return await parts.similar_parts(db, name)
 

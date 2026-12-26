@@ -116,4 +116,12 @@ async def test_similar_looks_in_every_group(api, world, unit):
     await add(api, unit, "فیوز", world.elv)
     found = (await api.get("/parts/similar?name=کنتاکتور", "exp")).json()
     assert [(p["name"], p["group_code"]) for p in found] == [("کنتاکتور ۲۵ آمپر", "DOOR")]
+    assert set(found[0]) == {"name", "group_id", "group_code", "unit_name", "is_active"}
     assert (await api.get("/parts/similar?name=ک", "exp")).json() == []
+
+
+async def test_an_explicit_null_is_refused(api, world, unit):
+    pid = (await add(api, unit, "فیوز", world.elv)).json()["id"]
+    for body in ({"name": None}, {"unit_id": None}):
+        assert (await api.patch(f"/parts/{pid}", "boss", json=body)).status_code == 422
+    assert (await api.patch(f"/parts/{pid}", "boss", json={})).json()["name"] == "فیوز"

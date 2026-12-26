@@ -61,9 +61,9 @@ Migration `b4d8e2f6a931`. No stock, price or purchasing data. Report lines that 
 | Endpoint | Who |
 |---|---|
 | `GET /units` | every role; `include_inactive` and `usage_count` only for `MANAGEMENT` |
-| `POST`, `PATCH`, `DELETE /units/{id}`, `POST /units/{id}/(de)activate` | `MANAGEMENT` |
+| `POST /units`, `PATCH`/`DELETE /units/{id}`, `POST /units/{id}/(de)activate` | `MANAGEMENT` |
 | `GET /parts?group_id=&source=all\|group\|general&q=&include_inactive=` | every role: general parts plus own groups (`MANAGEMENT`, `AUDITOR`: all) |
-| `GET /parts/similar?name=` | `parts.edit`; searches the general list and EVERY group (up to 10) |
+| `GET /parts/similar?name=` | `parts.edit`; searches the general list and EVERY group (up to 10); returns only `name`, `group_id`, `group_code`, `unit_name`, `is_active` |
 | `POST /parts` (`name`, `unit_id`, `group_id` null = general) | `MANAGEMENT`; `EXPERT` for own groups and the general list |
 | `PATCH /parts/{id}` (`name`, `unit_id`), `DELETE`, `POST /parts/{id}/(de)activate` | `MANAGEMENT`; `EXPERT` own groups only (general `403`, other groups `404`) |
 

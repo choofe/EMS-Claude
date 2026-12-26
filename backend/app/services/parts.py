@@ -88,9 +88,9 @@ async def create_unit(db: AsyncSession, *, actor: Principal, name: str) -> dict:
     db.add(unit)
     await _flush_named(db, "unit_name_taken")
     _audit(db, actor, "unit", "create", unit.id, {"name": name})
+    view = _unit_view(unit, 0)
     await db.commit()
-    await db.refresh(unit)
-    return _unit_view(unit, 0)
+    return view
 
 
 async def rename_unit(db: AsyncSession, *, actor: Principal, unit_id: int, name: str) -> dict:
@@ -103,9 +103,9 @@ async def rename_unit(db: AsyncSession, *, actor: Principal, unit_id: int, name:
         _audit(db, actor, "unit", "rename", unit.id, {"old_name": unit.name, "new_name": new})
         unit.name, unit.name_key = new, key
         await _flush_named(db, "unit_name_taken")
+    view = _unit_view(unit, usage)
     await db.commit()
-    await db.refresh(unit)
-    return _unit_view(unit, usage)
+    return view
 
 
 async def set_unit_active(db: AsyncSession, *, actor: Principal, unit_id: int, active: bool) -> dict:
@@ -113,9 +113,9 @@ async def set_unit_active(db: AsyncSession, *, actor: Principal, unit_id: int, a
     if unit.is_active != active:
         unit.is_active = active
         _audit(db, actor, "unit", "activate" if active else "deactivate", unit.id, {"name": unit.name})
+    view = _unit_view(unit, await _unit_usage(db, unit.id))
     await db.commit()
-    await db.refresh(unit)
-    return _unit_view(unit, await _unit_usage(db, unit.id))
+    return view
 
 
 async def delete_unit(db: AsyncSession, *, actor: Principal, unit_id: int) -> None:
@@ -138,9 +138,13 @@ def _part_view(part: Part, unit_name: str, group_code: str | None) -> dict:
             "unit_id": part.unit_id, "unit_name": unit_name, "is_active": part.is_active, "updated_at": part.updated_at}
 
 
-async def _read_part(db: AsyncSession, part_id: int) -> dict:
+async def _commit_and_view(db: AsyncSession, part_id: int) -> dict:
+    """The answer is read while this transaction still holds the row, and returned only if the commit succeeds."""
+    await db.flush()
     row = (await db.execute(_part_select().where(Part.id == part_id).execution_options(populate_existing=True))).one()
-    return _part_view(*row)
+    view = _part_view(*row)
+    await db.commit()
+    return view
 
 
 async def list_parts(db: AsyncSession, principal: Principal, *, group_id: int | None, source: str,
@@ -213,8 +217,7 @@ async def create_part(db: AsyncSession, *, actor: Principal, name: str, unit_id:
     db.add(part)
     await _flush_named(db, "part_name_taken")
     _audit(db, actor, "part", "create", part.id, {"name": name, "group_id": group_id, "unit_id": unit_id})
-    await db.commit()
-    return await _read_part(db, part.id)
+    return await _commit_and_view(db, part.id)
 
 
 async def _locked_part(db: AsyncSession, actor: Principal, part_id: int) -> Part:
@@ -247,8 +250,7 @@ async def update_part(db: AsyncSession, *, actor: Principal, part_id: int, name:
     if changes:
         await _flush_named(db, "part_name_taken")
         _audit(db, actor, "part", "update", part.id, changes)
-    await db.commit()
-    return await _read_part(db, part_id)
+    return await _commit_and_view(db, part_id)
 
 
 async def set_part_active(db: AsyncSession, *, actor: Principal, part_id: int, active: bool) -> dict:
@@ -256,8 +258,7 @@ async def set_part_active(db: AsyncSession, *, actor: Principal, part_id: int, a
     if part.is_active != active:
         part.is_active = active
         _audit(db, actor, "part", "activate" if active else "deactivate", part.id, {"name": part.name})
-    await db.commit()
-    return await _read_part(db, part_id)
+    return await _commit_and_view(db, part_id)
 
 
 async def delete_part(db: AsyncSession, *, actor: Principal, part_id: int) -> None:
