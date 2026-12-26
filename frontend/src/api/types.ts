@@ -456,3 +456,8 @@ export interface EquipmentFailureState {
   report_count: number;
   closed_count: number;
 }
+
+export interface Unit { id: number; name: string; is_active: boolean; usage_count: number | null } // usage: managers only
+export interface Part { id: number; group_id: number | null; group_code: string | null; name: string; unit_id: number; unit_name: string; is_active: boolean }
+export interface SimilarPart { group_id: number | null; group_code: string | null; name: string; unit_name: string; is_active: boolean }
+export interface MergeCandidate extends Part { usage_count: number } // report lines that would move
