@@ -44,7 +44,7 @@ from app.models.failure_episode import FailureEpisode
 from app.models.report import Report
 from app.models.report_participant import ReportParticipant
 from app.schemas.episodes import EpisodeCorrection
-from app.services import episode_tags
+from app.services import episode_tags, failure_episodes
 from app.services.audit import add_audit
 from app.services.downtime import downtime_minutes
 from app.services.runtime_settings import OperatingHours, get_operating_hours
@@ -106,7 +106,8 @@ async def _coverage_violations(db: AsyncSession, episode_id: int, new_start: dat
     BOTH boundaries are always checked when any time is corrected, so a legacy episode whose unchanged boundary is already
     invalid (closed by an older writer before an attached session ended) is not carried through a one-sided correction."""
     rows = (await db.execute(select(Report.id, Report.report_number, Report.event_datetime, Report.ended_at)
-                             .where(Report.episode_id == episode_id).order_by(Report.id))).all()
+                             .where(Report.episode_id == episode_id, Report.episode_role != failure_episodes.REQUEST)
+                             .order_by(Report.id))).all()
     minutes = dict((await db.execute(select(ReportParticipant.report_id, func.sum(ReportParticipant.minutes))
                                      .where(ReportParticipant.report_id.in_([r.id for r in rows]))
                                      .group_by(ReportParticipant.report_id))).all()) if rows else {}

@@ -416,7 +416,7 @@ export interface SameNameCheck {
 /** Failure summary (redesign-failure-summary, docs/report-creation.md). Rows follow the reports-list visibility rule. */
 export interface EpisodeChip { item_id: number | null; name: string | null; text: string | null }
 export interface SummaryReport extends ReportListItem {
-  episode_role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT";
+  episode_role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT" | "REQUEST";
   overlaps_with?: { id: number; report_number: string }[] | null; // null/absent: the viewer gets no such information
 }
 export interface EpisodeSummary {

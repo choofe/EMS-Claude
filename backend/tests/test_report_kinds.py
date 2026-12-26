@@ -16,7 +16,7 @@ async def seeded(db):
 async def test_four_kinds_with_the_agreed_names_and_modes(db):
     kinds = await seeded(db)
     assert [k.name_fa for k in SYSTEM_KINDS] == ["خرابی", "پایش", "درخواست متریال", "موضوعی"]
-    assert kinds["MATERIAL_REQUEST"].followup_mode == "REQUIRED" and kinds["MATERIAL_REQUEST"].equipment_mode == "NONE"
+    assert kinds["MATERIAL_REQUEST"].followup_mode == "REQUIRED" and kinds["MATERIAL_REQUEST"].equipment_mode == "OPTIONAL"
     assert kinds["MONITORING"].labor_mode == "REQUIRED" and kinds["MONITORING"].equipment_mode == "OPTIONAL"
     assert kinds["FAILURE"].is_failure and not kinds["MONITORING"].is_failure
 

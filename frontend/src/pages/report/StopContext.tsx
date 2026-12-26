@@ -11,9 +11,10 @@ const LATEST = 2;
 /**
  * Shown when the chosen equipment is stopped: when it stopped, the report that opened the stop and the latest work on it,
  * each only as far as the server lets this viewer see it. Information only: a failed load shows nothing.
- * `onFileFailure` is given for other report kinds, which never attach to a stop.
+ * `linksRequest`: a material request, which the server attaches to the stop.
+ * `onFileFailure` is given for the other kinds, which never attach.
  */
-export function StopContext({ equipmentId, onFileFailure }: { equipmentId: number; onFileFailure?: () => void }) {
+export function StopContext({ equipmentId, linksRequest, onFileFailure }: { equipmentId: number; linksRequest?: boolean; onFileFailure?: () => void }) {
   const { data } = useLoad(() => failureSummaryApi.equipment(equipmentId).catch(() => null), [equipmentId]);
   if (!data || data.equipment.id !== equipmentId || data.state !== "STOPPED") return null;
   const open = data.open_episode;
@@ -32,7 +33,8 @@ export function StopContext({ equipmentId, onFileFailure }: { equipmentId: numbe
             {ROLE_LABEL[r.episode_role] ?? r.episode_role} · <Ltr>{r.report_number}</Ltr> · {formatEventTime(r.event_datetime, r.time_unknown)} · {r.creator.full_name}: {r.description_summary}
           </Typography>
         ))}
-        {onFileFailure && (
+        {linksRequest && <Typography variant="caption">این درخواست پس از ثبت به همین توقف وصل می‌شود.</Typography>}
+        {!linksRequest && onFileFailure && (
           <>
             <Typography variant="caption">این نوع گزارش به توقف وصل نمی‌شود. برای ثبت کار روی خرابی یا رفع آن، گزارش خرابی ثبت کنید.</Typography>
             <Button variant="outlined" color="inherit" size="small" sx={{ alignSelf: "flex-start" }} onClick={onFileFailure}>تغییر به گزارش خرابی</Button>

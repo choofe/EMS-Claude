@@ -273,15 +273,19 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     if earlier is not None:
         return earlier
     now = datetime.now(timezone.utc)
-    event = body.event_datetime.astimezone(timezone.utc)
-    if not body.time_unknown and event > now + FUTURE_TOLERANCE:  # a date-only report is checked by its date in resolve_timing
-        raise DomainError("event_in_future", 422)
     description = _clean_description(body.description)
 
     # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
     equipment = group = None
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
+    # A material request is dated by the SERVER (Supervisor, 2026-12-26): whatever times the client sends are ignored.
+    if kind == "MATERIAL_REQUEST":
+        event, sent_end, date_only = now, None, False
+    else:
+        event, sent_end, date_only = body.event_datetime.astimezone(timezone.utc), body.ended_at, body.time_unknown
+    if not date_only and event > now + FUTURE_TOLERANCE:  # a date-only report is checked by its date in resolve_timing
+        raise DomainError("event_in_future", 422)
     if body.equipment_id is not None:
         equipment, group = await _equipment_for_report(db, principal, body.equipment_id, lock=True, exclusive=kind == "FAILURE")
         if body.group_id is not None and body.group_id != group.id:
@@ -307,11 +311,14 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("labor_required", 422)
 
     event, ended, time_unknown = resolve_timing(
-        rtype, event=event, ended_at=body.ended_at, time_unknown=body.time_unknown, now=now,
+        rtype, event=event, ended_at=sent_end, time_unknown=date_only, now=now,
         minutes_by_user=[(p.user_id, p.minutes) for p in body.participants], future_limit=now + FUTURE_TOLERANCE)
 
     is_failure_kind = rtype.kind == "FAILURE"
-    if not is_failure_kind and (body.failure_outcome is not None or body.expected_episode_id is not None
+    # A material request may name the stop its author saw (the «request part» button of an open episode).
+    is_request = rtype.kind == "MATERIAL_REQUEST"
+    stray_episode = body.expected_episode_id is not None and not (is_request and equipment is not None)
+    if not is_failure_kind and (body.failure_outcome is not None or stray_episode
                                 or body.failure_causes or body.restore_actions or body.stop_notice_only
                                 or body.stop_started_at is not None):
         raise DomainError("failure_outcome_not_allowed", 422)
@@ -360,6 +367,17 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                                                    causes=body.failure_causes, actions=body.restore_actions,
                                                    notice_only=body.stop_notice_only,
                                                    stop_started=body.stop_started_at.astimezone(timezone.utc) if body.stop_started_at else None)
+    # A material request on a stopped equipment joins the running stop, whatever its event times are. Its FOR SHARE lock on
+    # the equipment keeps the stop from being closed (FOR UPDATE) before this report commits.
+    linked = None
+    if is_request and equipment is not None:
+        linked = await failure_episodes.open_episode(db, equipment.id, lock=False)
+        if body.expected_episode_id is not None and body.expected_episode_id != (linked.id if linked else None):
+            earlier = await _existing_by_key(db, principal, body.client_request_id)  # a retry that waited behind the winner
+            if earlier is not None:
+                await db.rollback()
+                return earlier
+            raise DomainError("failure_state_changed", 409, open_episode_id=linked.id if linked else None)
     lines = await report_parts.plan_lines(db, body.part_lines, group_id=group.id)
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
@@ -375,12 +393,14 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
             await db.rollback()
             raise DomainError("failure_state_changed", 409) from None
         failure_episodes.save_tags(db, plan, episode)
+    episode_id = episode.id if episode else linked.id if linked else None
+    role = plan.role if plan else failure_episodes.REQUEST if linked else None
     report = Report(
         report_number=f"{report_year_prefix(year)}-{group.code}-{number:03d}",
         equipment_id=equipment.id if equipment else None, group_id=group.id,  # group_id: frozen snapshot
         report_type_id=rtype.id, is_general=rtype.equipment_mode != "REQUIRED", event_datetime=event, ended_at=ended, time_unknown=time_unknown, report_jalali_year=year,
         created_by=principal.user_id, description=description, created_at=now, client_request_id=body.client_request_id,
-        episode_id=episode.id if episode else None, episode_role=plan.role if plan else None,
+        episode_id=episode_id, episode_role=role,
         followup_requested=followup,
     )
     db.add(report)

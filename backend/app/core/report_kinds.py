@@ -20,7 +20,7 @@ SYSTEM_KINDS: tuple[SystemKind, ...] = (
     # Labor is OPTIONAL here only because the real rule depends on the equipment's failure state (episodes, later letter).
     SystemKind("FAILURE", "خرابی", True, "OPTIONAL", "REQUIRED", "NONE"),
     SystemKind("MONITORING", "پایش", False, "REQUIRED", "OPTIONAL", "NONE"),
-    SystemKind("MATERIAL_REQUEST", "درخواست متریال", False, "NONE", "NONE", "REQUIRED"),
+    SystemKind("MATERIAL_REQUEST", "درخواست متریال", False, "NONE", "OPTIONAL", "REQUIRED"),
     SystemKind("TOPIC", "موضوعی", False, "OPTIONAL", "OPTIONAL", "OPTIONAL"),
 )
 KIND_CODES: tuple[str, ...] = tuple(k.code for k in SYSTEM_KINDS)

@@ -2,7 +2,7 @@ import type { EpisodeChip, EpisodeSummary } from "../api/types";
 import { parseServerDate } from "./dates";
 import { formatMinutes } from "./labor";
 
-export const ROLE_LABEL: Record<string, string> = { OPEN: "شروع توقف", SESSION: "فعالیت", RESTORE: "رفع خرابی", INSTANT: "رفع در محل" };
+export const ROLE_LABEL: Record<string, string> = { OPEN: "شروع توقف", SESSION: "فعالیت", RESTORE: "رفع خرابی", INSTANT: "رفع در محل", REQUEST: "درخواست متریال" };
 
 /** A chip is a list item (its CURRENT name) or a short free text. */
 export const chipLabel = (c: EpisodeChip): string => c.name ?? c.text ?? "—";

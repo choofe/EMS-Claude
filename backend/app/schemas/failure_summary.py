@@ -13,7 +13,7 @@ class OverlapRef(BaseModel):
 
 
 class SummaryReport(ReportListItem):
-    episode_role: str  # OPEN / SESSION / RESTORE / INSTANT
+    episode_role: str  # OPEN / SESSION / RESTORE / INSTANT / REQUEST
     # Earlier-submitted reports of this episode whose session time intersects this one («to be checked», not an error).
     # `null` for a viewer who may not have this information at all (USER); `[]` = checked, nothing found.
     overlaps_with: list[OverlapRef] | None = None

@@ -19,7 +19,7 @@ Tehran day, because a report written today may still close the episode. An episo
 """
 from datetime import datetime, time, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
@@ -31,6 +31,7 @@ from app.models import Equipment, Group, Report
 from app.models.failure_episode import FailureEpisode
 from app.services import episode_tags
 from app.services.downtime import downtime_minutes
+from app.services.failure_episodes import REQUEST
 from app.services.report_views import _item, _loaded, _participants, _visible, can_see_all_labor
 from app.services.runtime_settings import OperatingHours, get_operating_hours
 
@@ -119,10 +120,13 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
     gr = {g.id: g for g in (await db.execute(select(Group).where(Group.id.in_({x.group_id for x in episodes})))).scalars()} if episodes else {}
     reports: dict[int, list[Report]] = {e.id: [] for e in episodes}
     total_counts: dict[int, int] = {}
+    work_counts: dict[int, int] = {}  # active reports that record work, visible or not
     if episodes:
         ids = [e.id for e in episodes]
-        total_counts = dict((await db.execute(select(Report.episode_id, func.count()).where(Report.episode_id.in_(ids), Report.is_active.is_(True))
-                                               .group_by(Report.episode_id))).all())
+        counted = (await db.execute(select(Report.episode_id, func.count(), func.sum(case((Report.episode_role != REQUEST, 1), else_=0)))
+                                    .where(Report.episode_id.in_(ids), Report.is_active.is_(True)).group_by(Report.episode_id))).all()
+        total_counts = {i: n for i, n, _ in counted}
+        work_counts = {i: int(w) for i, _, w in counted}
         stmt = _loaded(select(Report).where(Report.episode_id.in_(ids), _visible(principal)).order_by(Report.event_datetime, Report.id))
         for r in (await db.execute(stmt)).scalars():
             reports[r.episode_id].append(r)
@@ -141,12 +145,15 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
             overlaps = _overlaps(principal, visible) if with_marks else {r.id: None for r in visible}
             rows = [{**_item(principal, r, parts[r.id]), "episode_role": r.episode_role, "overlaps_with": overlaps[r.id]}
                     for r in visible]
-            full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible)
+            # A material request carries no work: it neither hides nor adds person-minutes.
+            work = [x for x in rows if x["episode_role"] != REQUEST]
+            full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible if r.episode_role != REQUEST)
             complete = len(visible) == total_counts.get(ep.id, 0)
+            work_complete = len(work) == work_counts.get(ep.id, 0)
             item.update(reports=rows, reports_complete=complete,
                         # the viewer's OWN minutes only (his footnote), taken from his own participant rows: a restricted row carries none
                         my_minutes_total=sum(p.minutes for r in visible for p in parts[r.id] if p.user_id == principal.user_id),
-                        person_minutes_total=sum(x["total_minutes"] for x in rows) if complete and full else None)
+                        person_minutes_total=sum(x["total_minutes"] for x in work) if work_complete and full else None)
         out.append(item)
     return out
 

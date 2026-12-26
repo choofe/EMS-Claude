@@ -59,7 +59,7 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
         CheckConstraint("NOT time_unknown OR ended_at IS NULL", name="time_unknown_no_end"),
         # Failure episode link (set by the backend on built-in FAILURE reports only): both columns or neither.
         CheckConstraint("(episode_id IS NULL AND episode_role IS NULL) OR "
-                        "(episode_id IS NOT NULL AND episode_role IS NOT NULL AND episode_role IN ('OPEN', 'SESSION', 'RESTORE', 'INSTANT'))",
+                        "(episode_id IS NOT NULL AND episode_role IS NOT NULL AND episode_role IN ('OPEN', 'SESSION', 'RESTORE', 'INSTANT', 'REQUEST'))",
                         name="episode_role_valid"),
         # Follow-up (redesign-followup): a mark is both columns or neither, and only on a report that asks for follow-up.
         CheckConstraint("(followup_done_at IS NULL AND followup_done_by IS NULL) OR "
@@ -95,7 +95,8 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
     time_unknown: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
     # Failure episode (redesign Rb): set by the backend only. Role: OPEN = reported stopped and opened the episode;
     # SESSION = a work session on an open episode, still stopped; RESTORE = closed an open episode; INSTANT = no episode
-    # was open and the equipment was fixed on the spot (opened and closed by this one report).
+    # was open and the equipment was fixed on the spot (opened and closed by this one report); REQUEST = a material request
+    # filed while the stop was open: only linked to it, never a work session and not held to its time bounds.
     episode_id: Mapped[int | None] = mapped_column(ForeignKey("failure_episodes.id", ondelete="RESTRICT"), nullable=True, index=True)
     episode_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # Frozen at creation from created_at's Jalali year — never recomputed.
