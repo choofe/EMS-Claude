@@ -55,6 +55,20 @@ Out-of-scope objects answer exactly like missing ones (`404`, same body) — no 
 ## Failure-type and restore-action lists (redesign-lists)
 See `docs/report-creation.md`, section «Failure causes and restore actions». Endpoints `/failure-types` and `/restore-actions` (read: every role; write: `MANAGEMENT`, and for `/failure-types` also an EXPERT on the items of their own groups: all-groups items are `403`, other groups' items `404`; a name is unique inside a group and against the all-groups items, so two groups may each use it (migration `a3f7c1d9b265`); `include_inactive` and `usage_count` apply to the items the caller may write). The two GET endpoints are the exception to the `{items, total, limit, offset}` list shape: they return a plain, unpaginated JSON array (the lists are small), so clients must not expect an `items` field.
 
+## Units and consumable parts (redesign-parts-lists)
+Migration `b4d8e2f6a931`. No stock, price or purchasing data. Report lines that use these lists come in `redesign-parts-lines`.
+
+| Endpoint | Who |
+|---|---|
+| `GET /units` | every role; `include_inactive` and `usage_count` only for `MANAGEMENT` |
+| `POST`, `PATCH`, `DELETE /units/{id}`, `POST /units/{id}/(de)activate` | `MANAGEMENT` |
+| `GET /parts?group_id=&source=all\|group\|general&q=&include_inactive=` | every role: general parts plus own groups (`MANAGEMENT`, `AUDITOR`: all) |
+| `GET /parts/similar?name=` | `parts.edit`; searches the general list and EVERY group (up to 10) |
+| `POST /parts` (`name`, `unit_id`, `group_id` null = general) | `MANAGEMENT`; `EXPERT` for own groups and the general list |
+| `PATCH /parts/{id}` (`name`, `unit_id`), `DELETE`, `POST /parts/{id}/(de)activate` | `MANAGEMENT`; `EXPERT` own groups only (general `403`, other groups `404`) |
+
+Rules: a part name (at most 80) is unique inside a group and among general parts, and a group part never repeats a general name or the reverse (`part_name_taken`); two groups may share a name; a part never changes group. A unit (at most 30) that any part references cannot be renamed or deleted (`unit_in_use`), only deactivated; an inactive unit cannot be chosen (`unit_inactive`). Like the other list endpoints, the two `GET`s return plain arrays. The downgrade refuses while either list has entries.
+
 ## Notes for later phases
 * Phase 6 report creation must take a SHARE lock on the report-type row (and on the equipment's group) before inserting, mirroring
   the FOR UPDATE locks used here, so `is_failure` flips and group deactivation cannot interleave with report creation.

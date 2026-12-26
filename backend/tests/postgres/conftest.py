@@ -48,6 +48,8 @@ _CLEANUP_SQL = (
     "DELETE FROM refresh_tokens",
     "DELETE FROM login_attempts",
     "DELETE FROM report_drafts",
+    "DELETE FROM parts",
+    "DELETE FROM units",
     "DELETE FROM favorite_people",
     "DELETE FROM user_report_preferences",
     "DELETE FROM report_participants",
