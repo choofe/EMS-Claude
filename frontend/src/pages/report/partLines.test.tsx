@@ -90,7 +90,7 @@ describe("part lines in the form", () => {
   const equip = { id: 9, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, created_at: ts, updated_at: ts };
   const fuse = { id: 7, group_id: 1, group_code: "ELV", name: "فیوز شیشه‌ای", unit_id: 4, unit_name: "عدد", is_active: true };
 
-  it("opened from a stop: files a request for it, offering the listed part instead of a typed «سایر»", async () => {
+  it("opened from a stop: files a request for it, suggesting the listed part while the name is typed", async () => {
     const fetch = mockFetch({
       "POST /auth/refresh": () => json(200, tokenBody(ali)),
       "GET /reports/entry-config": () => json(200, cfg),
@@ -104,11 +104,11 @@ describe("part lines in the form", () => {
       "POST /reports": () => json(201, { report_number: "05-ELV-002", created_at: ts }),
     });
     renderApp("/reports/new?stopped_equipment=9&request_for=70");
-    await userEvent.click(await screen.findByRole("button", { name: "افزودن «سایر»" }));
+    await userEvent.click(await screen.findByRole("button", { name: "افزودن قطعه" }));
     expect(screen.queryByLabelText("تاریخ رویداد (شمسی)")).not.toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText(/نام قطعه «سایر»/), "فیوز");
-    expect(screen.queryByRole("button", { name: "فیوز در" })).not.toBeInTheDocument(); // another group's part
-    await userEvent.click(await screen.findByRole("button", { name: "فیوز شیشه‌ای" }));
+    await userEvent.type(screen.getByLabelText("قطعه ۱"), "فیوز");
+    expect(screen.queryByRole("option", { name: "فیوز در" })).not.toBeInTheDocument(); // another group's part
+    await userEvent.click(await screen.findByRole("option", { name: "فیوز شیشه‌ای" }));
     await userEvent.type(screen.getByLabelText("مقدار ۱"), "3");
     await userEvent.type(screen.getByLabelText("شرح گزارش"), "برای تابلو");
     await userEvent.click(screen.getByRole("button", { name: "ثبت گزارش" }));
@@ -132,8 +132,8 @@ describe("part lines in the form", () => {
       "POST /reports": () => json(409, { detail: "failure_state_changed" }),
     });
     renderApp("/reports/new?stopped_equipment=9&request_for=70");
-    await userEvent.click(await screen.findByRole("button", { name: "افزودن «سایر»" }));
-    await userEvent.type(screen.getByLabelText(/نام قطعه «سایر»/), "رله");
+    await userEvent.click(await screen.findByRole("button", { name: "افزودن قطعه" }));
+    await userEvent.type(screen.getByLabelText("قطعه ۱"), "رله");
     await userEvent.type(screen.getByLabelText("مقدار ۱"), "1");
     await userEvent.click(screen.getByLabelText("واحد ۱"));
     await userEvent.click(await screen.findByRole("option", { name: "عدد" }));
@@ -142,5 +142,40 @@ describe("part lines in the form", () => {
     await userEvent.click(screen.getByRole("button", { name: "ثبت گزارش" }));
     await screen.findByText(/آن توقف دیگر باز نیست/);
     await waitFor(() => expect(fetch.count("GET /failure-summary/equipment/9")).toBeGreaterThan(before));
+  });
+
+  it("takes a name typed in full as the listed part, and any other text as «سایر»", async () => {
+    const fetch = mockFetch({
+      "POST /auth/refresh": () => json(200, tokenBody(ali)),
+      "GET /reports/entry-config": () => json(200, cfg),
+      "GET /report-types": () => json(200, [failure, request]),
+      "GET /reports/drafts": () => json(200, []),
+      "GET /reports/equipment-quick-pick": () => json(200, { recent: [], frequent: [] }),
+      "GET /equipment/9": () => json(200, equip),
+      "GET /parts": () => json(200, [fuse]),
+      "GET /units": () => json(200, [{ id: 4, name: "عدد", is_active: true, usage_count: null }]),
+      "POST /reports/drafts": () => json(201, { id: 1, version: 1, payload: {}, created_at: ts, updated_at: ts }),
+      "POST /reports": () => json(201, { report_number: "05-ELV-002", created_at: ts }),
+    });
+    renderApp("/reports/new?stopped_equipment=9&request_for=70");
+    const add = await screen.findByRole("button", { name: "افزودن قطعه" });
+    await userEvent.click(add);
+    await userEvent.type(screen.getByLabelText("قطعه ۱"), "فيوز  شیشه‌ای"); // Arabic «ي», double space
+    await userEvent.tab();
+    expect(screen.getByLabelText("قطعه ۱")).toHaveValue("فیوز شیشه‌ای");
+    await userEvent.click(add);
+    await userEvent.type(screen.getByLabelText("قطعه ۲"), "تسمه");
+    expect(screen.getByText(/به‌عنوان «سایر» ثبت می‌شود/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("واحد ۲"));
+    await userEvent.click(await screen.findByRole("option", { name: "عدد" }));
+    await userEvent.type(screen.getByLabelText("مقدار ۱"), "1");
+    await userEvent.type(screen.getByLabelText("مقدار ۲"), "2");
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "ثبت گزارش" }));
+    await waitFor(() => expect(fetch.count("POST /reports")).toBe(1));
+    expect(fetch.calls.find((c) => c.method === "POST" && c.path === "/reports")!.body).toMatchObject({ part_lines: [
+      { part_id: 7, other_name: null, unit_id: 4, quantity: "1" },
+      { part_id: null, other_name: "تسمه", unit_id: 4, quantity: "2" },
+    ] });
   });
 });
