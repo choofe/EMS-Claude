@@ -5,10 +5,11 @@ from datetime import datetime, timezone
 import pytest
 from alembic import command
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models as m
 from app.core.errors import DomainError
+from app.core.normalize import fold_text
 from app.services import parts, report_parts
 from app.schemas.parts import PartLineIn
 from tests import factories
@@ -22,7 +23,7 @@ LINES_PREV = "b4d8e2f6a931"  # head before redesign-parts-lines
 async def _setup(engine):
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as s:
-        group, unit = m.Group(code="PRT", name="g"), m.Unit(name="عدد", name_key="عدد")
+        group, unit = m.Group(code="PRT", name="g"), m.Unit(name="دانه", name_key="دانه")
         s.add_all([group, unit])
         await s.commit()
     return maker, group.id, unit.id
@@ -60,7 +61,7 @@ async def test_a_unit_rename_waits_for_a_part_that_is_taking_the_unit(committed_
             await holder.execute(select(m.Unit).where(m.Unit.id == uid).with_for_update(read=True))
             holder.add(m.Part(name="رله", name_key="رله", unit_id=uid, group_id=gid))
             await holder.flush()
-            task = asyncio.create_task(_call(maker, parts.rename_unit, unit_id=uid, name="متر"))
+            task = asyncio.create_task(_call(maker, parts.rename_unit, unit_id=uid, name="شاخه"))
             done, _ = await asyncio.wait({task}, timeout=0.7)
             assert not done
             await holder.commit()
@@ -148,3 +149,16 @@ async def test_lines_downgrade_on_an_empty_table_and_back(pg_migrated, alembic_c
         assert (await _run(pg_migrated, "SELECT to_regclass('report_parts')"))[0] == (None,)
     finally:
         await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
+
+
+async def test_the_main_units_are_seeded_once_and_their_keys_match(pg_migrated, alembic_cfg):
+    """redesign-parts-form: the migration hardcodes the comparison keys; they must be what the service computes."""
+    await asyncio.to_thread(command.downgrade, alembic_cfg, "d2f6b8a4c571")
+    await _run(pg_migrated, "DELETE FROM units", "INSERT INTO units (name, name_key) VALUES ('متر', 'متر')")
+    await asyncio.to_thread(command.upgrade, alembic_cfg, "head")
+    engine = create_async_engine(pg_migrated)
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT name, name_key FROM units"))).all()
+    await engine.dispose()
+    assert len(rows) == 8 and all(key == fold_text(name) for name, key in rows)
+    await _run(pg_migrated, "DELETE FROM units")

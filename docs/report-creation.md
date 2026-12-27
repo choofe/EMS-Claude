@@ -96,7 +96,9 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 ## Part lines (`redesign-parts-lines`)
 `POST /reports` takes `part_lines` (at most 30): `part_id` OR `other_name` («سایر», at most 80), `unit_id`, `quantity` (> 0, at most 1,000,000, up to 2 decimals), `note` (at most 200). Stored in `report_parts` in the order sent.
 
-- Allowed on every kind except `TOPIC`, generic types included, never on a «فقط اعلام توقف» report (`part_lines_not_allowed`). On `MATERIAL_REQUEST` they mean «needed», not consumption. No stock, price or purchasing.
+- (`redesign-parts-form`) Never on `MONITORING` or a «فقط اعلام توقف» report (`part_lines_not_allowed`). A `MATERIAL_REQUEST` needs at least one (`part_lines_required`). On `FAILURE` they mean «consumed»; on `MATERIAL_REQUEST` and `TOPIC` «requested»; a `TOPIC` with lines always enters follow-up. Manager-created types are unchanged (optional). No stock, price or purchasing.
+- Migration `e4a7c2b9d610` seeds the main units (data only; an existing unit of the same name is kept). Its downgrade removes only unreferenced ones.
+- Form: the section is titled by the meaning above; each row has one name box that suggests similar listed parts, and text that matches none is sent as «سایر» (a name typed in full picks the listed part); a changed unit asks for the quantity again. A material request shows no date boxes. Three or more named lines keep a draft even without text. «درخواست قطعه» on an open stop opens the form as a request for that stop. The copied text ends with the lines (no line notes).
 - Usable parts: general ones and those of the report's group (`part_not_found`), active (`part_inactive`), each once per report (`part_duplicate`).
 - `unit_id` is always sent. For a list part it must equal the part's unit (`part_unit_changed`), so a quantity typed against another unit is never stored; for «سایر» it must be an active unit.
 - Lines keep their unit when the part's unit changes. Statistics must group by part AND unit.

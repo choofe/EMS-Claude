@@ -1,6 +1,7 @@
 import type { EpisodeChip, ReportDetail } from "../../api/types";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
+import { lineText, partLinesLabel } from "../../lib/parts";
 
 const chips = (list: EpisodeChip[]) => list.map((c) => c.name ?? c.text).filter(Boolean).join("، ");
 
@@ -23,5 +24,7 @@ export function reportText(r: ReportDetail, withPeople: boolean): string {
   if (withPeople && r.participants.length) {
     lines.push(r.participants_complete ? "افراد:" : "ساعت کار من:", ...r.participants.map((p) => `- ${p.full_name}: ${formatMinutes(p.minutes)}`));
   }
+  // at the end, without the line notes: those are for a later request file
+  if (r.part_lines?.length) lines.push(`${partLinesLabel(r.report_type.kind)}:`, ...r.part_lines.map((l) => `- ${lineText(l)}`));
   return lines.join("\n");
 }

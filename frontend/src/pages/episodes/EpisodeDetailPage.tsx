@@ -5,7 +5,7 @@ import { failureSummaryApi } from "../../api/resources";
 import { useAuth } from "../../auth/AuthProvider";
 import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { canReport } from "../../lib/access";
-import { stopReportPath } from "../report/useStopPrefill";
+import { stopReportPath, stopRequestPath } from "../report/useStopPrefill";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { downtimeText, failureText, ROLE_LABEL } from "../../lib/episodes";
 import { formatMinutes } from "../../lib/labor";
@@ -52,7 +52,12 @@ export function EpisodeDetailPage() {
         <Field label="عامل"><EpisodeChips chips={e.causes} /></Field>
         <Field label="اقدام رفع"><EpisodeChips chips={e.actions} /></Field>
         {e.person_minutes_total !== null && <Field label="جمع ساعت کار">{formatMinutes(e.person_minutes_total)}</Field>}
-        {e.is_open && canReport(user) && <Button variant="contained" sx={{ mt: 1 }} component={RouterLink} to={stopReportPath(e.equipment.id)}>افزودن گزارش فعالیت/رفع</Button>}
+        {e.is_open && canReport(user) && (
+          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1 }}>
+            <Button variant="contained" component={RouterLink} to={stopReportPath(e.equipment.id)}>افزودن گزارش فعالیت/رفع</Button>
+            <Button variant="outlined" component={RouterLink} to={stopRequestPath(e.equipment.id, e.id)}>درخواست قطعه</Button>
+          </Stack>
+        )}
         <Divider sx={{ my: 1.5 }} />
         <Typography variant="subtitle2" gutterBottom>گزارش‌های این توقف</Typography>
         {e.reports_complete === false && <Alert severity="info" sx={{ mb: 1 }}>برخی گزارش‌های این توقف برای شما قابل نمایش نیست.</Alert>}

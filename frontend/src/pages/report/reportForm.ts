@@ -11,9 +11,12 @@
 import type { DraftPayload, EntryConfig, FailureOutcome, Mode, ReportCreateBody, ReportType, TagIn } from "../../api/types";
 import { dateTimeFromTexts, textsFromDate } from "../../lib/jalali";
 import { MAX_MINUTES, splitMinutes, toMinutes } from "../../lib/labor";
+import { parseQuantity, partLinesLabel } from "../../lib/parts";
 
 export interface EquipmentOption { id: number; equipment_code: string; group_id: number; group_code: string; description: string | null }
 export interface LaborRow { key: string; userId: number | null; name: string; hours: string; minutes: string }
+
+export interface PartRow { key: string; isOther: boolean; partId: number | null; other: string; unitId: number | null; quantity: string; note: string }
 
 export interface Chip { itemId: number | null; text: string }
 export const MAX_CHIPS = 3;
@@ -25,6 +28,7 @@ export const EMPTY_STOP: StopStart = { timing: "", entry: "BEFORE", hours: "", m
 
 export interface FormState {
   stop?: StopStart; // absent in a local copy from before this field
+  parts?: PartRow[]; // likewise
   equipment: EquipmentOption | null;
   groupId: number | "";
   typeId: number | "";
@@ -46,7 +50,7 @@ export interface FormState {
   needsFollowup: boolean; // the author's choice, sent only for a type with followup_mode OPTIONAL
 }
 
-export type IssueField = "type" | "equipment" | "group" | "datetime" | "stop" | "end" | "outcome" | "causes" | "actions" | "description" | "labor";
+export type IssueField = "type" | "equipment" | "group" | "datetime" | "stop" | "end" | "outcome" | "causes" | "actions" | "description" | "labor" | "parts";
 export interface Issue { field: IssueField; message: string }
 
 let rowSeq = 0;
@@ -62,6 +66,16 @@ export function emptyState(now: Date = new Date()): FormState {
 
 export const isFailure = (t: ReportType | undefined) => t?.kind === "FAILURE";
 export const isMonitoring = (t: ReportType | undefined) => t?.kind === "MONITORING";
+export const isRequest = (t: ReportType | undefined) => t?.kind === "MATERIAL_REQUEST";
+
+/** Whether this report takes part lines: a material request needs one, monitoring and a stop notice take none. */
+export function partsMode(t: ReportType | undefined, s: FormState): Mode {
+  if (!t || isMonitoring(t) || isNotice(t, s)) return "NONE";
+  return isRequest(t) ? "REQUIRED" : "OPTIONAL";
+}
+export const partRows = (s: FormState) => s.parts ?? [];
+/** A row that names something: a chosen part or a typed «سایر» name. */
+const named = (r: PartRow) => (r.isOther ? !!r.other.trim() : r.partId !== null);
 
 /** The four situations of a failure report (docs/report-creation.md); null until an outcome is chosen. */
 export type FailureRole = "OPEN" | "SESSION" | "RESTORE" | "INSTANT";
@@ -174,6 +188,10 @@ export function hiddenByTypeChange(prev: ReportType | undefined, next: ReportTyp
       ? "این نوع گزارش تجهیز ندارد؛ تجهیز انتخاب‌شده ارسال نمی‌شود."
       : "تجهیز انتخاب‌شده در این نوع نمایش داده نمی‌شود و ارسال نخواهد شد؛ با «افزودن تجهیز» یا بازگشت به نوع قبلی برمی‌گردد.");
   }
+  if (partRows(s).some(named) && partsMode(prev, s) !== "NONE") {
+    if (partsMode(next, s) === "NONE") out.push("این نوع گزارش ردیف قطعه ندارد؛ ردیف‌های واردشده ارسال نمی‌شود.");
+    else if (partLinesLabel(prev?.kind) !== partLinesLabel(next?.kind)) out.push(`ردیف‌های قطعه در این نوع به‌عنوان «${partLinesLabel(next?.kind)}» ثبت می‌شود؛ آن‌ها را بررسی کنید.`);
+  }
   return out;
 }
 
@@ -186,7 +204,8 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
     if (needsGroup(t, s) && s.groupId === "") issues.push({ field: "group", message: "گروه را انتخاب کنید." });
   }
 
-  const when = startOf(t, s);
+  // a material request is dated by the server: its date boxes are not on screen
+  const when = isRequest(t) ? now : startOf(t, s);
   const latest = now.getTime() + cfg.future_tolerance_minutes * 60_000;
   if (timeUnknown(t, s)) {
     if (!when) issues.push({ field: "datetime", message: "تاریخ را درست وارد کنید (مثلاً ۱۴۰۵/۰۷/۲۵)." });
@@ -245,6 +264,14 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
     }
     if (named.length > cfg.max_participants) issues.push({ field: "labor", message: "تعداد افراد از حد مجاز بیشتر است." });
   }
+  if (partsMode(t, s) !== "NONE") {
+    const rows = partRows(s);
+    const bad = (message: string) => issues.push({ field: "parts", message });
+    if (partsMode(t, s) === "REQUIRED" && rows.length === 0) bad("دست‌کم یک قلم درخواستی ثبت کنید.");
+    else if (rows.some((r) => !named(r) || r.unitId === null || parseQuantity(r.quantity) === null)) {
+      bad("هر ردیف قطعه نام، واحد و مقدار بزرگ‌تر از صفر (حداکثر دو رقم اعشار) می‌خواهد؛ ردیف اضافه را حذف کنید.");
+    }
+  }
   return issues;
 }
 
@@ -254,7 +281,7 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
  * `draftId` links the submission to a draft when non-null; `clientRequestId` supplies the optional idempotency key.
  */
 export function buildCreateBody(s: FormState, t: ReportType, draftId: number | null, clientRequestId?: string): ReportCreateBody {
-  const when = startOf(t, s);
+  const when = isRequest(t) ? new Date() : startOf(t, s);
   if (!when || s.typeId === "") throw new Error("invalid form");
   const body: ReportCreateBody = {
     report_type_id: s.typeId,
@@ -279,6 +306,14 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
     if (earlier) body.stop_started_at = earlier.toISOString();
     if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
     if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
+  }
+  // a request made from a stop keeps naming that stop, also from a restored draft: `409` if it is no longer the open one
+  if (isRequest(t) && eq && s.expectedEpisodeId !== null) body.expected_episode_id = s.expectedEpisodeId;
+  if (partsMode(t, s) !== "NONE" && partRows(s).length > 0) {
+    body.part_lines = partRows(s).map((r) => ({
+      part_id: r.isOther ? null : r.partId, other_name: r.isOther ? r.other.trim() : null, unit_id: r.unitId!,
+      quantity: parseQuantity(r.quantity)!, note: r.note.trim() || null,
+    }));
   }
   if (t.followup_mode === "OPTIONAL" && s.needsFollowup) body.needs_followup = true;
   if (draftId !== null) body.draft_id = draftId;
@@ -316,20 +351,24 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
     failure_causes: s.causes.map(toTag),
     restore_actions: s.actions.map(toTag),
     needs_followup: !!s.needsFollowup, // a local copy from before this field has none
+    part_lines: partRows(s).map((r) => ({
+      part_id: r.isOther ? null : r.partId, other_name: r.isOther ? r.other : null, unit_id: r.unitId,
+      quantity: r.quantity.slice(0, 16), note: r.note || null,
+    })),
     description: (s.description.length > maxDescription * 2 ? s.description.trim() : s.description) || null,
     participants: s.labor.map((r) => ({ user_id: r.userId, name: r.name || null, minutes: Math.min(Math.max(rowMinutes(r) ?? 0, 0), MAX_MINUTES) })),
   };
 }
 
-/** People recorded from which a draft is worth keeping even without text (Supervisor, 2026-12-27). */
-const KEEP_FROM_PEOPLE = 3;
+/** People, or part lines, from which a draft is worth keeping even without text (Supervisor, 2026-12-27). */
+const KEEP_FROM = 3;
 
 /**
- * Not worth keeping: no description and fewer than three people. Such a form gets no local copy and no new server
+ * Not worth keeping: no description, fewer than three people and fewer than three part lines. Such a form gets no local copy and no new server
  * draft, and a stored one like it is dropped, whatever else was chosen in it.
  */
 export function isBlank(s: FormState): boolean {
-  return !s.description.trim() && s.labor.filter((r) => r.userId !== null).length < KEEP_FROM_PEOPLE;
+  return !s.description.trim() && s.labor.filter((r) => r.userId !== null).length < KEEP_FROM && partRows(s).filter(named).length < KEEP_FROM;
 }
 
 /**
@@ -357,6 +396,10 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     expectedEpisodeId: p.expected_episode_id ?? null,
     noticeOnly: !!(p.failure_outcome && p.stop_notice_only),
     needsFollowup: !!p.needs_followup,
+    parts: (p.part_lines ?? []).map((x) => ({
+      key: newRowKey(), isOther: x.other_name !== null && x.other_name !== undefined, partId: x.part_id ?? null, other: x.other_name ?? "",
+      unitId: x.unit_id ?? null, quantity: x.quantity ?? "", note: x.note ?? "",
+    })),
     stop: {
       timing: p.stop_timing ?? "", entry: p.stop_entry ?? "BEFORE",
       hours: p.stop_before_hours ?? "", minutes: p.stop_before_minutes ?? "",

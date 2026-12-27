@@ -3,9 +3,10 @@ import { reportsApi } from "../../api/resources";
 import { ErrorAlert, Loading, Ltr } from "../../components/common";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { PartLinesList } from "../reports/PartLinesList";
 
 /**
- * A colleague's report as a USER may see it: the DESCRIPTION only (the server already withholds everything else).
+ * A colleague's report as a USER may see it: the DESCRIPTION and part lines only (the server already withholds everything else).
  * If he took part, a footnote states his own recorded minutes.
  */
 export function ReportDescriptionDialog({ reportId, onClose }: { reportId: number; onClose: () => void }) {
@@ -19,6 +20,7 @@ export function ReportDescriptionDialog({ reportId, onClose }: { reportId: numbe
         {loading && !data ? <Loading /> : data && (
           <>
             <Typography sx={{ whiteSpace: "pre-wrap" }}>{data.description}</Typography>
+            <PartLinesList report={data} />
             {mine && <Alert severity="info" sx={{ mt: 2 }}>برای شما {formatMinutes(mine.minutes)} کار در این گزارش ثبت شده است.</Alert>}
           </>
         )}
