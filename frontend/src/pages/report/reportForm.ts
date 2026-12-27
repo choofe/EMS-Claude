@@ -321,17 +321,15 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
   };
 }
 
+/** People recorded from which a draft is worth keeping even without text (Supervisor, 2026-12-27). */
+const KEEP_FROM_PEOPLE = 3;
+
 /**
- * Nothing the author entered: not worth a local copy or a server draft, and a stored one like this is dropped.
- * A chosen type, opened sections, the clock-defaulted date, an auto-selected group and the pre-filled author row
- * (default minutes) do not count.
+ * Not worth keeping: no description and fewer than three people. Such a form gets no local copy and no new server
+ * draft, and a stored one like it is dropped, whatever else was chosen in it.
  */
-export function isBlank(s: FormState, authorId: number, defaultMinutes: number): boolean {
-  const prefill = splitMinutes(defaultMinutes);
-  const untouchedLabor = s.labor.length === 0
-    || (s.labor.length === 1 && s.labor[0].userId === authorId && s.labor[0].hours === prefill.hours && s.labor[0].minutes === prefill.minutes);
-  return !s.equipment && !s.description.trim() && untouchedLabor && !s.outcome && !s.timeUnknown && !s.needsFollowup
-    && !s.endDateText.trim() && !s.endTimeText.trim();
+export function isBlank(s: FormState): boolean {
+  return !s.description.trim() && s.labor.filter((r) => r.userId !== null).length < KEEP_FROM_PEOPLE;
 }
 
 /**

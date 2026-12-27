@@ -60,11 +60,10 @@ async function bootstrap(author: { id: number; full_name: string }): Promise<Boo
     reportsApi.entryConfig(), reportTypesApi.list(false), reportsApi.drafts(), reportsApi.quickPick().catch(() => null),
   ]);
   let draft: Draft | null = drafts[0] ?? null;
-  const blank = (s: FormState) => isBlank(s, author.id, cfg.default_labor_minutes);
   let local = loadLocal(author.id);
-  if (local && blank(local.form)) { clearLocal(author.id); local = null; }
+  if (local && isBlank(local.form)) { clearLocal(author.id); local = null; }
   // An empty server draft is dropped, not restored. Should the delete fail, it is simply restored as before.
-  if (draft && blank(fromDraftPayload(draft.payload, { equipment: null, names: {} })) && !draft.payload.equipment_id) {
+  if (draft && isBlank(fromDraftPayload(draft.payload, { equipment: null, names: {} }))) {
     const gone = await reportsApi.deleteDraft(draft.id).then(() => true).catch(() => false);
     if (gone) {
       draft = null;
@@ -156,7 +155,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const persistLocal = useCallback(() => {
     if (submitted.current) return;
     const s = formRef.current;
-    if (isBlank(s, uid, cfg.default_labor_minutes)) { clearLocal(uid); return; }
+    if (isBlank(s)) { clearLocal(uid); return; }
     saveLocal(makeSnapshot(uid, s, { draftId: draftRef.current?.id ?? null, version: draftRef.current?.version ?? null }));
   }, [uid]);
 
@@ -164,7 +163,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     const run = async (): Promise<boolean> => {
       if (halted.current || submitted.current) return false;
       const s = formRef.current;
-      if (isBlank(s, uid, cfg.default_labor_minutes) && !draftRef.current) { setSave({ kind: "idle" }); return true; } // nothing worth a server row
+      if (isBlank(s) && !draftRef.current) { setSave({ kind: "idle" }); return true; } // nothing worth a server row
       setSave({ kind: "saving" });
       const payload = toDraftPayload(s, cfg.max_description_length);
       try {
@@ -267,7 +266,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const failureType = types.find(isFailure);
   const monitoringType = types.find(isMonitoring);
   const prefill = useStopPrefill({
-    ready: !choice, blank: isBlank(form, uid, cfg.default_labor_minutes),
+    ready: !choice, blank: isBlank(form),
     sameAsAsked: (id) => form.equipment?.id === id,
     fill: (equipment) => {
       if (!failureType) return;
@@ -605,7 +604,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} alignItems={{ sm: "center" }}>
             <Button type="submit" variant="contained" size="large" disabled={submitting || blocked}>ثبت گزارش</Button>
             <Button variant="outlined" startIcon={<SaveIcon />} disabled={submitting || blocked} onClick={() => {
-              if (!draftRef.current && isBlank(formRef.current, uid, cfg.default_labor_minutes)) setNotice("هنوز چیزی برای ذخیره وارد نشده است.");
+              if (!draftRef.current && isBlank(formRef.current)) setNotice("برای ذخیرهٔ پیش‌نویس، شرح گزارش را بنویسید یا دست‌کم سه نفر ثبت کنید.");
               halted.current = false; void saveNow();
             }}>ذخیرهٔ پیش‌نویس</Button>
             <SaveStatus state={save} />

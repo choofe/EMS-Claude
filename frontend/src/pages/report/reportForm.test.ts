@@ -196,16 +196,12 @@ describe("drafts", () => {
     expect(back.labor[0].name).toBe("کاربر 99");
   });
   it("blank detection ignores the clock-defaulted date", () => {
-    const blank = (p: Partial<FormState> = {}) => isBlank({ ...emptyState(NOW), ...p }, 2, 60);
-    const own = { key: "a", userId: 2, name: "علی", hours: "", minutes: "" };
-    const prefilled = authorRow({ id: 2, full_name: "علی" }, 60);
+    const blank = (p: Partial<FormState> = {}) => isBlank({ ...emptyState(NOW), ...p });
+    const person = (userId: number | null) => ({ key: String(userId), userId, name: "x", hours: "1", minutes: "" });
     expect(blank()).toBe(true);
-    expect(blank({ typeId: 5, groupId: 1, laborOpened: true, labor: [prefilled] })).toBe(true); // nothing typed
+    expect(blank({ typeId: 5, outcome: "STOPPED", endTimeText: "10:00", labor: [person(2), person(3), person(null)] })).toBe(true);
     expect(blank({ description: "x" })).toBe(false);
-    expect(blank({ labor: [{ ...prefilled, minutes: "30" }] })).toBe(false); // edited minutes
-    expect(blank({ labor: [{ ...own, userId: 3 }] })).toBe(false);
-    expect(blank({ outcome: "STOPPED" })).toBe(false);
-    expect(blank({ endTimeText: "10:00" })).toBe(false);
+    expect(blank({ labor: [person(2), person(3), person(4)] })).toBe(false);
   });
 });
 
