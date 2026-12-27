@@ -3,7 +3,9 @@ names, and is no work session there. Locks and the migration: tests/postgres/tes
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
+import app.models as m
 from tests import factories as f
 from tests.test_failure_episodes import NOW, fb, kinds, open_stop  # noqa: F401  (fixture)
 
@@ -16,8 +18,13 @@ def ago(hours):
 
 async def request(api, db, world, who="ali", **over):
     rt = await f.system_type(db, "MATERIAL_REQUEST")
+    unit = (await db.execute(select(m.Unit))).scalars().first()
+    if unit is None:
+        unit = m.Unit(name="عدد", name_key="عدد")
+        db.add(unit)
     await db.commit()
-    data = {"equipment_id": world.e1.id, "report_type_id": rt.id, "event_datetime": ago(1), "description": "نیاز به رله"}
+    data = {"equipment_id": world.e1.id, "report_type_id": rt.id, "event_datetime": ago(1), "description": "نیاز به رله",
+            "part_lines": [{"other_name": "رله", "unit_id": unit.id, "quantity": "1"}]}
     data.update(over)
     return await api.post("/reports", who, json=data)
 

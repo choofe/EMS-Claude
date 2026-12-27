@@ -118,7 +118,11 @@ export interface FailureState { equipment_id: number; open_episode: { id: number
 export interface TagItem { id: number; group_id: number | null; name: string; is_active: boolean }
 /** A list item as managers get it; `usage_count` (chips using it) is null for everyone else. */
 export interface ManagedTagItem extends TagItem { usage_count: number | null }
+export interface PartLine { part_id: number | null; name: string; unit_id: number; unit_name: string; quantity: number; note: string | null }
+export interface PartLineIn { part_id: number | null; other_name: string | null; unit_id: number; quantity: string; note: string | null }
+export interface DraftPartLine { part_id: number | null; other_name: string | null; unit_id: number | null; quantity: string | null; note: string | null }
 export interface DraftPayload {
+  part_lines?: DraftPartLine[];
   needs_followup?: boolean;
   ended_at?: string | null;
   time_unknown?: boolean;
@@ -142,6 +146,7 @@ export interface DraftPayload {
 }
 export interface Draft { id: number; payload: DraftPayload; version: number; created_at: string; updated_at: string }
 export interface ReportCreateBody {
+  part_lines?: PartLineIn[];
   needs_followup?: boolean;
   ended_at?: string | null;
   time_unknown?: boolean;
@@ -281,6 +286,7 @@ export interface ReportListItem {
 export interface ReportListPage { items: ReportListItem[]; next_cursor: string | null; other_group_reports_may_exist: boolean }
 export interface ReportParticipant { user_id: number; full_name: string; minutes: number; is_me: boolean }
 export interface ReportDetail extends ReportListItem {
+  part_lines?: PartLine[] | null;
   failure?: { role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT"; causes: EpisodeChip[]; actions: EpisodeChip[] } | null;
   can_mark_followup?: boolean;
   description: string;

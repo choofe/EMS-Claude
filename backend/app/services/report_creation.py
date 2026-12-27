@@ -325,11 +325,14 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
 
     if rtype.followup_mode == "NONE" and body.needs_followup:
         raise DomainError("followup_not_allowed", 422)
-    followup = rtype.followup_mode == "REQUIRED" or body.needs_followup
-
-    # No lines on a topic, nor on a report that only announces a stop. On a material request they mean «needed».
-    if body.part_lines and (rtype.kind == "TOPIC" or body.stop_notice_only):
+    # On a failure report lines mean «consumed»; on a material request and a topic they mean «needed»
+    # (Supervisor, 2026-12-27). A topic that asks for something therefore enters follow-up.
+    if body.part_lines and (rtype.kind == "MONITORING" or body.stop_notice_only):
         raise DomainError("part_lines_not_allowed", 422)
+    if is_request and not body.part_lines:
+        raise DomainError("part_lines_required", 422)
+    followup = (rtype.followup_mode == "REQUIRED" or body.needs_followup
+                or (rtype.kind == "TOPIC" and bool(body.part_lines)))
 
     user_ids = [p.user_id for p in body.participants]
     if len(set(user_ids)) != len(user_ids):

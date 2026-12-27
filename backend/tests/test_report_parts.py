@@ -82,13 +82,10 @@ async def test_refused_lines_leave_no_report(api, db, world, kit):
     assert (await db.execute(select(func.count()).select_from(m.Report))).scalar_one() == 0
 
 
-async def test_topic_and_stop_notice_take_no_lines(api, db, world, kit):
+async def test_a_stop_notice_takes_no_lines(api, db, world, kit):
     fuse = await kit["part"]("فیوز")
-    topic = await f.system_type(db, "TOPIC")
     failure = await f.system_type(db, "FAILURE")
     await db.commit()
-    r = await file(api, world, kit, [line(kit, fuse)], rtype=topic)
-    assert r.json()["detail"] == "part_lines_not_allowed", r.text
     r = await file(api, world, kit, [line(kit, fuse)], rtype=failure, failure_outcome="STOPPED", stop_notice_only=True,
                    participants=[])
     assert r.json()["detail"] == "part_lines_not_allowed", r.text
@@ -166,3 +163,19 @@ async def test_merge_refuses_a_part_it_did_not_lock(api, db, world, kit, monkeyp
     monkeypatch.setattr(parts, "_lock_name", renamed_in_between)
     r = await api.post("/parts", "boss", json={"name": "کابل", "unit_id": kit["unit"], "merge_part_ids": [cable]})
     assert r.json()["detail"] == "part_merge_stale", r.text
+
+
+async def test_which_kinds_take_lines_and_which_must(api, db, world, kit):
+    """redesign-parts-form: a request needs a line, monitoring takes none, a topic with lines is followed up."""
+    request, topic, monitoring = [await f.system_type(db, k) for k in ("MATERIAL_REQUEST", "TOPIC", "MONITORING")]
+    await db.commit()
+    one = [line(kit, other="سیم")]
+    r = await file(api, world, kit, [], rtype=request, participants=[])
+    assert r.status_code == 422 and r.json()["detail"] == "part_lines_required", r.text
+    assert (await file(api, world, kit, one, rtype=request, participants=[])).status_code == 201
+    r = await file(api, world, kit, one, rtype=monitoring)
+    assert r.status_code == 422 and r.json()["detail"] == "part_lines_not_allowed", r.text
+    asked = await file(api, world, kit, one, rtype=topic, participants=[])
+    plain = await file(api, world, kit, [], rtype=topic, participants=[])
+    assert asked.json()["followup_requested"] is True and plain.json()["followup_requested"] is False, asked.text
+    assert await db.scalar(select(func.count()).select_from(m.Report)) == 3

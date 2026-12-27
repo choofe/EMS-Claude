@@ -10,6 +10,7 @@ import { useLoad } from "../../lib/useLoad";
 import { CopyReportButton } from "./CopyReportButton";
 import { TypeChip } from "./TypeChip";
 import { FollowupSection } from "./FollowupSection";
+import { PartLinesList } from "./PartLinesList";
 import type { ReportDetail } from "../../api/types";
 import { GeneralChip } from "./ReportsListPage";
 
@@ -54,6 +55,7 @@ export function ReportDetailPage() {
         <Divider sx={{ my: 1.5 }} />
         <Typography variant="subtitle2" gutterBottom>شرح</Typography>
         <Typography sx={{ whiteSpace: "pre-wrap" }}>{r.description}</Typography>
+        <PartLinesList report={r} />
         <FollowupSection key={r.id} report={r} onChange={setMarked} />
         {(r.participants.length > 0 || r.participants_complete) && (
           <>

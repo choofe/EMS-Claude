@@ -20,7 +20,14 @@ async def _request(session, user, group_id, equipment_id, type_id, **over):
     uid, uname, fname = user
     p = Principal(user_id=uid, username=uname, full_name=fname, role_code="USER", role_label_fa="USER",
                   group_ids=frozenset({group_id}), must_change_password=False)
-    body = ReportCreate(equipment_id=equipment_id, report_type_id=type_id, event_datetime=NOW(), description="part", **over)
+    unit = (await session.execute(select(m.Unit).where(m.Unit.name_key == "دانه"))).scalar_one_or_none()
+    if unit is None:
+        unit = m.Unit(name="دانه", name_key="دانه")
+        session.add(unit)
+        await session.commit()
+    line = {"other_name": "رله", "unit_id": unit.id, "quantity": "1"}
+    body = ReportCreate(equipment_id=equipment_id, report_type_id=type_id, event_datetime=NOW(), description="part",
+                        part_lines=[line], **over)
     return await report_creation.create_report(session, p, body)
 
 
