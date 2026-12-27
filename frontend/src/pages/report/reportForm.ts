@@ -321,10 +321,15 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
   };
 }
 
-/** A draft with nothing in it is not worth a server row (the clock-defaulted date alone does not count). */
+/** People recorded from which a draft is worth keeping even without text (Supervisor, 2026-12-27). */
+const KEEP_FROM_PEOPLE = 3;
+
+/**
+ * Not worth keeping: no description and fewer than three people. Such a form gets no local copy and no new server
+ * draft, and a stored one like it is dropped, whatever else was chosen in it.
+ */
 export function isBlank(s: FormState): boolean {
-  // groupId is deliberately ignored: it is auto-selected when the user has a single group
-  return !s.equipment && s.typeId === "" && !s.description.trim() && s.labor.length === 0;
+  return !s.description.trim() && s.labor.filter((r) => r.userId !== null).length < KEEP_FROM_PEOPLE;
 }
 
 /**
