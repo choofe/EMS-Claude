@@ -9,6 +9,11 @@ import { newRowKey, type PartRow } from "./reportForm";
 
 export const emptyPartRow = (isOther: boolean): PartRow => ({ key: newRowKey(), isOther, partId: null, other: "", unitId: null, quantity: "", note: "" });
 
+/** Put a listed part on a row. A quantity typed against another unit is dropped, however the part was picked. */
+export const takePart = (r: PartRow, p: Part): Partial<PartRow> => ({
+  isOther: false, partId: p.id, other: "", unitId: p.unit_id, ...(r.unitId !== null && r.unitId !== p.unit_id ? { quantity: "" } : {}),
+});
+
 /**
  * Part lines of the report. The lists are what the server lets this viewer use for the report's group; it re-checks every
  * line. A listed part brings its unit; if that unit has changed since the line was typed, the quantity is asked again.
@@ -23,7 +28,6 @@ export function PartLinesSection({ title, rows, groupId, reload, maxRows = 30, e
   const parts: Part[] = (data?.parts ?? []).filter((p) => p.group_id === null || p.group_id === groupId);
   const units: Unit[] = data?.units ?? [];
   const set = (key: string, patch: Partial<PartRow>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const take = (p: Part) => ({ isOther: false, partId: p.id, other: "", unitId: p.unit_id });
 
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }} role="group" aria-label={title}>
@@ -49,7 +53,7 @@ export function PartLinesSection({ title, rows, groupId, reload, maxRows = 30, e
                 ) : (
                   <Autocomplete sx={{ flex: 2 }} options={parts.filter((p) => p.id === r.partId || !rows.some((x) => x.partId === p.id))}
                     value={part} getOptionLabel={(p) => p.name} isOptionEqualToValue={(a, b) => a.id === b.id}
-                    onChange={(_, p) => set(r.key, p ? take(p) : { partId: null, unitId: null })}
+                    onChange={(_, p) => set(r.key, p ? takePart(r, p) : { partId: null })}   // the unit stays: it dates the quantity
                     renderInput={(params) => <TextField {...params} label={`قطعه ${n}`} />} />
                 )}
                 <TextField label={`مقدار ${n}`} value={r.quantity} sx={{ flex: 1 }} slotProps={{ htmlInput: { inputMode: "decimal", maxLength: 16 } }}
@@ -64,7 +68,7 @@ export function PartLinesSection({ title, rows, groupId, reload, maxRows = 30, e
                 <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" sx={{ mt: 0.5 }}>
                   <Typography variant="caption">در فهرست هست؟</Typography>
                   {similar.map((p) => (
-                    <Chip key={p.id} size="small" label={p.name} disabled={rows.some((x) => x.partId === p.id)} onClick={() => set(r.key, take(p))} />
+                    <Chip key={p.id} size="small" label={p.name} disabled={rows.some((x) => x.partId === p.id)} onClick={() => set(r.key, takePart(r, p))} />
                   ))}
                 </Stack>
               )}

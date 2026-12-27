@@ -37,7 +37,8 @@ function read(key: string, userId: number): LocalSnapshot | null {
     const snap = JSON.parse(raw) as LocalSnapshot;
     if (snap?.v !== 1 || snap.userId !== userId || !snap.form || typeof snap.savedAt !== "string") return null;
     // a copy written by an older version lacks the newer fields: they start empty
-    return { ...snap, form: { ...emptyState(), ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })) } };
+    return { ...snap, form: { ...emptyState(), ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })),
+      parts: (snap.form.parts ?? []).map((r) => ({ ...r, key: newRowKey() })) } };
   } catch { return null; }
 }
 

@@ -307,6 +307,8 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
     if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
     if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
   }
+  // a request made from a stop keeps naming that stop, also from a restored draft: `409` if it is no longer the open one
+  if (isRequest(t) && s.equipment && s.expectedEpisodeId !== null) body.expected_episode_id = s.expectedEpisodeId;
   if (partsMode(t, s) !== "NONE" && partRows(s).length > 0) {
     body.part_lines = partRows(s).map((r) => ({
       part_id: r.isOther ? null : r.partId, other_name: r.isOther ? r.other.trim() : null, unit_id: r.unitId!,

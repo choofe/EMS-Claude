@@ -17,8 +17,8 @@ export const stopRequestPath = (equipmentId: number, episodeId: number) => `${st
 export function useStopPrefill(o: {
   ready: boolean; blank: boolean; sameAsAsked: (equipmentId: number) => boolean;
   /** Does the form already hold the kind asked for (a part request, or the stop's failure report)? */
-  holdsType: (request: boolean) => boolean;
-  fill: (equipment: EquipmentOption, request: boolean) => void; unavailable: () => void;
+  holdsType: (request: number | null) => boolean;
+  fill: (equipment: EquipmentOption, request: number | null) => void; unavailable: () => void;
 }) {
   const [params, setParams] = useSearchParams();
   const asked = Number(params.get("stopped_equipment")) || null;
@@ -30,13 +30,13 @@ export function useStopPrefill(o: {
   useEffect(() => {
     if (asked === null) { setWaiting(false); return; } // left the request (e.g. the menu link): nothing to decide any more
     if (!o.ready) return;
-    const keepWhatIsThere = () => setWaiting(!latest.current.sameAsAsked(asked) || !latest.current.holdsType(episode !== null));
+    const keepWhatIsThere = () => setWaiting(!latest.current.sameAsAsked(asked) || !latest.current.holdsType(episode));
     if (!o.blank) { keepWhatIsThere(); return; }
     let alive = true;
     equipmentApi.get(asked).then((e) => {
       if (!alive) return;
       if (!latest.current.blank) { keepWhatIsThere(); return; } // typed meanwhile: never overwritten
-      if (e.is_active) { latest.current.fill(e, episode !== null); return; }
+      if (e.is_active) { latest.current.fill(e, episode); return; }
       latest.current.unavailable();
       done();
     }).catch(() => { if (!alive) return; latest.current.unavailable(); done(); });

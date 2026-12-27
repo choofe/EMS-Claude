@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
 import type { EntryConfig, ReportDetail, ReportType } from "../../api/types";
 import { parseQuantity } from "../../lib/parts";
+import { loadLocal, makeSnapshot, saveLocal } from "../../lib/localDraft";
+import { takePart } from "./PartLinesSection";
 import { reportText } from "../reports/reportText";
 import { buildCreateBody, emptyState, fromDraftPayload, hiddenByTypeChange, isBlank, toDraftPayload, validate, type FormState, type PartRow } from "./reportForm";
 
@@ -54,6 +56,23 @@ describe("part lines logic", () => {
     expect(isBlank(at({ description: "", parts: [row(), row(), row()] }))).toBe(false);
   });
 
+  it("drops a quantity typed against another unit, however the part is picked again", () => {
+    const part = { id: 7, group_id: 1, group_code: "ELV", name: "p", unit_id: 5, unit_name: "متر", is_active: true };
+    expect(takePart(row({ isOther: false, partId: null, unitId: 4, quantity: "3" }), part)).toMatchObject({ unitId: 5, quantity: "" });
+    expect(takePart(row({ unitId: 5, quantity: "3" }), part)).not.toHaveProperty("quantity");
+    expect(takePart(row({ unitId: null, quantity: "3" }), part)).not.toHaveProperty("quantity");
+  });
+
+  it("gives restored local rows fresh keys and keeps the requested stop", () => {
+    const equipment = { id: 9, group_id: 1 } as FormState["equipment"];
+    const s = at({ equipment, expectedEpisodeId: 70, parts: [row({ key: "row-1" }), row({ key: "row-1" })] });
+    saveLocal(makeSnapshot(2, s, { draftId: null, version: null }));
+    const [a, b] = loadLocal(2)!.form.parts!;
+    expect(a.key).not.toBe(b.key);
+    const back = fromDraftPayload(toDraftPayload(s), { equipment, names: {} });
+    expect(buildCreateBody(back, request, null).expected_episode_id).toBe(70);
+  });
+
   it("appends the lines to the copied text, without their notes", () => {
     const report = {
       report_number: "05-ELV-001", report_type: { kind: "FAILURE", name_fa: "خرابی" }, equipment: null, group: { name: "g" },
@@ -84,7 +103,7 @@ describe("part lines in the form", () => {
     });
     renderApp("/reports/new?stopped_equipment=9&request_for=70");
     await userEvent.click(await screen.findByRole("button", { name: "افزودن «سایر»" }));
-    expect(screen.queryByLabelText(/تاریخ \(شمسی\)/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("تاریخ رویداد (شمسی)")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/نام قطعه «سایر»/), "فیوز");
     expect(screen.queryByRole("button", { name: "فیوز در" })).not.toBeInTheDocument(); // another group's part
     await userEvent.click(await screen.findByRole("button", { name: "فیوز شیشه‌ای" }));

@@ -275,9 +275,9 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       const wanted = request ? types.find(isRequest) : failureType;
       if (!wanted) return;
       skipChange.current = true; // nothing typed yet: not worth a local copy or a draft
-      setForm({ ...emptyState(), typeId: wanted.id, equipment, equipmentOpened: true });
+      setForm({ ...emptyState(), typeId: wanted.id, equipment, equipmentOpened: true, expectedEpisodeId: request });
     },
-    holdsType: (request) => !request || isRequest(types.find((t) => t.id === formRef.current.typeId)),
+    holdsType: (request) => request === null || (formRef.current.expectedEpisodeId === request && isRequest(types.find((t) => t.id === formRef.current.typeId))),
     unavailable: () => setNotice("این تجهیز برای ثبت گزارش در دسترس شما نیست."),
   });
   // a restore shorter than the advisory threshold, reported as a stop that opened and closed at once
@@ -385,8 +385,6 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     }
     try {
       const body = buildCreateBody(form, type, draftRef.current?.id ?? null, requestId.current);
-      // the «درخواست قطعه» button of a stop: refused if that stop is no longer the open one
-      if (isRequest(type) && prefill.episode !== null && body.equipment_id === prefill.asked) body.expected_episode_id = prefill.episode;
       const report = await reportsApi.create(body);
       draftRef.current = null; // consumed by the server in the same transaction
       submitted.current = true; dirty.current = false; dirtySince.current = null; clearTimeout(localTimer.current); // no stale write may resurrect it
@@ -404,8 +402,9 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       if (e instanceof ApiError && ["part_unit_changed", "part_inactive", "part_not_found", "unit_inactive", "unit_not_found"].includes(e.code)) setPartsReload((n) => n + 1);
       if (e instanceof ApiError && e.code === "failure_state_changed") {
         failure.reload();
-        if (isRequest(type) && prefill.episode !== null) {
-          prefill.keep(); // that stop is closed: a second submit files an ordinary request
+        if (isRequest(type) && form.expectedEpisodeId !== null) {
+          patch({ expectedEpisodeId: null }); // the author is told: a second submit files an ordinary request
+          prefill.keep();
           setNotice("آن توقف دیگر باز نیست. اگر هنوز این درخواست لازم است، دوباره «ثبت گزارش» را بزنید.");
         }
       }
