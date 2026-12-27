@@ -71,6 +71,8 @@ describe("part lines logic", () => {
     expect(a.key).not.toBe(b.key);
     const back = fromDraftPayload(toDraftPayload(s), { equipment, names: {} });
     expect(buildCreateBody(back, request, null).expected_episode_id).toBe(70);
+    // equipment left over from another type is not sent, so neither is its stop
+    expect(buildCreateBody({ ...s, equipmentOpened: false }, request, null)).not.toHaveProperty("expected_episode_id");
   });
 
   it("appends the lines to the copied text, without their notes", () => {
@@ -113,5 +115,32 @@ describe("part lines in the form", () => {
     await waitFor(() => expect(fetch.count("POST /reports")).toBe(1));
     expect(fetch.calls.find((c) => c.method === "POST" && c.path === "/reports")!.body).toMatchObject({ report_type_id: 3, equipment_id: 9, expected_episode_id: 70,
       part_lines: [{ part_id: 7, other_name: null, unit_id: 4, quantity: "3", note: null }] });
+  });
+
+  it("after a refused request, reads the stop again before the author files", async () => {
+    const fetch = mockFetch({
+      "POST /auth/refresh": () => json(200, tokenBody(ali)),
+      "GET /reports/entry-config": () => json(200, cfg),
+      "GET /report-types": () => json(200, [failure, request]),
+      "GET /reports/drafts": () => json(200, []),
+      "GET /reports/equipment-quick-pick": () => json(200, { recent: [], frequent: [] }),
+      "GET /equipment/9": () => json(200, equip),
+      "GET /failure-summary/equipment/9": () => json(200, { equipment: { id: 9, code: "ELV-001" }, state: "RUNNING", open_episode: null }),
+      "GET /parts": () => json(200, []),
+      "GET /units": () => json(200, [{ id: 4, name: "عدد", is_active: true, usage_count: null }]),
+      "POST /reports/drafts": () => json(201, { id: 1, version: 1, payload: {}, created_at: ts, updated_at: ts }),
+      "POST /reports": () => json(409, { detail: "failure_state_changed" }),
+    });
+    renderApp("/reports/new?stopped_equipment=9&request_for=70");
+    await userEvent.click(await screen.findByRole("button", { name: "افزودن «سایر»" }));
+    await userEvent.type(screen.getByLabelText(/نام قطعه «سایر»/), "رله");
+    await userEvent.type(screen.getByLabelText("مقدار ۱"), "1");
+    await userEvent.click(screen.getByLabelText("واحد ۱"));
+    await userEvent.click(await screen.findByRole("option", { name: "عدد" }));
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "x");
+    const before = fetch.count("GET /failure-summary/equipment/9");
+    await userEvent.click(screen.getByRole("button", { name: "ثبت گزارش" }));
+    await screen.findByText(/آن توقف دیگر باز نیست/);
+    await waitFor(() => expect(fetch.count("GET /failure-summary/equipment/9")).toBeGreaterThan(before));
   });
 });

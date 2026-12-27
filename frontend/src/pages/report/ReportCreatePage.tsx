@@ -135,6 +135,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const [undo, setUndo] = useState<LocalSnapshot | null>(() => loadUndo(uid));
   const favorites = useFavorites(cfg.favorites_only);
   const [partsReload, setPartsReload] = useState(0);
+  const [stopReload, setStopReload] = useState(0); // a refused request must show the stop as it is now
 
   const type = types.find((t) => t.id === form.typeId);
   const formRef = useRef(form);
@@ -405,7 +406,8 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         if (isRequest(type) && form.expectedEpisodeId !== null) {
           patch({ expectedEpisodeId: null }); // the author is told: a second submit files an ordinary request
           prefill.keep();
-          setNotice("آن توقف دیگر باز نیست. اگر هنوز این درخواست لازم است، دوباره «ثبت گزارش» را بزنید.");
+          setStopReload((n) => n + 1);
+          setNotice("آن توقف دیگر باز نیست. اگر توقف دیگری روی تجهیز باز باشد در فرم نشان داده می‌شود و درخواست به همان وصل می‌شود؛ بررسی کنید و دوباره «ثبت گزارش» را بزنید.");
         }
       }
     } finally {
@@ -549,7 +551,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           )}
 
           {eq && (
-            <StopContext key={`${eq.id}:${openId ?? ""}`} equipmentId={eq.id} linksRequest={type?.kind === "MATERIAL_REQUEST"}
+            <StopContext key={`${eq.id}:${openId ?? ""}:${stopReload}`} equipmentId={eq.id} linksRequest={type?.kind === "MATERIAL_REQUEST"}
               onFileFailure={!isFailure(type) && failureType ? () => chooseType(failureType.id) : undefined} />
           )}
 
