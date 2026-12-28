@@ -33,6 +33,7 @@ class EpisodeSummary(BaseModel):
     downtime_minutes: int
     downtime_so_far_minutes: int | None = None
     counted_downtime_minutes: int
+    operating_day_minutes: int  # length of one operating day: the «day» of a displayed downtime
     causes: list[EpisodeChipOut]   # first = main
     actions: list[EpisodeChipOut]
     # The four fields below are `null` when they were NOT computed (the compact entries of `recent_closed`); never a false zero.
@@ -51,6 +52,7 @@ class StoppedItem(BaseModel):
     start_entered_at_restore: bool
     downtime_so_far_minutes: int
     counted_downtime_minutes: int
+    operating_day_minutes: int  # length of one operating day: the «day» of a displayed downtime
     causes: list[EpisodeChipOut]
     opening_report: dict | None   # {id, report_number} when the viewer may see it
     stats_cutoff: datetime

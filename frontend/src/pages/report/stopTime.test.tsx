@@ -3,7 +3,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
 import type { EntryConfig, ReportType } from "../../api/types";
-import { failureText, halfHourText } from "../../lib/episodes";
+import { durationText, failureText } from "../../lib/episodes";
 import { textsFromDate } from "../../lib/jalali";
 import { buildCreateBody, earlierStopStart, emptyState, fromDraftPayload, toDraftPayload, validate, EMPTY_STOP, type FormState, type StopStart } from "./reportForm";
 
@@ -99,11 +99,12 @@ describe("stop start", () => {
 });
 
 describe("durations", () => {
-  it("shows half-hour steps rounded down", () => {
-    expect(halfHourText(29)).toBe("کمتر از نیم ساعت");
-    expect(halfHourText(30)).toBe("۳۰ دقیقه");
-    expect(halfHourText(119)).toBe("۱ ساعت و ۳۰ دقیقه");
-    expect(failureText({ started_at: "2026-03-20T08:00:00Z", ended_at: "2026-03-21T08:59:00Z" })).toBe("۲۴ ساعت و ۳۰ دقیقه");
+  it("shows whole hours rounded down, in days of the given length", () => {
+    expect(durationText(59, 960)).toBe("کمتر از یک ساعت");
+    expect(durationText(119, 960)).toBe("۱ ساعت");
+    expect(durationText(18 * 60, 960)).toBe("۱ روز و ۲ ساعت");
+    expect(durationText(28 * 60, 1440)).toBe("۱ روز و ۴ ساعت");
+    expect(failureText({ started_at: "2026-03-20T08:00:00Z", ended_at: "2026-03-21T08:59:00Z" })).toBe("۱ روز");
     expect(failureText({ started_at: "2026-03-20T08:00:00Z", ended_at: null }, new Date("2026-03-20T09:05:00Z"))).toBe("تا اکنون ۱ ساعت");
   });
 });

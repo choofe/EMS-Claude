@@ -61,9 +61,9 @@ def _episode_visible(principal: Principal):
 def _figures(ep: FailureEpisode, hours: OperatingHours, now: datetime, cutoff: datetime) -> dict:
     if ep.ended_at is not None:
         whole = downtime_minutes(ep.started_at, ep.ended_at, hours)
-        return {"downtime_minutes": whole, "downtime_so_far_minutes": None, "counted_downtime_minutes": whole}
+        return {"operating_day_minutes": hours.end_minute - hours.start_minute, "downtime_minutes": whole, "downtime_so_far_minutes": None, "counted_downtime_minutes": whole}
     so_far = downtime_minutes(ep.started_at, now, hours)
-    return {"downtime_minutes": so_far, "downtime_so_far_minutes": so_far,
+    return {"operating_day_minutes": hours.end_minute - hours.start_minute, "downtime_minutes": so_far, "downtime_so_far_minutes": so_far,
             "counted_downtime_minutes": downtime_minutes(ep.started_at, cutoff, hours)}
 
 
@@ -177,7 +177,7 @@ async def stopped_list(db: AsyncSession, principal: Principal, limit: int = MAX_
     for f in full:
         opener = next((r for r in f["reports"] if r["episode_role"] == "OPEN"), None)
         out.append({k: f[k] for k in ("id", "equipment", "group", "started_at", "start_entered_at_restore", "downtime_so_far_minutes",
-                                      "counted_downtime_minutes", "causes", "stats_cutoff")}
+                                      "counted_downtime_minutes", "causes", "stats_cutoff", "operating_day_minutes")}
                    | {"opening_report": {"id": opener["id"], "report_number": opener["report_number"]} if opener else None})
     return out
 

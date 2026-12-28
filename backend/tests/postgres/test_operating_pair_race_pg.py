@@ -43,6 +43,6 @@ async def test_first_updates_of_the_pair_serialise(committed_engine):
         finally:
             await sa.close(); await sb.close()
         async with AsyncSession(committed_engine) as s:
-            assert await get_operating_hours(s) == OperatingHours(1000, 1380)  # only A's valid change is stored
+            assert await get_operating_hours(s) == OperatingHours(1000, 1440)  # only A's valid change is stored
     finally:
         await _clean(committed_engine)

@@ -84,6 +84,6 @@ def test_advisory_threshold(minutes, advisory, expected):
 
 
 def test_a_bad_pair_falls_back_to_the_defaults():
-    assert operating_hours_from(600, 600) == OperatingHours(480, 1380)
-    assert operating_hours_from(900, 600) == OperatingHours(480, 1380)
+    assert operating_hours_from(600, 600) == OperatingHours(480, 1440)
+    assert operating_hours_from(900, 600) == OperatingHours(480, 1440)
     assert operating_hours_from(540, 1200) == OperatingHours(540, 1200)

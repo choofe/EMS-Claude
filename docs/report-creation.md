@@ -186,7 +186,7 @@ Backend only; no migration, no new table. Downtime counts ONLY the part of a fai
 on every calendar day, in `Asia/Tehran` (Supervisor's rule: stopped 11:00 today, restored 15:00 tomorrow = 12 + 7 = 19 h).
 
 - Settings (registry in `runtime_settings.py`, edited under `/settings`, audited): `OPERATING_DAY_START_MINUTE` (default
-  480 = 08:00, 0..1439), `OPERATING_DAY_END_MINUTE` (default 1380 = 23:00, 1..1440; 1440 = midnight) and
+  480 = 08:00, 0..1439), `OPERATING_DAY_END_MINUTE` (default 1440 = 24:00, 1..1440) and
   `FAILURE_ADVISORY_MINUTES` (default 20, 0..240; 0 = no warning). A write that would leave start >= end is
   `422 operating_hours_invalid` (change the two one at a time in an order that keeps the pair valid); a hand-edited row
   that breaks the pair is read as the defaults, never as zero downtime.

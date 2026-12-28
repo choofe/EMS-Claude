@@ -436,6 +436,7 @@ export interface EpisodeSummary {
   downtime_minutes: number;
   /** Open episode only: downtime up to NOW (display; label «تا اکنون»). */
   downtime_so_far_minutes: number | null;
+  operating_day_minutes: number;
   causes: EpisodeChip[];   // the first one is the main cause
   actions: EpisodeChip[];
   /** Null in the compact entries of `recent_closed`. */
@@ -451,6 +452,7 @@ export interface StoppedItem {
   started_at: string;
   start_entered_at_restore: boolean;
   downtime_so_far_minutes: number;
+  operating_day_minutes: number;
   causes: EpisodeChip[];
   opening_report: { id: number; report_number: string } | null;
 }

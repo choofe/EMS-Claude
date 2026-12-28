@@ -76,8 +76,8 @@ OPERATING_DAY_START_MINUTE = IntSettingSpec(
     "[start, end) of every calendar day. Must stay below OPERATING_DAY_END_MINUTE.",
 )
 OPERATING_DAY_END_MINUTE = IntSettingSpec(
-    "OPERATING_DAY_END_MINUTE", 1380, 1, 1440, "پایان ساعت کاری برای محاسبهٔ توقف (دقیقه از نیمه‌شب؛ ۱۳۸۰ = ۲۳:۰۰)",
-    "End of the operating day, minutes after midnight Asia/Tehran (1380 = 23:00; 1440 = midnight). Must stay above "
+    "OPERATING_DAY_END_MINUTE", 1440, 1, 1440, "پایان ساعت کاری برای محاسبهٔ توقف (دقیقه از نیمه‌شب؛ ۱۴۴۰ = ۲۴:۰۰)",
+    "End of the operating day, minutes after midnight Asia/Tehran (1440 = midnight). Must stay above "
     "OPERATING_DAY_START_MINUTE.",
 )
 FAILURE_ADVISORY_MINUTES = IntSettingSpec(

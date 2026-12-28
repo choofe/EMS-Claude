@@ -3,7 +3,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { failureSummaryApi, STOPPED_LIMIT } from "../../api/resources";
 import { Empty, ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { formatJalaliDateTime } from "../../lib/dates";
-import { failureText, halfHourText } from "../../lib/episodes";
+import { durationText, failureText } from "../../lib/episodes";
 import { useLoad } from "../../lib/useLoad";
 import { EpisodeChips } from "./EpisodeChips";
 
@@ -25,7 +25,7 @@ export function StoppedEquipmentPage() {
                   <TableCell>{s.group.name}</TableCell>
                   <TableCell>{formatJalaliDateTime(s.started_at)}</TableCell>
                   <TableCell>{failureText(s)}</TableCell>
-                  <TableCell>تا اکنون {halfHourText(s.downtime_so_far_minutes)}</TableCell>
+                  <TableCell>تا اکنون {durationText(s.downtime_so_far_minutes, s.operating_day_minutes)}</TableCell>
                   <TableCell><EpisodeChips chips={s.causes} /></TableCell>
                   <TableCell><RouterLink to={`/episodes/${s.id}`}>مشاهده</RouterLink></TableCell>
                 </TableRow>

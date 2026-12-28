@@ -224,7 +224,7 @@ describe("failure form page", () => {
 const stoppedSummary = {
   equipment: { id: 9, code: "ELV-001" }, state: "STOPPED", recent_closed: [],
   open_episode: {
-    id: 70, is_open: true, started_at: openStop.started_at, downtime_minutes: 0, downtime_so_far_minutes: 90, causes: [],
+    id: 70, is_open: true, started_at: openStop.started_at, downtime_minutes: 0, operating_day_minutes: 960, downtime_so_far_minutes: 90, causes: [],
     reports: [
       { id: 1, report_number: "05-ELV-001", episode_role: "OPEN", event_datetime: openStop.started_at, time_unknown: false, creator: { id: 3, full_name: "حسن" }, description_summary: "صدای غیرعادی" },
       { id: 2, report_number: "05-ELV-002", episode_role: "SESSION", event_datetime: openStop.started_at, time_unknown: false, creator: { id: 3, full_name: "حسن" }, description_summary: "کار اول" },
