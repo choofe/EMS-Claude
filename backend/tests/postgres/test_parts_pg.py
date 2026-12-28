@@ -109,7 +109,7 @@ async def test_a_merge_waits_for_a_report_that_is_using_the_part_and_moves_its_l
             s.add(part)
             await s.commit()
         async with maker() as report:  # a report being created holds the part FOR SHARE
-            rows = await report_parts.plan_lines(report, [PartLineIn(part_id=part.id, unit_id=uid, quantity=1)], group_id=gid)
+            [rows] = await report_parts.plan_lines(report, [PartLineIn(part_id=part.id, unit_id=uid, quantity=1)], group_id=gid)
             user = await factories.user(report, "prt_boss", "MANAGEMENT")
             rtype = m.ReportType(code="PRT_T", name_fa="t", is_failure=False)
             report.add(rtype)

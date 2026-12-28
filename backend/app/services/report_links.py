@@ -22,7 +22,7 @@ def _may_file_in(principal: Principal, group_id: int) -> bool:
     return scope is Scope.ALL or (scope is Scope.GROUPS and group_id in principal.group_ids)
 
 
-def _eligible(kind: str | None, source: Report) -> bool:
+def eligible(kind: str | None, source: Report) -> bool:
     """By what the source IS (never changes); whether its stop is still open is checked apart."""
     if kind == "TOPIC":
         return True
@@ -52,7 +52,7 @@ async def lock_source(db: AsyncSession, source_id: int, *, equipment_id: int | N
     if found is None or found[0].equipment_id != equipment_id:  # deleted or moved while we waited
         raise DomainError("source_report_not_found", 404)
     source, kind = found
-    if not _eligible(kind, source):
+    if not eligible(kind, source):
         raise DomainError("source_not_eligible", 422)
     if kind != "FAILURE":
         return source, None
@@ -63,7 +63,7 @@ async def lock_source(db: AsyncSession, source_id: int, *, equipment_id: int | N
 
 async def can_request(db: AsyncSession, principal: Principal, report: Report) -> bool:
     """Whether to offer «request part» on this (already visible) report. Creation checks everything again."""
-    if not _may_file_in(principal, report.group_id) or not _eligible(report.report_type.kind, report):
+    if not _may_file_in(principal, report.group_id) or not eligible(report.report_type.kind, report):
         return False
     if report.report_type.kind == "FAILURE" and not await _stop_is_open(db, report.episode_id):
         return False

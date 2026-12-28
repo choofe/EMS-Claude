@@ -61,9 +61,9 @@ def _episode_visible(principal: Principal):
 def _figures(ep: FailureEpisode, hours: OperatingHours, now: datetime, cutoff: datetime) -> dict:
     if ep.ended_at is not None:
         whole = downtime_minutes(ep.started_at, ep.ended_at, hours)
-        return {"downtime_minutes": whole, "downtime_so_far_minutes": None, "counted_downtime_minutes": whole}
+        return {"operating_day_minutes": hours.end_minute - hours.start_minute, "downtime_minutes": whole, "downtime_so_far_minutes": None, "counted_downtime_minutes": whole}
     so_far = downtime_minutes(ep.started_at, now, hours)
-    return {"downtime_minutes": so_far, "downtime_so_far_minutes": so_far,
+    return {"operating_day_minutes": hours.end_minute - hours.start_minute, "downtime_minutes": so_far, "downtime_so_far_minutes": so_far,
             "counted_downtime_minutes": downtime_minutes(ep.started_at, cutoff, hours)}
 
 
@@ -145,6 +145,8 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
             overlaps = _overlaps(principal, visible) if with_marks else {r.id: None for r in visible}
             rows = [{**_item(principal, r, parts[r.id]), "episode_role": r.episode_role, "overlaps_with": overlaps[r.id]}
                     for r in visible]
+            # By the ANSWERED time: the stored order would place a colleague's request between two work sessions.
+            rows.sort(key=lambda x: (_utc(x["event_datetime"]), x["id"]))
             # A material request carries no work: it neither hides nor adds person-minutes.
             work = [x for x in rows if x["episode_role"] != REQUEST]
             full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible if r.episode_role != REQUEST)
@@ -175,7 +177,7 @@ async def stopped_list(db: AsyncSession, principal: Principal, limit: int = MAX_
     for f in full:
         opener = next((r for r in f["reports"] if r["episode_role"] == "OPEN"), None)
         out.append({k: f[k] for k in ("id", "equipment", "group", "started_at", "start_entered_at_restore", "downtime_so_far_minutes",
-                                      "counted_downtime_minutes", "causes", "stats_cutoff")}
+                                      "counted_downtime_minutes", "causes", "stats_cutoff", "operating_day_minutes")}
                    | {"opening_report": {"id": opener["id"], "report_number": opener["report_number"]} if opener else None})
     return out
 

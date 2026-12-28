@@ -126,6 +126,15 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 - No limit on requests per source; no duplicate detection. A request is not a work session.
 - **Later:** equipment editing (`7d`) must refuse a report that has a link; soft delete (`7e`) needs a rule for a source with requests.
 
+## Request filed with its base report (`redesign-request-atomic`)
+`POST /reports` of the base report takes an optional `attached_request: {description, part_lines}`. One transaction: both reports or neither, and a refusal burns no number. The base gets the first number, the request the next one. The response (and a retry with the same `client_request_id`) has `attached_request: {id, report_number}`, else `null`.
+
+- **Which base:** the same rule as a source above: a `TOPIC`, or a `FAILURE` work report (`OPEN` or `SESSION`). Anything else, or a base that is itself made with `source_report_id`, is `422 source_not_eligible`; the client drops the request and submits again.
+- **Taken from the base:** equipment, group, stop and the server's time. A topic follows the ordinary rule (joins the equipment's open stop, if any). The request is linked through `source_report_id`.
+- **Request rules:** at least one part line (`part_lines_required`). Domain errors of the request's own description and lines carry `in_request: true`; schema errors (e.g. quantity 0) name `attached_request` in their `loc` instead.
+- **Locks:** the request's type right after the base type; the part lines of both reports are locked together (id order). No source lock: the base row is this transaction's own insert.
+- **Drafts** keep a pending `attached_request: {description, part_lines}`; nothing is filed until the base is submitted. The web form does not read it yet.
+
 ## Numbering and concurrency
 Part lines lock their parts, then the units of «سایر» lines (`FOR SHARE`, id order), before the sequence; a delete or merge of a part therefore waits for the report, or the report finds the part gone.
 One transaction, fixed lock order: equipment (`FOR SHARE`; `FOR UPDATE` for `FAILURE` reports) → report type (`FOR SHARE`, so a concurrent `is_failure` freeze serialises with us) → group (`FOR SHARE`, general reports only) → draft (`FOR UPDATE`) → `report_sequences` (`INSERT … ON CONFLICT DO NOTHING`, then `UPDATE … SET last_number = last_number+1 RETURNING`) → inserts → audit → commit.
@@ -177,7 +186,7 @@ Backend only; no migration, no new table. Downtime counts ONLY the part of a fai
 on every calendar day, in `Asia/Tehran` (Supervisor's rule: stopped 11:00 today, restored 15:00 tomorrow = 12 + 7 = 19 h).
 
 - Settings (registry in `runtime_settings.py`, edited under `/settings`, audited): `OPERATING_DAY_START_MINUTE` (default
-  480 = 08:00, 0..1439), `OPERATING_DAY_END_MINUTE` (default 1380 = 23:00, 1..1440; 1440 = midnight) and
+  480 = 08:00, 0..1439), `OPERATING_DAY_END_MINUTE` (default 1440 = 24:00, 1..1440) and
   `FAILURE_ADVISORY_MINUTES` (default 20, 0..240; 0 = no warning). A write that would leave start >= end is
   `422 operating_hours_invalid` (change the two one at a time in an order that keeps the pair valid); a hand-edited row
   that breaks the pair is read as the defaults, never as zero downtime.

@@ -6,6 +6,8 @@ Visibility is decided HERE, in the query, never by the UI:
 - labor rows: a viewer sees ALL rows of a report only when LABOR_VIEW allows (USER: reports he created; EXPERT: reports
   of his groups; MANAGEMENT/AUDITOR: all). In any visible report he always sees his OWN row (in the detail), and nobody
   else's.
+- the time of a colleague's MATERIAL_REQUEST is its creation time (the server dates it), so a restricted row carries the
+  day only, and filtering, sorting and the cursor use that same day (`report_time`).
 - RESTRICTED rows (redesign-visibility, Amin 2026-12-20): a viewer who may not see all labor of a report (a USER looking
   at a colleague's report) gets only number, type, group, equipment, start, creator and the description. The end time, the
   creation time, the lock state and every minute/people figure are None: start plus end would reveal working hours.
@@ -22,7 +24,7 @@ from app.core.errors import DomainError
 from app.core.permissions import Capability as C, Principal, Scope
 from app.models import Equipment, Group, Report, ReportParticipant, ReportType, User
 from app.models.failure_episode import FailureEpisode
-from app.services import episode_tags, report_links, report_parts
+from app.services import episode_tags, report_links, report_parts, report_time
 from app.services.queries import LIKE_ESCAPE, contains_pattern
 from app.services.report_columns import SORTABLE, can_sort_by
 
@@ -76,10 +78,12 @@ def _item(principal: Principal, r: Report, rows: list[ReportParticipant]) -> dic
     mine = next((p.minutes for p in rows if p.user_id == principal.user_id), None)
     full = can_see_all_labor(principal, r.group_id, r.created_by)
     restricted = not full
+    day_only = restricted and r.report_type.kind == report_links.REQUEST_KIND
     return {
-        "id": r.id, "report_number": r.report_number, "event_datetime": r.event_datetime,
+        "id": r.id, "report_number": r.report_number,
+        "event_datetime": report_time.day_mark(r.event_datetime) if day_only else r.event_datetime,
         "created_at": None if restricted else r.created_at,
-        "ended_at": None if restricted else r.ended_at, "time_unknown": r.time_unknown, "restricted": restricted,
+        "ended_at": None if restricted else r.ended_at, "time_unknown": day_only or r.time_unknown, "restricted": restricted,
         "group": {"id": r.group.id, "code": r.group.code, "name": r.group.name},
         "report_type": {"id": r.report_type.id, "code": r.report_type.code, "name_fa": r.report_type.name_fa,
                         "is_failure": r.report_type.is_failure, "kind": r.report_type.kind},
@@ -133,10 +137,11 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
         raise DomainError("invalid_sort", 422)
     limit = max(1, min(limit, MAX_PAGE))
     where = [_visible(principal)]
+    event_time = report_time.listed_event_time(principal)
     if date_from:
-        where.append(Report.event_datetime >= date_from)
+        where.append(event_time >= date_from)
     if date_to:
-        where.append(Report.event_datetime <= date_to)
+        where.append(event_time <= date_to)
     if report_type_id:
         where.append(Report.report_type_id == report_type_id)
     if group_id:
@@ -159,7 +164,7 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
                                     ReportParticipant.user_id == principal.user_id))
     if followup_pending:
         where.append(and_(Report.followup_requested.is_(True), Report.followup_done_at.is_(None)))
-    col = getattr(Report, sort_by)
+    col = event_time if sort_by == "event_datetime" else getattr(Report, sort_by)
     if cursor:
         value, rid = _decode_cursor(cursor)
         after = (col < value, and_(col == value, Report.id < rid)) if descending else (col > value, and_(col == value, Report.id > rid))
@@ -172,7 +177,8 @@ async def list_reports(db: AsyncSession, principal: Principal, *, limit: int = D
     out = {"items": [{**_item(principal, r, parts[r.id]), "part_lines": lines[r.id]} for r in page], "next_cursor": None,
            "other_group_reports_may_exist": False}
     if has_more:
-        out["next_cursor"] = _encode_cursor(getattr(page[-1], sort_by), page[-1].id)
+        # From the answered item, never the row: a cursor must not carry a time the item hides.
+        out["next_cursor"] = _encode_cursor(out["items"][-1][sort_by], page[-1].id)
     if equipment_id and principal.scope(C.REPORT_VIEW) is not Scope.ALL:
         out["other_group_reports_may_exist"] = await _moved_equipment_flag(db, principal, equipment_id)
     return out

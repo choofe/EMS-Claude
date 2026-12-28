@@ -152,7 +152,7 @@ async def test_writing_an_unchanged_setting_is_not_a_change(api, world, db):
 
 async def test_operating_hours_defaults_and_reads(api, world, db):
     from app.services.runtime_settings import OperatingHours, get_failure_advisory_minutes, get_operating_hours
-    assert await get_operating_hours(db) == OperatingHours(480, 1380) and await get_failure_advisory_minutes(db) == 20
+    assert await get_operating_hours(db) == OperatingHours(480, 1440) and await get_failure_advisory_minutes(db) == 20
     assert (await api.put("/settings/OPERATING_DAY_START_MINUTE", "boss", json={"value": 540})).json()["value"] == 540
     assert (await api.put("/settings/OPERATING_DAY_END_MINUTE", "boss", json={"value": 1440})).json()["value"] == 1440
     assert await get_operating_hours(db) == OperatingHours(540, 1440)
@@ -161,7 +161,7 @@ async def test_operating_hours_defaults_and_reads(api, world, db):
     assert (await audit(db, "setting.update"))[-1].metadata_json == {"key": "FAILURE_ADVISORY_MINUTES", "old": 20, "new": 0}
 
 
-@pytest.mark.parametrize("key,value", [("OPERATING_DAY_START_MINUTE", 1380), ("OPERATING_DAY_START_MINUTE", 1440),
+@pytest.mark.parametrize("key,value", [("OPERATING_DAY_END_MINUTE", 479), ("OPERATING_DAY_START_MINUTE", 1440),
                                        ("OPERATING_DAY_END_MINUTE", 480), ("OPERATING_DAY_END_MINUTE", 0)])
 async def test_operating_pair_must_keep_start_before_end(api, world, db, key, value):
     r = await api.put(f"/settings/{key}", "boss", json={"value": value})
@@ -174,7 +174,7 @@ async def test_garbage_operating_rows_fall_back_to_defaults(db):
     for key, raw in (("OPERATING_DAY_START_MINUTE", "1000"), ("OPERATING_DAY_END_MINUTE", "600")):
         db.add(m.SystemSetting(key=key, value=raw))
     await db.commit()
-    assert await get_operating_hours(db) == OperatingHours(480, 1380)  # start >= end: never zero downtime for everybody
+    assert await get_operating_hours(db) == OperatingHours(480, 1440)  # start >= end: never zero downtime for everybody
 
 
 async def test_entry_config_carries_the_advisory_threshold(api, world):

@@ -21,7 +21,7 @@ const base = {
 };
 const rep = (o: Partial<SummaryReport>): SummaryReport => ({ id: 1, report_number: "05-ELV-001", episode_role: "OPEN", ...base, ...o });
 const episode = (o: Partial<EpisodeSummary> = {}): EpisodeSummary => ({
-  id: 9, equipment: eq, group: grp, started_at: ts, ended_at: null, is_open: true, start_entered_at_restore: false, downtime_minutes: 0,
+  id: 9, equipment: eq, group: grp, started_at: ts, ended_at: null, is_open: true, start_entered_at_restore: false, downtime_minutes: 0, operating_day_minutes: 960,
   downtime_so_far_minutes: 150, causes: [{ item_id: 1, name: "خرابی قطعه", text: null }, { item_id: null, name: null, text: "سایر مورد" }],
   actions: [], reports: [], reports_complete: true, my_minutes_total: 0, person_minutes_total: null, ...o,
 });
@@ -34,11 +34,11 @@ const routes = (role: string) => ({
 
 describe("stopped equipment page", () => {
   it("lists open episodes with the time so far and links to the episode", async () => {
-    const item: StoppedItem = { id: 9, equipment: eq, group: grp, started_at: ts, start_entered_at_restore: false, downtime_so_far_minutes: 150, causes: episode().causes, opening_report: null };
+    const item: StoppedItem = { id: 9, equipment: eq, group: grp, started_at: ts, start_entered_at_restore: false, downtime_so_far_minutes: 150, operating_day_minutes: 960, causes: episode().causes, opening_report: null };
     mockFetch({ ...routes("USER"), "GET /failure-summary/stopped": () => json(200, [item]) });
     renderApp("/stopped");
     expect(await screen.findByText("ELV-5")).toBeInTheDocument();
-    expect(screen.getByText(/تا اکنون ۲ ساعت و ۳۰ دقیقه/)).toBeInTheDocument();
+    expect(screen.getByText(/تا اکنون ۲ ساعت/)).toBeInTheDocument();
     expect(screen.getByText("خرابی قطعه")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "مشاهده" })).toHaveAttribute("href", "/episodes/9");
   });
@@ -158,7 +158,7 @@ describe("episode detail", () => {
 
 describe("stopped list limit", () => {
   it("asks for the supported maximum and warns when the answer reaches it", async () => {
-    const one: StoppedItem = { id: 1, equipment: eq, group: grp, started_at: ts, start_entered_at_restore: false, downtime_so_far_minutes: 5, causes: [], opening_report: null };
+    const one: StoppedItem = { id: 1, equipment: eq, group: grp, started_at: ts, start_entered_at_restore: false, downtime_so_far_minutes: 5, operating_day_minutes: 960, causes: [], opening_report: null };
     const m = mockFetch({ ...routes("USER"), "GET /failure-summary/stopped": () => json(200, Array.from({ length: 200 }, (_, i) => ({ ...one, id: i + 1 }))) });
     renderApp("/stopped");
     expect(await screen.findByText(/فقط قدیمی‌ترین ۲۰۰ توقف|فقط قدیمی‌ترین 200 توقف/)).toBeInTheDocument();

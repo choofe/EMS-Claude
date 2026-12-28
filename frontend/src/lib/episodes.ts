@@ -1,28 +1,32 @@
 import type { EpisodeChip, EpisodeSummary } from "../api/types";
-import { parseServerDate } from "./dates";
-import { formatMinutes } from "./labor";
+import { parseServerDate, toPersianDigits } from "./dates";
 
 export const ROLE_LABEL: Record<string, string> = { OPEN: "شروع توقف", SESSION: "فعالیت", RESTORE: "رفع خرابی", INSTANT: "رفع در محل", REQUEST: "درخواست متریال" };
 
 /** A chip is a list item (its CURRENT name) or a short free text. */
 export const chipLabel = (c: EpisodeChip): string => c.name ?? c.text ?? "—";
 
-/** Display only (statistics keep exact minutes): half-hour steps, rounded down. */
-export function halfHourText(minutes: number): string {
-  return minutes < 30 ? "کمتر از نیم ساعت" : formatMinutes(minutes - (minutes % 30));
+const CALENDAR_DAY = 1440;
+
+/** Display only (statistics keep exact minutes): whole hours rounded down, then days of `dayMinutes`. */
+export function durationText(minutes: number, dayMinutes: number): string {
+  if (minutes < 60) return "کمتر از یک ساعت";
+  const days = Math.floor(minutes / dayMinutes);
+  const hours = Math.floor((minutes - days * dayMinutes) / 60);
+  return toPersianDigits([days ? `${days} روز` : "", hours ? `${hours} ساعت` : ""].filter(Boolean).join(" و "));
 }
 
-/** Calendar time from the RECORDED stop start to the restore, or to now; not necessarily since the true failure. */
+/** Calendar time from the RECORDED stop start to the restore, or to now; a day is 24 hours. */
 export function failureText(e: { started_at: string; ended_at?: string | null }, now: Date = new Date()): string {
   const end = e.ended_at ? parseServerDate(e.ended_at) : now;
-  const text = halfHourText(Math.floor((end.getTime() - parseServerDate(e.started_at).getTime()) / 60_000));
+  const text = durationText(Math.floor((end.getTime() - parseServerDate(e.started_at).getTime()) / 60_000), CALENDAR_DAY);
   return e.ended_at ? text : `تا اکنون ${text}`;
 }
 
-/** Downtime in operating hours. «تا اکنون X» for an open episode, the plain duration for a closed one. */
-export function downtimeText(e: Pick<EpisodeSummary, "is_open" | "downtime_minutes" | "downtime_so_far_minutes">): string {
-  if (e.is_open) return `تا اکنون ${halfHourText(e.downtime_so_far_minutes ?? 0)}`;
-  return halfHourText(e.downtime_minutes);
+/** Downtime in operating hours; a day is one operating day. «تا اکنون X» for an open episode. */
+export function downtimeText(e: Pick<EpisodeSummary, "is_open" | "downtime_minutes" | "downtime_so_far_minutes" | "operating_day_minutes">): string {
+  if (e.is_open) return `تا اکنون ${durationText(e.downtime_so_far_minutes ?? 0, e.operating_day_minutes)}`;
+  return durationText(e.downtime_minutes, e.operating_day_minutes);
 }
 
 /** Both figures on one line. */
