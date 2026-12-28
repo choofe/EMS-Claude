@@ -39,7 +39,9 @@ _OTHER_CHECKS = {"ck_report_participants_minutes_range", "ck_report_types_labor_
                  # redesign-followup (c7f2a9d4e610; checked in tests/test_followup.py)
                  "ck_reports_followup_mark_valid",
                  # redesign-parts-lines (c1e5f7a9d360; checked in tests/test_report_parts.py)
-                 "ck_report_parts_part_or_other", "ck_report_parts_quantity_positive"}
+                 "ck_report_parts_part_or_other", "ck_report_parts_quantity_positive",
+                 # redesign-request-link (f5b8d3c1a927; checked in tests/postgres/test_request_link_pg.py)
+                 "ck_reports_source_not_self"}
 
 
 def test_model_check_constraints_match_the_migration():

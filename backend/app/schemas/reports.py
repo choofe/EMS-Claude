@@ -47,6 +47,8 @@ class ReportCreate(_Request):
     participants: list[ParticipantIn] = Field(default_factory=list, max_length=MAX_PARTICIPANTS)
     part_lines: list[PartLineIn] = Field(default_factory=list, max_length=MAX_PART_LINES)
     draft_id: int | None = None
+    # MATERIAL_REQUEST only: the report this request was made from. Equipment, group and stop then come from that report.
+    source_report_id: int | None = Field(default=None, ge=1, le=2**31 - 1)
     # Built-in FAILURE kind only (redesign Rb): exactly one outcome, and the open episode the form saw (null = none open);
     # the server reads the real state itself and answers 409 failure_state_changed when they differ. Rejected for other kinds.
     failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
@@ -90,6 +92,7 @@ class ReportCreated(BaseModel):
     episode_id: int | None = None  # failure episode this report belongs to (FAILURE, or a linked material request)
     episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT | REQUEST
     followup_requested: bool = False
+    source_report_id: int | None = None
     already_created: bool = False  # True when the idempotency key matched a report created by an earlier attempt
 
 
@@ -133,6 +136,7 @@ class DraftPayload(_Request):
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
     needs_followup: bool = False
+    source_report_id: int | None = None
     part_lines: list[DraftPartLine] = Field(default_factory=list, max_length=MAX_PART_LINES)
 
 

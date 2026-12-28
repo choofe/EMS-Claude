@@ -22,7 +22,7 @@ from app.core.errors import DomainError
 from app.core.permissions import Capability as C, Principal, Scope
 from app.models import Equipment, Group, Report, ReportParticipant, ReportType, User
 from app.models.failure_episode import FailureEpisode
-from app.services import episode_tags, report_parts
+from app.services import episode_tags, report_links, report_parts
 from app.services.queries import LIKE_ESCAPE, contains_pattern
 from app.services.report_columns import SORTABLE, can_sort_by
 
@@ -216,5 +216,7 @@ async def get_report(db: AsyncSession, principal: Principal, report_id: int) -> 
             "participants": [{"user_id": p.user_id, "full_name": names[p.user_id], "minutes": p.minutes,
                               "is_me": p.user_id == principal.user_id} for p in sorted(shown, key=lambda p: names[p.user_id])],
             "participants_complete": full, "failure": await _failure(db, principal, r),
+            **await report_links.read_links(db, r, _visible(principal)),
+            "can_request": await report_links.can_request(db, principal, r),
             "can_mark_followup": r.followup_requested and can_mark_followup(principal, r.group_id),
             "part_lines": (await report_parts.read_lines(db, [r.id]))[r.id]}

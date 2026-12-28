@@ -616,9 +616,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               onChange={(parts) => patch({ parts })} />
           )}
 
-          {type.kind === "TOPIC" && partRows(form).length > 0 ? (
-            <Typography variant="body2" color="text.secondary">گزارشی که اقلام درخواستی دارد «در انتظار پیگیری» می‌ماند.</Typography>
-          ) : type.followup_mode === "OPTIONAL" && (
+          {type.followup_mode === "OPTIONAL" && (
             <FormControlLabel control={<Checkbox checked={!!form.needsFollowup} onChange={(e) => patch({ needsFollowup: e.target.checked })} />}
               label="نیاز به پیگیری کارشناس یا مدیر دارد" />
           )}

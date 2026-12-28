@@ -70,8 +70,8 @@ export const isRequest = (t: ReportType | undefined) => t?.kind === "MATERIAL_RE
 
 /** Whether this report takes part lines: a material request needs one, monitoring and a stop notice take none. */
 export function partsMode(t: ReportType | undefined, s: FormState): Mode {
-  if (!t || isMonitoring(t) || isNotice(t, s)) return "NONE";
-  return isRequest(t) ? "REQUIRED" : "OPTIONAL";
+  if (isRequest(t)) return "REQUIRED";
+  return t?.kind === "FAILURE" && !isNotice(t, s) ? "OPTIONAL" : "NONE";
 }
 export const partRows = (s: FormState) => s.parts ?? [];
 /** A row that names something: a chosen part or a typed «سایر» name. */

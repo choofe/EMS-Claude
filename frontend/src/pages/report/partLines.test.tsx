@@ -48,6 +48,14 @@ describe("part lines logic", () => {
     expect(hiddenByTypeChange(request, failure, s).join()).toContain("قطعات مصرفی");
   });
 
+  it("offers lines on failure work and requests only", () => {
+    const others = [rtype(4, "TOPIC", { followup_mode: "OPTIONAL" }), rtype(5, "PERIODIC", { kind: null, is_system: false })];
+    for (const t of others) {
+      expect(buildCreateBody(at({ parts: [row()] }), t, null)).not.toHaveProperty("part_lines");
+      expect(hiddenByTypeChange(request, t, at({ parts: [row()] })).join()).toContain("ارسال نمی‌شود");
+    }
+  });
+
   it("keeps lines in a draft, and three of them keep a form without text", () => {
     const s = at({ parts: [row({ quantity: "" }), row({ isOther: false, partId: null, other: "", unitId: null })] });
     const back = fromDraftPayload(toDraftPayload(s), { equipment: null, names: {} });

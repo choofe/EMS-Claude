@@ -43,7 +43,7 @@ from app.models.user import User
 from app.models.user_group import UserGroup
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, ReportCreate
-from app.services import failure_episodes, report_parts
+from app.services import failure_episodes, report_parts, report_links
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
 from app.services.queries import LIKE_ESCAPE, contains_pattern
@@ -246,7 +246,8 @@ async def _existing_by_key(db: AsyncSession, principal: Principal, key: str | No
         "ended_at": report.ended_at, "time_unknown": report.time_unknown, "description": report.description,
         "participants": [{"user_id": u, "full_name": n, "minutes": m} for u, n, m in rows],
         "part_lines": (await report_parts.read_lines(db, [report.id]))[report.id],
-        "episode_id": report.episode_id, "episode_role": report.episode_role, "followup_requested": report.followup_requested, "already_created": True,
+        "episode_id": report.episode_id, "episode_role": report.episode_role, "followup_requested": report.followup_requested,
+        "source_report_id": report.source_report_id, "already_created": True,
     }
 
 
@@ -275,7 +276,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     now = datetime.now(timezone.utc)
     description = _clean_description(body.description)
 
-    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
+    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> source report -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
     equipment = group = None
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
@@ -286,8 +287,25 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         event, sent_end, date_only = body.event_datetime.astimezone(timezone.utc), body.ended_at, body.time_unknown
     if not date_only and event > now + FUTURE_TOLERANCE:  # a date-only report is checked by its date in resolve_timing
         raise DomainError("event_in_future", 422)
-    if body.equipment_id is not None:
-        equipment, group = await _equipment_for_report(db, principal, body.equipment_id, lock=True, exclusive=kind == "FAILURE")
+    source_group_id = None
+    equipment_id = body.equipment_id
+    if body.source_report_id is not None:  # the request's equipment, group and stop are the source's, not the client's
+        if kind != "MATERIAL_REQUEST":
+            raise DomainError("source_not_allowed", 422)
+        source_equipment_id, source_group_id = await report_links.locate(db, principal, body.source_report_id)
+        if (body.equipment_id not in (None, source_equipment_id) or body.group_id not in (None, source_group_id)
+                or body.expected_episode_id is not None):
+            raise DomainError("source_mismatch", 422)
+        equipment_id = source_equipment_id
+    if equipment_id is not None and source_group_id is not None:
+        # No scope check on the equipment: it may have moved on, and the right to file follows the source's group.
+        equipment = (await db.execute(select(Equipment).where(Equipment.id == equipment_id).with_for_update(read=True)
+                                      .execution_options(populate_existing=True))).scalar_one()
+        if not equipment.is_active:
+            raise DomainError("equipment_inactive", 409)
+        group = await db.get(Group, source_group_id)
+    elif equipment_id is not None:
+        equipment, group = await _equipment_for_report(db, principal, equipment_id, lock=True, exclusive=kind == "FAILURE")
         if body.group_id is not None and body.group_id != group.id:
             raise DomainError("group_mismatch", 422)
 
@@ -303,7 +321,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     if equipment is None:
         if rtype.equipment_mode == "REQUIRED":
             raise DomainError("equipment_required", 422)
-        group = await _group_for_report(db, principal, body.group_id, lock=True)
+        group = await _group_for_report(db, principal, source_group_id or body.group_id, lock=True)
 
     if rtype.labor_mode == "NONE" and body.participants:
         raise DomainError("labor_not_allowed", 422)
@@ -325,14 +343,13 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
 
     if rtype.followup_mode == "NONE" and body.needs_followup:
         raise DomainError("followup_not_allowed", 422)
-    # On a failure report lines mean «consumed»; on a material request and a topic they mean «needed»
-    # (Supervisor, 2026-12-27). A topic that asks for something therefore enters follow-up.
-    if body.part_lines and (rtype.kind == "MONITORING" or body.stop_notice_only):
+    # One kind, one purpose (Supervisor, 2026-12-27): lines mean «consumed» on failure work and «needed» on a material
+    # request; no other report takes any.
+    if body.part_lines and (rtype.kind not in ("FAILURE", "MATERIAL_REQUEST") or body.stop_notice_only):
         raise DomainError("part_lines_not_allowed", 422)
     if is_request and not body.part_lines:
         raise DomainError("part_lines_required", 422)
-    followup = (rtype.followup_mode == "REQUIRED" or body.needs_followup
-                or (rtype.kind == "TOPIC" and bool(body.part_lines)))
+    followup = rtype.followup_mode == "REQUIRED" or body.needs_followup
 
     user_ids = [p.user_id for p in body.participants]
     if len(set(user_ids)) != len(user_ids):
@@ -344,6 +361,14 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     rejected = sorted(set(user_ids) - allowed)
     if rejected:
         raise DomainError("participant_not_allowed", 422, user_ids=rejected)
+
+    source_stop_id = None
+    if body.source_report_id is not None:
+        earlier = await _existing_by_key(db, principal, body.client_request_id)  # a retry that waited behind the winner
+        if earlier is not None:
+            await db.rollback()
+            return earlier
+        _, source_stop_id = await report_links.lock_source(db, body.source_report_id, equipment_id=equipment_id)
 
     if body.draft_id is not None:  # lock the named draft: a double-submit finds it gone -> 404, no 2nd report
         draft = (await db.execute(select(ReportDraft).where(ReportDraft.id == body.draft_id,
@@ -373,7 +398,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     # A material request on a stopped equipment joins the running stop, whatever its event times are. Its FOR SHARE lock on
     # the equipment keeps the stop from being closed (FOR UPDATE) before this report commits.
     linked = None
-    if is_request and equipment is not None:
+    if is_request and equipment is not None and source_stop_id is None:
         linked = await failure_episodes.open_episode(db, equipment.id, lock=False)
         if body.expected_episode_id is not None and body.expected_episode_id != (linked.id if linked else None):
             earlier = await _existing_by_key(db, principal, body.client_request_id)  # a retry that waited behind the winner
@@ -396,15 +421,15 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
             await db.rollback()
             raise DomainError("failure_state_changed", 409) from None
         failure_episodes.save_tags(db, plan, episode)
-    episode_id = episode.id if episode else linked.id if linked else None
-    role = plan.role if plan else failure_episodes.REQUEST if linked else None
+    episode_id = episode.id if episode else source_stop_id or (linked.id if linked else None)
+    role = plan.role if plan else failure_episodes.REQUEST if episode_id else None
     report = Report(
         report_number=f"{report_year_prefix(year)}-{group.code}-{number:03d}",
         equipment_id=equipment.id if equipment else None, group_id=group.id,  # group_id: frozen snapshot
         report_type_id=rtype.id, is_general=rtype.equipment_mode != "REQUIRED", event_datetime=event, ended_at=ended, time_unknown=time_unknown, report_jalali_year=year,
         created_by=principal.user_id, description=description, created_at=now, client_request_id=body.client_request_id,
         episode_id=episode_id, episode_role=role,
-        followup_requested=followup,
+        followup_requested=followup, source_report_id=body.source_report_id,
     )
     db.add(report)
     try:
@@ -428,7 +453,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                         "episode_id": report.episode_id, "episode_role": report.episode_role,
                         "stop_notice_only": body.stop_notice_only,
                         "stop_started_at": plan.stop_started.isoformat() if plan and plan.stop_started else None,
-                        "followup_requested": followup})
+                        "followup_requested": followup, "source_report_id": body.source_report_id})
     try:
         await db.commit()
     except IntegrityError:
@@ -446,7 +471,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                          for p in body.participants],
         "part_lines": stored,
         "episode_id": report.episode_id, "episode_role": report.episode_role,
-        "followup_requested": report.followup_requested,
+        "followup_requested": report.followup_requested, "source_report_id": report.source_report_id,
         "already_created": False,
     }
 
