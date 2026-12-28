@@ -41,7 +41,7 @@ report_participants / audit_logs rows still reference it.
 from datetime import datetime
 
 from sqlalchemy import false as sa_false
-from sqlalchemy import CheckConstraint, UniqueConstraint, Boolean, DateTime, ForeignKey, Integer, String, Text, false
+from sqlalchemy import CheckConstraint, ForeignKeyConstraint, UniqueConstraint, Boolean, DateTime, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -66,6 +66,11 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
                         "(followup_done_at IS NOT NULL AND followup_done_by IS NOT NULL AND followup_requested)",
                         name="followup_mark_valid"),
         UniqueConstraint("created_by", "client_request_id", name="uq_reports_created_by_client_request_id"),
+        # redesign-request-link: the pair (id, group_id) is referenced so that a request and its source share a group.
+        UniqueConstraint("id", "group_id", name="uq_reports_id_group_id"),
+        ForeignKeyConstraint(["source_report_id", "group_id"], ["reports.id", "reports.group_id"],
+                             name="fk_reports_source_same_group", ondelete="RESTRICT"),
+        CheckConstraint("source_report_id IS NULL OR source_report_id <> id", name="source_not_self"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -99,6 +104,8 @@ class Report(TimestampMixin, SoftDeleteMixin, Base):
     # filed while the stop was open: only linked to it, never a work session and not held to its time bounds.
     episode_id: Mapped[int | None] = mapped_column(ForeignKey("failure_episodes.id", ondelete="RESTRICT"), nullable=True, index=True)
     episode_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The report a material request was made from; written at creation only (app/services/report_links.py).
+    source_report_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # Frozen at creation from created_at's Jalali year — never recomputed.
     report_jalali_year: Mapped[int] = mapped_column(Integer, nullable=False)
 

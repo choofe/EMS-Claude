@@ -15,7 +15,8 @@ pytestmark = pytest.mark.asyncio
 
 @pytest_asyncio.fixture
 async def kit(api, db, world):
-    rt = await f.report_type(db)
+    plain = await f.report_type(db)  # manager-created: takes no lines
+    rt = await f.system_type(db, "MATERIAL_REQUEST")
     await db.commit()
     unit = (await api.post("/units", "boss", json={"name": "عدد"})).json()["id"]
     meter = (await api.post("/units", "boss", json={"name": "متر"})).json()["id"]
@@ -25,7 +26,7 @@ async def kit(api, db, world):
         assert r.status_code == 201, r.text
         return r.json()["id"]
 
-    return {"rt": rt, "unit": unit, "meter": meter, "part": part}
+    return {"rt": rt, "plain": plain, "unit": unit, "meter": meter, "part": part}
 
 
 def line(kit, part_id=None, other=None, qty="2", unit=None, note=None):
@@ -33,14 +34,17 @@ def line(kit, part_id=None, other=None, qty="2", unit=None, note=None):
 
 
 async def file(api, world, kit, lines, who="ali", rtype=None, **over):
-    return await api.post("/reports", who, json=body(world, rtype or kit["rt"], part_lines=lines, **over))
+    rtype = rtype or kit["rt"]
+    if rtype.kind == "MATERIAL_REQUEST":
+        over.setdefault("participants", [])  # a request records no labor
+    return await api.post("/reports", who, json=body(world, rtype, part_lines=lines, **over))
 
 
 async def test_lines_are_stored_in_order_and_shown_to_a_colleague(api, db, world, kit):
     fuse, relay = await kit["part"]("فیوز"), await kit["part"]("رله", world.elv)
     lines = [line(kit, relay, qty="1.25", note="  تابلو  "), line(kit, fuse, qty=3),
              line(kit, other=" سیم  نازک ", unit=kit["meter"], qty=0.5)]
-    r = await file(api, world, kit, lines, who="exp", participants=[{"user_id": world.exp.id, "minutes": 5}])
+    r = await file(api, world, kit, lines, who="exp")
     assert r.status_code == 201, r.text
     stored = r.json()["part_lines"]
     assert [(x["name"], x["quantity"], x["unit_name"], x["note"]) for x in stored] == [
@@ -141,7 +145,7 @@ async def test_a_draft_keeps_half_typed_lines(api, world, kit):
 
 async def test_the_database_itself_refuses_a_bad_line(api, db, world, kit):
     fuse = await kit["part"]("فیوز")
-    rid = (await file(api, world, kit, [])).json()["id"]
+    rid = (await file(api, world, kit, [], rtype=kit["plain"])).json()["id"]
     for bad in ({"part_id": fuse, "other_name": "x", "quantity": 1}, {"part_id": None, "other_name": None, "quantity": 1},
                 {"part_id": fuse, "other_name": None, "quantity": 0}):
         db.add(m.ReportPart(report_id=rid, position=0, unit_id=kit["unit"], **bad))
@@ -166,16 +170,17 @@ async def test_merge_refuses_a_part_it_did_not_lock(api, db, world, kit, monkeyp
 
 
 async def test_which_kinds_take_lines_and_which_must(api, db, world, kit):
-    """redesign-parts-form: a request needs a line, monitoring takes none, a topic with lines is followed up."""
-    request, topic, monitoring = [await f.system_type(db, k) for k in ("MATERIAL_REQUEST", "TOPIC", "MONITORING")]
+    """One kind, one purpose (redesign-request-link): a request needs a line; topic, monitoring and manager-created types
+    take none. A topic is followed up only when its author asks."""
+    topic, monitoring = [await f.system_type(db, k) for k in ("TOPIC", "MONITORING")]
     await db.commit()
     one = [line(kit, other="سیم")]
-    r = await file(api, world, kit, [], rtype=request, participants=[])
+    r = await file(api, world, kit, [])
     assert r.status_code == 422 and r.json()["detail"] == "part_lines_required", r.text
-    assert (await file(api, world, kit, one, rtype=request, participants=[])).status_code == 201
-    r = await file(api, world, kit, one, rtype=monitoring)
-    assert r.status_code == 422 and r.json()["detail"] == "part_lines_not_allowed", r.text
-    asked = await file(api, world, kit, one, rtype=topic, participants=[])
+    assert (await file(api, world, kit, one)).status_code == 201
+    for rtype in (monitoring, topic, kit["plain"]):
+        r = await file(api, world, kit, one, rtype=rtype)
+        assert r.status_code == 422 and r.json()["detail"] == "part_lines_not_allowed", r.text
     plain = await file(api, world, kit, [], rtype=topic, participants=[])
-    assert asked.json()["followup_requested"] is True and plain.json()["followup_requested"] is False, asked.text
-    assert await db.scalar(select(func.count()).select_from(m.Report)) == 3
+    asked = await file(api, world, kit, [], rtype=topic, participants=[], needs_followup=True)
+    assert plain.json()["followup_requested"] is False and asked.json()["followup_requested"] is True, asked.text

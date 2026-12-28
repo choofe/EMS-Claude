@@ -96,7 +96,7 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 ## Part lines (`redesign-parts-lines`)
 `POST /reports` takes `part_lines` (at most 30): `part_id` OR `other_name` («سایر», at most 80), `unit_id`, `quantity` (> 0, at most 1,000,000, up to 2 decimals), `note` (at most 200). Stored in `report_parts` in the order sent.
 
-- (`redesign-parts-form`) Never on `MONITORING` or a «فقط اعلام توقف» report (`part_lines_not_allowed`). A `MATERIAL_REQUEST` needs at least one (`part_lines_required`). On `FAILURE` they mean «consumed»; on `MATERIAL_REQUEST` and `TOPIC` «requested»; a `TOPIC` with lines always enters follow-up. Manager-created types are unchanged (optional). No stock, price or purchasing.
+- (`redesign-request-link`) One kind, one purpose: lines are «consumed» on `FAILURE` work reports and «needed» on a `MATERIAL_REQUEST`, which needs at least one (`part_lines_required`). Every other report (`TOPIC`, `MONITORING`, manager-created types, «فقط اعلام توقف») answers `part_lines_not_allowed`. Lines stored earlier on such reports stay readable. A topic is followed up only when its author asks.
 - Migration `e4a7c2b9d610` seeds the main units (data only; an existing unit of the same name is kept). Its downgrade removes only unreferenced ones.
 - Form: the section is titled by the meaning above; each row has one name box that suggests similar listed parts, and text that matches none is sent as «سایر» (a name typed in full picks the listed part); a changed unit asks for the quantity again. A material request shows no date boxes. Three or more named lines keep a draft even without text. «درخواست قطعه» on an open stop opens the form as a request for that stop. The copied text ends with the lines (no line notes).
 - Usable parts: general ones and those of the report's group (`part_not_found`), active (`part_inactive`), each once per report (`part_duplicate`).
@@ -113,6 +113,18 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 * `expected_episode_id` (optional; the «request part» button of an episode page sends it): if that stop is no longer the open one, `409 failure_state_changed`. On any other report it stays refused.
 * A request is listed under the episode but is NOT a work session: it is not held to the episode's time bounds and is left out of corrections, the restore check and person-minutes (it has no end, so it takes no part in overlap marks). Its report detail has no `failure` block. Code that reasons about the sessions of an episode must skip this role.
 * The downgrade refuses once any request is linked.
+
+## Request made from a report (`redesign-request-link`)
+`POST /reports` of a `MATERIAL_REQUEST` takes an optional `source_report_id` (`reports.source_report_id`, written once).
+
+- **Source:** a `TOPIC` report, or a `FAILURE` work report (`OPEN` with work, or `SESSION`) while THAT stop is open. Never a stop notice, `RESTORE`, `INSTANT`, `MONITORING` or a request (`422 source_not_eligible`); a closed stop is `409 source_stop_closed`.
+- **Taken from the source:** equipment, group and, for a failure source, the stop (`episode_role = REQUEST`). A topic source follows the ordinary rule (joins the equipment's open stop, if any). The client may omit `equipment_id` / `group_id` or repeat them; anything else, or `expected_episode_id`, is `422 source_mismatch`. On another kind: `422 source_not_allowed`.
+- **Right to file:** `report.create` in the source's (frozen) group, else `404 source_report_not_found`. So after the equipment moves to another group, the source's group still files the request there and the new group does not. An inactive equipment is `409 equipment_inactive`, an inactive source group `409 group_inactive`. A topic source never joins a stop of another group.
+- **Database:** the foreign key is `(source_report_id, group_id)`, so both ends share a group; the downgrade refuses once a link exists.
+- **Locks:** equipment (`FOR SHARE`), report type, group (no equipment only), source (`FOR SHARE`), then draft and the rest. The equipment lock keeps the stop from being closed before the request commits. A retry with the same `client_request_id` returns the stored report even after the stop closed.
+- **Read:** the report detail adds `source`, `requests` (`id`, `report_number`, `followup_done`), both limited to visible reports, and `can_request` (whether to offer the button; creation checks again). Drafts keep `source_report_id`.
+- No limit on requests per source; no duplicate detection. A request is not a work session.
+- **Later:** equipment editing (`7d`) must refuse a report that has a link; soft delete (`7e`) needs a rule for a source with requests.
 
 ## Numbering and concurrency
 Part lines lock their parts, then the units of «سایر» lines (`FOR SHARE`, id order), before the sequence; a delete or merge of a part therefore waits for the report, or the report finds the part gone.

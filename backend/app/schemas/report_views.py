@@ -85,7 +85,19 @@ class ReportFailureOut(BaseModel):
     actions: list[EpisodeChipOut]
 
 
+class ReportRef(BaseModel):
+    id: int
+    report_number: str
+
+
+class LinkedRequestOut(ReportRef):
+    followup_done: bool
+
+
 class ReportDetail(ReportListItem):
+    source: ReportRef | None = None  # the report this material request was made from
+    requests: list[LinkedRequestOut] = []  # material requests made from this report
+    can_request: bool = False  # offer «request part» on this report
     failure: ReportFailureOut | None = None  # null: not attached to a stop
     description: str
     locked_at: datetime | None
