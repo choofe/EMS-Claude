@@ -168,3 +168,23 @@ async def test_a_draft_keeps_the_source_and_the_link_is_audited(api, db, world, 
     audit = (await db.execute(select(m.AuditLog).where(m.AuditLog.action == "report.create",
                                                        m.AuditLog.entity_id == made["id"]))).scalar_one()
     assert audit.metadata_json["source_report_id"] == source["id"]
+
+
+async def test_a_deactivated_source_group_takes_no_request(api, db, world, kinds):
+    source = await topic(api, world, kinds)
+    (await db.get(m.Equipment, world.e1.id)).group_id = world.door.id
+    (await db.get(m.Group, world.elv.id)).is_active = False
+    await db.commit()
+    refused(await from_source(api, db, world, source), 409, "group_inactive")
+    assert (await detail(api, source))["can_request"] is False
+
+
+async def test_a_request_from_a_moved_topic_does_not_join_the_new_groups_stop(api, db, world, kinds):
+    source = await topic(api, world, kinds)
+    (await db.get(m.Equipment, world.e1.id)).group_id = world.door.id
+    await db.commit()
+    stop = await api.post("/reports", "omid", json=fb(world, kinds, "STOPPED", people=False))
+    assert stop.status_code == 201, stop.text
+    r = await from_source(api, db, world, source)
+    assert r.status_code == 201, r.text
+    assert (r.json()["episode_id"], r.json()["episode_role"]) == (None, None)

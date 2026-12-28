@@ -67,10 +67,13 @@ async def can_request(db: AsyncSession, principal: Principal, report: Report) ->
         return False
     if report.report_type.kind == "FAILURE" and not await _stop_is_open(db, report.episode_id):
         return False
-    target = select(Equipment.is_active).where(Equipment.id == report.equipment_id) if report.equipment_id is not None \
-        else select(Group.is_active).where(Group.id == report.group_id)
+    if report.equipment_id is not None:
+        equipment = select(Equipment.is_active).where(Equipment.id == report.equipment_id)
+        if not (await db.execute(equipment)).scalar_one():
+            return False
+    group = select(Group.is_active).where(Group.id == report.group_id)
     request_type = select(ReportType.is_active).where(ReportType.kind == REQUEST_KIND)
-    return bool((await db.execute(target)).scalar_one() and (await db.execute(request_type)).scalar_one_or_none())
+    return bool((await db.execute(group)).scalar_one() and (await db.execute(request_type)).scalar_one_or_none())
 
 
 async def read_links(db: AsyncSession, report: Report, visible) -> dict:

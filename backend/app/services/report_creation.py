@@ -303,7 +303,11 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                                       .execution_options(populate_existing=True))).scalar_one()
         if not equipment.is_active:
             raise DomainError("equipment_inactive", 409)
-        group = await db.get(Group, source_group_id)
+        # The group may have lost its last equipment and been deactivated since; no new report goes into it.
+        group = (await db.execute(select(Group).where(Group.id == source_group_id).with_for_update(read=True)
+                                  .execution_options(populate_existing=True))).scalar_one()
+        if not group.is_active:
+            raise DomainError("group_inactive", 409)
     elif equipment_id is not None:
         equipment, group = await _equipment_for_report(db, principal, equipment_id, lock=True, exclusive=kind == "FAILURE")
         if body.group_id is not None and body.group_id != group.id:
@@ -421,6 +425,9 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
             await db.rollback()
             raise DomainError("failure_state_changed", 409) from None
         failure_episodes.save_tags(db, plan, episode)
+    # A topic source on equipment that moved on must not join (and reveal) the receiving group's stop.
+    if linked is not None and body.source_report_id is not None and linked.group_id != group.id:
+        linked = None
     episode_id = episode.id if episode else source_stop_id or (linked.id if linked else None)
     role = plan.role if plan else failure_episodes.REQUEST if episode_id else None
     report = Report(
