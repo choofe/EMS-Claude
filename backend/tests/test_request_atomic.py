@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 import app.models as m
-from app.services.report_time import day_mark
+from app.services.report_time import _sql_day_mark, day_mark
 from tests import factories as f
 from tests.test_failure_episodes import fb, kinds, open_stop  # noqa: F401  (fixture)
 from tests.test_parts_episode import ago, request
@@ -163,7 +163,8 @@ async def test_the_episode_page_orders_a_colleagues_request_by_its_day(api, db, 
     opened = await work_stop(api, world, kinds, who="exp")
     made = (await request(api, db, world, "exp")).json()
     day = day_mark(datetime.now(timezone.utc))
-    (await db.get(m.Report, opened["id"])).event_datetime = day + timedelta(minutes=30)
+    work = await db.get(m.Report, opened["id"])  # both ends: the clock of the run must not decide the interval
+    work.event_datetime, work.ended_at = day + timedelta(minutes=30), day + timedelta(minutes=45)
     (await db.get(m.Report, made["id"])).event_datetime = day + timedelta(hours=1)
     await db.commit()
     for who, order in (("boss", [opened["id"], made["id"]]), ("ali", [made["id"], opened["id"]])):
@@ -177,3 +178,23 @@ async def test_a_retry_never_claims_a_request_made_later_from_the_button(api, db
     assert (await from_source(api, db, world, base)).status_code == 201
     again = await api.post("/reports", "ali", json=body)
     assert again.status_code == 200 and again.json()["attached_request"] is None
+
+
+async def test_a_topic_request_never_joins_another_groups_stop(api, db, world, kinds):
+    await open_stop(api, world, kinds)
+    # the equipment moves while its stop is open: the stop stays with the old group
+    await db.execute(update(m.Equipment).where(m.Equipment.id == world.e1.id).values(group_id=world.door.id))
+    await db.commit()
+    r = await api.post("/reports", "boss", json=topic_body(world, kinds, attached_request=await attach(db)))
+    assert r.status_code == 201, r.text
+    made = await db.get(m.Report, r.json()["attached_request"]["id"])
+    assert (made.group_id, made.episode_id, made.episode_role) == (world.door.id, None, None)
+
+
+async def test_sqlite_keeps_the_last_instant_before_midnight_on_its_day(db, world, kinds, api):
+    made = (await request(api, db, world, "exp")).json()
+    stored = datetime(2026, 5, 3, 20, 29, 59, 999500, tzinfo=timezone.utc)  # Tehran midnight is 20:30 UTC
+    (await db.get(m.Report, made["id"])).event_datetime = stored
+    await db.commit()
+    value = (await db.execute(select(_sql_day_mark(m.Report.event_datetime)).where(m.Report.id == made["id"]))).scalar_one()
+    assert value.replace(tzinfo=timezone.utc) == day_mark(stored)

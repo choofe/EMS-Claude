@@ -37,8 +37,9 @@ def _postgres(element, compiler, **kw):
 @compiles(_sql_day_mark, "sqlite")
 def _sqlite(element, compiler, **kw):
     # Tests only. Tehran has had no daylight saving since 2022 (+03:30, so 08:00 is 04:30 UTC); the text format is the
-    # one SQLAlchemy stores, because SQLite compares date-times as text.
-    return f"strftime('%Y-%m-%d 04:30:00.000000', {compiler.process(element.clauses, **kw)}, '+210 minutes')"
+    # one SQLAlchemy stores, because SQLite compares date-times as text. The fraction is cut first: SQLite rounds it, which
+    # would move the last millisecond before midnight into the next day.
+    return f"strftime('%Y-%m-%d 04:30:00.000000', substr({compiler.process(element.clauses, **kw)}, 1, 19), '+210 minutes')"
 
 
 def listed_event_time(principal: Principal):

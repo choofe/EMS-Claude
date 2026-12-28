@@ -469,7 +469,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         stop_id = report.episode_id
         if stop_id is None and equipment is not None:
             running = await failure_episodes.open_episode(db, equipment.id, lock=False)
-            stop_id = running.id if running else None
+            # As for a topic source: never the stop of another group (the equipment moved while it was open).
+            stop_id = running.id if running and running.group_id == report.group_id else None
         request = await report_attached.file(
             db, base=report, base_kind=rtype.kind, rtype=request_type, description=attached_description,
             lines=request_lines[0], stop_id=stop_id,

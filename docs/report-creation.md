@@ -131,7 +131,7 @@ Backend only (migration `b9e5d2f8a074`). The form UI came later; the management 
 
 - **Which base:** the same rule as a source above: a `TOPIC`, or a `FAILURE` work report (`OPEN` or `SESSION`). Anything else, or a base that is itself made with `source_report_id`, is `422 source_not_eligible`; the client drops the request and submits again.
 - **Taken from the base:** equipment, group, stop and the server's time. A topic follows the ordinary rule (joins the equipment's open stop, if any). The request is linked through `source_report_id`.
-- **Request rules:** at least one part line (`part_lines_required`). Errors of the request's own description and lines carry `in_request: true`.
+- **Request rules:** at least one part line (`part_lines_required`). Domain errors of the request's own description and lines carry `in_request: true`; schema errors (e.g. quantity 0) name `attached_request` in their `loc` instead.
 - **Locks:** the request's type right after the base type; the part lines of both reports are locked together (id order). No source lock: the base row is this transaction's own insert.
 - **Drafts** keep a pending `attached_request: {description, part_lines}`; nothing is filed until the base is submitted. The web form does not read it yet.
 
