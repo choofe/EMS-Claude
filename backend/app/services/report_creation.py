@@ -2,7 +2,7 @@
 Report creation (Phase 6; spec s.14-17, Phase 0 decisions #4/#6, 2026-09-27 snapshot rule).
 
 ONE transaction does everything, in a fixed lock order so concurrent creators can never deadlock:
-  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> [open episode FOR UPDATE, then the list items of its chips FOR SHARE in id order; FAILURE reports] -> report_sequences row
+  equipment row (FOR SHARE; FOR UPDATE for built-in FAILURE reports) -> report-type row (FOR SHARE) -> [attached request's type row FOR SHARE] -> [group row FOR SHARE, general reports] -> [draft row FOR UPDATE] -> [open episode FOR UPDATE, then the list items of its chips FOR SHARE in id order; FAILURE reports] -> report_sequences row
   (the UPDATE ... RETURNING; part lines lock their parts and units just before it, see `report_parts`) -> inserts -> audit -> commit.
 The sequence row is taken last and held only until commit, so numbers are unique and gap-free: a failed
 creation rolls the counter back with everything else.
@@ -43,7 +43,7 @@ from app.models.user import User
 from app.models.user_group import UserGroup
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, ReportCreate
-from app.services import failure_episodes, report_parts, report_links
+from app.services import failure_episodes, report_attached, report_parts, report_links
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
 from app.services.queries import LIKE_ESCAPE, contains_pattern
@@ -248,6 +248,7 @@ async def _existing_by_key(db: AsyncSession, principal: Principal, key: str | No
         "part_lines": (await report_parts.read_lines(db, [report.id]))[report.id],
         "episode_id": report.episode_id, "episode_role": report.episode_role, "followup_requested": report.followup_requested,
         "source_report_id": report.source_report_id, "already_created": True,
+        "attached_request": await report_attached.filed_with(db, report),
     }
 
 
@@ -275,8 +276,19 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         return earlier
     now = datetime.now(timezone.utc)
     description = _clean_description(body.description)
+    attached = body.attached_request
+    if attached is not None:
+        if body.source_report_id is not None:  # that would be a request made from a request
+            raise DomainError("source_not_eligible", 422)
+        try:
+            attached_description = _clean_description(attached.description)
+        except DomainError as error:
+            error.extra["in_request"] = True
+            raise
+        if not attached.part_lines:
+            raise DomainError("part_lines_required", 422, in_request=True)
 
-    # Lock order (global, deadlock-free): equipment -> report type -> group (explicit-group path only) -> source report -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
+    # Lock order (global, deadlock-free): equipment -> report type(s) -> group (explicit-group path only) -> source report -> draft -> open episode -> chip list items (FAILURE only) -> sequence.
     equipment = group = None
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
@@ -319,6 +331,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         raise DomainError("report_type_not_found", 404)
     if not rtype.is_active:
         raise DomainError("report_type_inactive", 409)
+    request_type = await report_attached.lock_type(db) if attached is not None else None
 
     if equipment is not None and rtype.equipment_mode == "NONE":
         raise DomainError("equipment_not_allowed", 422)
@@ -410,7 +423,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                 await db.rollback()
                 return earlier
             raise DomainError("failure_state_changed", 409, open_episode_id=linked.id if linked else None)
-    lines = await report_parts.plan_lines(db, body.part_lines, group_id=group.id)
+    lines, *request_lines = await report_parts.plan_lines(
+        db, body.part_lines, *([attached.part_lines] if attached else []), group_id=group.id)
     # Whatever was submitted, the author's draft(s) are consumed in the same transaction (one draft per user).
     await db.execute(delete(ReportDraft).where(ReportDraft.user_id == principal.user_id))
 
@@ -449,6 +463,17 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         db.add(ReportPart(report_id=report.id, **line))
     if plan is not None:
         failure_episodes.audit_plan(db, plan, episode, actor_id=principal.user_id, report_id=report.id)
+    request = None
+    if attached is not None:
+        # The stop the base report is on; a topic (on none) follows the running one, like any request on stopped equipment.
+        stop_id = report.episode_id
+        if stop_id is None and equipment is not None:
+            running = await failure_episodes.open_episode(db, equipment.id, lock=False)
+            stop_id = running.id if running else None
+        request = await report_attached.file(
+            db, base=report, base_kind=rtype.kind, rtype=request_type, description=attached_description,
+            lines=request_lines[0], stop_id=stop_id,
+            report_number=f"{report_year_prefix(year)}-{group.code}-{await _next_number(db, group.id, year):03d}")
     add_audit(db, actor_id=principal.user_id, action="report.create", entity_type="report", entity_id=report.id,
               metadata={"report_number": report.report_number, "equipment_id": equipment.id if equipment else None,
                         "group_id": group.id, "report_type_id": rtype.id, "is_general": report.is_general,
@@ -479,6 +504,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         "part_lines": stored,
         "episode_id": report.episode_id, "episode_role": report.episode_role,
         "followup_requested": report.followup_requested, "source_report_id": report.source_report_id,
+        "attached_request": None if request is None else {"id": request.id, "report_number": request.report_number},
         "already_created": False,
     }
 

@@ -145,6 +145,8 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
             overlaps = _overlaps(principal, visible) if with_marks else {r.id: None for r in visible}
             rows = [{**_item(principal, r, parts[r.id]), "episode_role": r.episode_role, "overlaps_with": overlaps[r.id]}
                     for r in visible]
+            # By the ANSWERED time: the stored order would place a colleague's request between two work sessions.
+            rows.sort(key=lambda x: (_utc(x["event_datetime"]), x["id"]))
             # A material request carries no work: it neither hides nor adds person-minutes.
             work = [x for x in rows if x["episode_role"] != REQUEST]
             full = all(can_see_all_labor(principal, r.group_id, r.created_by) for r in visible if r.episode_role != REQUEST)

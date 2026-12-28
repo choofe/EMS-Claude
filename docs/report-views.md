@@ -50,6 +50,7 @@ equipment history, the detail and the failure summary alike (they all use `repor
   `creator`, `description_summary` (and `description` in the detail), `restricted: true`.
 - `null`: `created_at`, `ended_at`, `is_locked`, `locked_at`, `my_minutes`, `total_minutes`, `people_count`. The start
   together with the end, or with the creation time, would let him estimate working hours.
+- A colleague's `MATERIAL_REQUEST` (`redesign-request-atomic`): the server dates a request, so its event time is its creation time (and, for one filed with its base report, the base's). A restricted viewer gets the day only: `event_datetime` = 08:00 `Asia/Tehran` of that day with `time_unknown: true`. The list filters, sorts and builds its cursor on that same value, and the episode page orders its rows by it (`app/services/report_time.py`). Report numbers still show the order of creation.
 - The detail's `participants` still holds his OWN row (the UI shows it as «my labor time»); nobody else's.
 - `my_minutes_total` of an episode summary is computed from his own participant rows, not from the restricted rows.
 - Not restricted: the creator of the report, and EXPERT (own groups), MANAGEMENT and AUDITOR (`restricted: false`).

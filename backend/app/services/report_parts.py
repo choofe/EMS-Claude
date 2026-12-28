@@ -19,13 +19,27 @@ async def _shared(db: AsyncSession, model, ids: set[int]) -> dict:
     return {row.id: row for row in rows.scalars()}
 
 
-async def plan_lines(db: AsyncSession, lines: list[PartLineIn], *, group_id: int) -> list[dict]:
-    """The rows to store (without `report_id`). Only general parts and parts of the report's own group are usable."""
+async def plan_lines(db: AsyncSession, *batches: list[PartLineIn], group_id: int) -> list[list[dict]]:
+    """The rows to store (without `report_id`), one list per report. Only general parts and parts of the reports' group
+    are usable. Every batch is locked together: two passes would break the id order a merge relies on (deadlock)."""
+    every = [line for batch in batches for line in batch]
+    parts = await _shared(db, Part, {line.part_id for line in every if line.part_id is not None})
+    units = await _shared(db, Unit, {line.unit_id for line in every if line.part_id is None})
+    out = []
+    for index, batch in enumerate(batches):
+        try:
+            out.append(_rows(batch, parts, units, group_id))
+        except DomainError as error:
+            if index:  # the second batch is the attached request's: the form must point at its rows
+                error.extra["in_request"] = True
+            raise
+    return out
+
+
+def _rows(lines: list[PartLineIn], parts: dict, units: dict, group_id: int) -> list[dict]:
     part_ids = [line.part_id for line in lines if line.part_id is not None]
     if len(set(part_ids)) != len(part_ids):
         raise DomainError("part_duplicate", 422)
-    parts = await _shared(db, Part, set(part_ids))
-    units = await _shared(db, Unit, {line.unit_id for line in lines if line.part_id is None})
     rows = []
     for position, line in enumerate(lines):
         other = None

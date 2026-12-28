@@ -36,6 +36,13 @@ class TagIn(_Request):
         return self
 
 
+class AttachedRequestIn(_Request):
+    """A material request filed together with its base report (redesign-request-atomic). Equipment, group, stop and time
+    are the base report's; only what the request itself says is sent."""
+    description: str = Field(max_length=MAX_DESCRIPTION_LENGTH * 2)
+    part_lines: list[PartLineIn] = Field(default_factory=list, max_length=MAX_PART_LINES)
+
+
 class ReportCreate(_Request):
     equipment_id: int | None = None  # may be omitted only for report types whose equipment_mode is not REQUIRED
     group_id: int | None = None  # required exactly when equipment_id is omitted; must match the equipment's group otherwise
@@ -49,6 +56,8 @@ class ReportCreate(_Request):
     draft_id: int | None = None
     # MATERIAL_REQUEST only: the report this request was made from. Equipment, group and stop then come from that report.
     source_report_id: int | None = Field(default=None, ge=1, le=2**31 - 1)
+    # A material request filed in the same transaction, with this report as its source: both are stored or neither.
+    attached_request: AttachedRequestIn | None = None
     # Built-in FAILURE kind only (redesign Rb): exactly one outcome, and the open episode the form saw (null = none open);
     # the server reads the real state itself and answers 409 failure_state_changed when they differ. Rejected for other kinds.
     failure_outcome: Literal["STOPPED", "RESTORED"] | None = None
@@ -73,6 +82,11 @@ class ParticipantOut(BaseModel):
     minutes: int
 
 
+class CreatedRef(BaseModel):
+    id: int
+    report_number: str
+
+
 class ReportCreated(BaseModel):
     id: int
     report_number: str
@@ -93,6 +107,7 @@ class ReportCreated(BaseModel):
     episode_role: str | None = None  # OPEN | SESSION | RESTORE | INSTANT | REQUEST
     followup_requested: bool = False
     source_report_id: int | None = None
+    attached_request: CreatedRef | None = None  # the material request filed together with this report
     already_created: bool = False  # True when the idempotency key matched a report created by an earlier attempt
 
 
@@ -111,6 +126,11 @@ class DraftPartLine(_Request):
     unit_id: int | None = None
     quantity: str | None = Field(default=None, max_length=16)  # as typed
     note: str | None = Field(default=None, max_length=400)
+
+
+class DraftAttachedRequest(_Request):
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH * 2)
+    part_lines: list[DraftPartLine] = Field(default_factory=list, max_length=MAX_PART_LINES)
 
 
 class DraftPayload(_Request):
@@ -137,6 +157,7 @@ class DraftPayload(_Request):
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
     needs_followup: bool = False
     source_report_id: int | None = None
+    attached_request: DraftAttachedRequest | None = None  # not filed yet: it goes with the report this draft becomes
     part_lines: list[DraftPartLine] = Field(default_factory=list, max_length=MAX_PART_LINES)
 
 
