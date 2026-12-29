@@ -27,7 +27,7 @@ export interface StopStart { timing: "" | "SAME" | "EARLIER"; entry: "BEFORE" | 
 export const EMPTY_STOP: StopStart = { timing: "", entry: "BEFORE", hours: "", minutes: "", dateText: "", timeText: "" };
 
 /** The report a material request is made from: the server takes equipment, group and stop from it. Unknown (null) after a failed lookup. */
-export interface SourceRef { id: number; number: string | null; equipmentCode: string | null; groupName: string | null }
+export interface SourceRef { id: number; number: string | null; equipmentCode: string | null; groupName: string | null; groupId?: number }
 
 /** A material request composed inside its base report and filed with it (`attached_request`). */
 export interface PendingRequest { description: string; parts: PartRow[] }
@@ -137,6 +137,9 @@ const fromDraftLines = (lines: DraftPartLine[]): PartRow[] => lines.map((x) => (
   unitId: x.unit_id ?? null, quantity: x.quantity ?? "", note: x.note ?? "",
 }));
 
+/** Nothing chosen or typed at all: stricter than `isBlank`, so a prefill that arrives late replaces nothing. */
+export const isUntouched = (s: FormState) => isBlank(s) && s.typeId === "" && !s.equipment && !s.parts?.length && !s.request;
+
 export function laborMode(t: ReportType | undefined, s?: FormState): Mode {
   if (s && isNotice(t, s)) return "NONE";
   if (s && needsSession(t, s)) return "REQUIRED";
@@ -232,7 +235,7 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
 
   if (t) {
     if (equipmentMode(t) === "REQUIRED" && !s.equipment) issues.push({ field: "equipment", message: "تجهیز را انتخاب کنید." });
-    if (needsGroup(t, s) && s.groupId === "") issues.push({ field: "group", message: "گروه را انتخاب کنید." });
+    if (needsGroup(t, s) && !s.source && s.groupId === "") issues.push({ field: "group", message: "گروه را انتخاب کنید." });
   }
 
   // a material request is dated by the server: its date boxes are not on screen
@@ -424,7 +427,6 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
   const base = emptyState(p.event_datetime ? new Date(p.event_datetime) : now);
   return {
     ...base,
-    ...(resolve.source ? { source: resolve.source } : {}),
     equipment: resolve.equipment,
     groupId: resolve.equipment ? "" : p.group_id ?? "",
     typeId: p.report_type_id ?? "",
@@ -443,6 +445,8 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     needsFollowup: !!p.needs_followup,
     parts: fromDraftLines(p.part_lines ?? []),
     ...(p.attached_request ? { request: { description: p.attached_request.description ?? "", parts: fromDraftLines(p.attached_request.part_lines ?? []) } } : {}),
+    // a draft saved without its group (the server allows that) takes the source's: the form shows no group box then
+    ...(resolve.source ? { source: resolve.source, groupId: p.group_id ?? resolve.source.groupId ?? "" } : {}),
     stop: {
       timing: p.stop_timing ?? "", entry: p.stop_entry ?? "BEFORE",
       hours: p.stop_before_hours ?? "", minutes: p.stop_before_minutes ?? "",

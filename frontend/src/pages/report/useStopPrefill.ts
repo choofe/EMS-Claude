@@ -6,7 +6,7 @@ import type { EquipmentOption, SourceRef } from "./reportForm";
 
 /** The form as a material request made from that report. */
 export const sourceRequestPath = (reportId: number) => `/reports/new?source=${reportId}`;
-export const sourceOf = (r: ReportDetail): SourceRef => ({ id: r.id, number: r.report_number, equipmentCode: r.equipment?.code ?? null, groupName: r.group.name });
+export const sourceOf = (r: ReportDetail): SourceRef => ({ groupId: r.group.id, id: r.id, number: r.report_number, equipmentCode: r.equipment?.code ?? null, groupName: r.group.name });
 
 /** Address of the form opened from a running stop: a failure report for that equipment. */
 export const stopReportPath = (equipmentId: number) => `/reports/new?stopped_equipment=${equipmentId}`;

@@ -28,7 +28,7 @@ import { sourceOf, useSourcePrefill, useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
   endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
-  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, partRows, partsMode, canAttach, namedRow, requestHasContent,
+  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, partRows, partsMode, canAttach, isUntouched, namedRow, requestHasContent,
 } from "./reportForm";
 
 const SAVE_WAIT_MS = 8000; // how long a submit waits for an in-flight save before going ahead
@@ -290,7 +290,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     unavailable: () => setNotice("این تجهیز برای ثبت گزارش در دسترس شما نیست."),
   });
   const fromReport = useSourcePrefill({
-    ready: !choice, blank: isBlank(form),
+    ready: !choice, blank: isUntouched(form),
     holds: (id) => formRef.current.source?.id === id,
     fill: (r) => {
       const wanted = types.find(isRequest);

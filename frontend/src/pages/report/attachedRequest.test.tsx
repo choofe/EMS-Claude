@@ -6,7 +6,7 @@ import type { EntryConfig, ReportType } from "../../api/types";
 import { errorMessage } from "../../i18n/messages";
 import { ApiError } from "../../api/http";
 import { loadLocal, makeSnapshot, saveLocal } from "../../lib/localDraft";
-import { buildCreateBody, canAttach, emptyState, fromDraftPayload, isBlank, toDraftPayload, validate, type FormState, type PartRow } from "./reportForm";
+import { buildCreateBody, canAttach, emptyState, fromDraftPayload, isBlank, isUntouched, toDraftPayload, validate, type FormState, type PartRow } from "./reportForm";
 
 beforeEach(() => resetClientState());
 afterEach(() => resetClientState());
@@ -141,5 +141,22 @@ describe("the base report changes under a pending request", () => {
     await change(/موضوعی/);
     expect(await screen.findByText("درخواست قطعه دوباره همراه این گزارش است.")).toBeInTheDocument();
     expect(screen.getByLabelText("شرح درخواست")).toHaveValue("لامپ");
+  });
+});
+
+describe("review fixes on a request made from a report", () => {
+  const link = { id: 50, number: "05-ELV-007", equipmentCode: null, groupName: "آسانسور", groupId: 1 };
+
+  it("takes the source's group for a draft without one, and never blocks on the hidden group box", () => {
+    const payload = { report_type_id: 3, source_report_id: 50, description: "x" };
+    expect(fromDraftPayload(payload, { equipment: null, names: {}, source: link }).groupId).toBe(1);
+    const unknown = fromDraftPayload(payload, { equipment: null, names: {}, source: { ...link, groupId: undefined } });
+    expect(validate(unknown, request, cfg).map((i) => i.field)).not.toContain("group");
+  });
+
+  it("counts a chosen type or a single typed row as something a late prefill must not replace", () => {
+    expect(isUntouched(emptyState())).toBe(true);
+    expect(isUntouched({ ...emptyState(), typeId: 3 })).toBe(false);
+    expect(isUntouched({ ...emptyState(), parts: [row()] })).toBe(false);
   });
 });
