@@ -44,7 +44,8 @@ export function ReportDetailPage() {
 
   // A request on a COLLEAGUE's failure report starts from the stop page, where the earlier requests can be checked first.
   // A topic has no stop page of its own, so it keeps the button. A screen rule only: the server decides who may file.
-  const offerRequest = r.can_request && (fromStop || r.report_type.kind !== "FAILURE" || r.creator.id === user?.id);
+  // A stop the viewer cannot see (equipment moved to another group) offers no other route, so the button stays.
+  const offerRequest = r.can_request && (fromStop || r.report_type.kind !== "FAILURE" || r.creator.id === user?.id || !r.failure?.episode_id);
 
   return (
     <>

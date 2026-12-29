@@ -122,6 +122,14 @@ describe("episode detail", () => {
     direct.unmount?.();
   });
 
+  it("keeps the request button on a colleague's failure report when its stop is hidden from the viewer", async () => {
+    const hidden: ReportDetail = { ...detail(), ...own, restricted: false, can_request: true, participants: [], failure: { role: "SESSION", episode_id: null, causes: [], actions: [] } };
+    mockFetch({ ...routes("EXPERT"), "GET /reports/1": () => json(200, hidden) });
+    renderApp("/reports/1");
+    expect(await screen.findByRole("link", { name: "درخواست قطعه" })).toHaveAttribute("href", "/reports/new?source=1");
+    expect(screen.queryByRole("link", { name: "صفحهٔ توقف" })).not.toBeInTheDocument();
+  });
+
   it("marks a report for checking only when the server sends an overlap", async () => {
     const later = rep({ id: 3, report_number: "05-ELV-003", episode_role: "SESSION", overlaps_with: [{ id: 1, report_number: "05-ELV-001" }] });
     mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [rep({ overlaps_with: [] }), later, restricted] })) });
