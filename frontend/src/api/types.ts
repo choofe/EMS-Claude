@@ -122,6 +122,7 @@ export interface PartLine { part_id: number | null; name: string; unit_id: numbe
 export interface PartLineIn { part_id: number | null; other_name: string | null; unit_id: number; quantity: string; note: string | null }
 export interface DraftPartLine { part_id: number | null; other_name: string | null; unit_id: number | null; quantity: string | null; note: string | null }
 export interface DraftPayload {
+  attached_request?: { description: string | null; part_lines: DraftPartLine[] } | null;
   source_report_id?: number | null;
   part_lines?: DraftPartLine[];
   needs_followup?: boolean;
@@ -147,6 +148,7 @@ export interface DraftPayload {
 }
 export interface Draft { id: number; payload: DraftPayload; version: number; created_at: string; updated_at: string }
 export interface ReportCreateBody {
+  attached_request?: { description: string; part_lines: PartLineIn[] };
   source_report_id?: number;
   part_lines?: PartLineIn[];
   needs_followup?: boolean;
@@ -168,6 +170,7 @@ export interface ReportCreateBody {
   client_request_id?: string;
 }
 export interface ReportCreated {
+  attached_request?: { id: number; report_number: string } | null;
   id: number;
   report_number: string;
   equipment_id: number | null;

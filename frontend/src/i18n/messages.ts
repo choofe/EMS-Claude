@@ -165,6 +165,12 @@ const PASSWORD_ERRORS: Record<string, string> = {
 export const passwordProblemMessage = (code: string): string => PASSWORD_ERRORS[code] ?? code;
 
 export function errorMessage(err: unknown): string {
+  // an error of the request filed together with a report says which of the two it is about
+  const text = baseErrorMessage(err);
+  return err instanceof ApiError && err.detail.in_request ? `در درخواست قطعه: ${text}` : text;
+}
+
+function baseErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "خطای پیش‌بینی‌نشده رخ داد.";
   const d = err.detail;
   switch (err.code) {
