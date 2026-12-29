@@ -1,5 +1,5 @@
 import { Button, Stack, TextField } from "@mui/material";
-import { textsFromDate } from "../../lib/jalali";
+import { textsFromDate, tidyTimeText } from "../../lib/jalali";
 
 /** Jalali date + 24h time as two plain text boxes (any digit style accepted). Parsing/validation: lib/jalali.ts. */
 export function DateTimeField(p: {
@@ -13,7 +13,8 @@ export function DateTimeField(p: {
         onChange={(e) => p.onChange({ dateText: e.target.value, timeText: p.timeText })} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} sx={{ minWidth: 190 }} />
       {!p.dateOnly && (
         <TextField label={labels.time} value={p.timeText} placeholder="۱۴:۳۰" error={!!p.error}
-          onChange={(e) => p.onChange({ dateText: p.dateText, timeText: e.target.value })} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} sx={{ width: 130 }} />
+          onChange={(e) => p.onChange({ dateText: p.dateText, timeText: e.target.value })} slotProps={{ htmlInput: { dir: "ltr", inputMode: "decimal" } }} sx={{ width: 130 }}
+          onBlur={() => { const tidy = tidyTimeText(p.timeText); if (tidy !== p.timeText) p.onChange({ dateText: p.dateText, timeText: tidy }); }} />
       )}
       <Button onClick={() => p.onChange(textsFromDate(new Date()))} sx={{ mt: { sm: 1 } }}>اکنون</Button>
     </Stack>

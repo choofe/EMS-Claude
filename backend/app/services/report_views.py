@@ -206,7 +206,7 @@ async def _failure(db: AsyncSession, principal: Principal, r: Report) -> dict | 
     visible = scope is Scope.ALL or (scope is Scope.GROUPS and group_id in principal.group_ids)
     chips = await episode_tags.read(db, [r.episode_id]) if visible else {}
     restored = r.episode_role in ("RESTORE", "INSTANT")
-    return {"role": r.episode_role, "causes": chips.get((r.episode_id, episode_tags.CAUSE), []),
+    return {"role": r.episode_role, "episode_id": r.episode_id if visible else None, "causes": chips.get((r.episode_id, episode_tags.CAUSE), []),
             "actions": chips.get((r.episode_id, episode_tags.ACTION), []) if restored else []}
 
 

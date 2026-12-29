@@ -292,12 +292,13 @@ export interface ReportListPage { items: ReportListItem[]; next_cursor: string |
 export interface ReportParticipant { user_id: number; full_name: string; minutes: number; is_me: boolean }
 /** A material request made from the report on screen. `event_datetime` carries the day only. */
 export interface LinkedRequest { id: number; report_number: string; followup_done: boolean; creator: { id: number; full_name: string }; event_datetime: string; part_lines: PartLine[] }
+export type EpisodeRequest = Omit<LinkedRequest, "event_datetime">;
 export interface ReportDetail extends ReportListItem {
   source?: { id: number; report_number: string } | null;
   requests?: LinkedRequest[];
   can_request?: boolean;
   part_lines?: PartLine[] | null;
-  failure?: { role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT"; causes: EpisodeChip[]; actions: EpisodeChip[] } | null;
+  failure?: { role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT"; episode_id: number | null; causes: EpisodeChip[]; actions: EpisodeChip[] } | null;
   can_mark_followup?: boolean;
   description: string;
   locked_at: string | null;

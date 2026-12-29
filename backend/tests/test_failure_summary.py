@@ -338,5 +338,5 @@ async def test_report_detail_hides_chips_of_a_stop_of_another_group(api, db, wor
     episode.group_id = world.door.id  # as after a move of stopped equipment: the report stays visible, the stop does not
     await db.commit()
     body = (await api.get(f"/reports/{opened.id}", "ali")).json()["failure"]
-    assert body == {"role": "OPEN", "causes": [], "actions": []}
+    assert body == {"role": "OPEN", "episode_id": None, "causes": [], "actions": []}
     assert (await api.get(f"/reports/{opened.id}", "boss")).json()["failure"]["causes"]

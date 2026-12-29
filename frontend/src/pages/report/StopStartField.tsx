@@ -1,5 +1,6 @@
 import { FormControl, FormControlLabel, FormHelperText, FormLabel, Radio, RadioGroup, Stack, TextField, Typography } from "@mui/material";
 import { formatJalaliDateTime } from "../../lib/dates";
+import { tidyTimeText } from "../../lib/jalali";
 import { earlierStopStart, stopOf, type FormState, type StopStart } from "./reportForm";
 
 /** Asked only of a report that opens a stop with work (redesign-stop-time). The author decides: nothing is preselected. */
@@ -9,7 +10,8 @@ export function StopStartField({ form, error, onChange }: { form: FormState; err
   const result = earlierStopStart(form);
   const box = (label: string, key: "hours" | "minutes" | "dateText" | "timeText", placeholder: string, width: number) => (
     <TextField label={label} value={stop[key]} placeholder={placeholder} error={!!error} sx={{ width }}
-      onChange={(e) => set({ [key]: e.target.value })} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
+      onChange={(e) => set({ [key]: e.target.value })} slotProps={{ htmlInput: { dir: "ltr", inputMode: key === "timeText" ? "decimal" : "numeric" } }}
+      onBlur={key === "timeText" ? () => { const tidy = tidyTimeText(stop.timeText); if (tidy !== stop.timeText) set({ timeText: tidy }); } : undefined} />
   );
   return (
     <Stack gap={1.5}>

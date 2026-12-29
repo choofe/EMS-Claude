@@ -60,9 +60,23 @@ export function parseJalaliDateText(text: string): { year: number; month: number
   return m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : null;
 }
 
+/**
+ * A time as people type it: a bare hour (`10`), a half hour (`10.5`, `10/5`) or hour and two-digit minutes (`10:15`,
+ * `10/30`). A single digit after a separator is only ever `5`, and never after `:` (`9:5` is a slip, not 09:30).
+ * `,` is what some phones' decimal keypad offers. Out-of-range values are null.
+ */
 export function parseTimeText(text: string): { hour: number; minute: number } | null {
-  const m = /^(\d{1,2})[:٫.](\d{2})$/.exec(normalizeDigits(text).trim());
-  return m ? { hour: Number(m[1]), minute: Number(m[2]) } : null;
+  const m = /^(\d{1,2})(?:[:٫.,/](\d{2})|[٫.,/](5))?$/.exec(normalizeDigits(text).trim());
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = m[2] ? Number(m[2]) : m[3] ? 30 : 0;
+  return hour <= 23 && minute <= 59 ? { hour, minute } : null;
+}
+
+/** What a time box shows after leaving it: `HH:MM`, so the author sees how it was read. Anything unreadable stays. */
+export function tidyTimeText(text: string): string {
+  const t = parseTimeText(text);
+  return t ? `${two(t.hour)}:${two(t.minute)}` : text;
 }
 
 /** Instant for the two text boxes, or null if either is malformed / not a real date. */

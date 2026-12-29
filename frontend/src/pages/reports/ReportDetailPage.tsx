@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Chip, Divider, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import LockIcon from "@mui/icons-material/LockOutlined";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useParams } from "react-router-dom";
 import { reportsApi } from "../../api/resources";
+import { useAuth } from "../../auth/AuthProvider";
 import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
@@ -27,6 +28,8 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
 export function ReportDetailPage() {
   const id = Number(useParams().id);
   const valid = Number.isInteger(id) && id > 0;
+  const { user } = useAuth();
+  const fromStop = (useLocation().state as { fromStop?: boolean } | null)?.fromStop === true;
   const { data, error, loading } = useLoad(() => (valid ? reportsApi.detail(id) : Promise.reject(new Error("bad id"))), [id]);
 
   useEffect(() => setMarked(null), [id]);
@@ -39,10 +42,16 @@ export function ReportDetailPage() {
   if (loading || (!r && !error)) return <Loading />;   // also the first render after the id changed (before the loader effect runs)
   if (!r) return <><PageHeader title="گزارش" actions={back} /><ErrorAlert error={error} /></>;
 
+  // A request on a COLLEAGUE's failure report starts from the stop page, where the earlier requests can be checked first.
+  // A topic has no stop page of its own, so it keeps the button. A screen rule only: the server decides who may file.
+  // A stop the viewer cannot see (equipment moved to another group) offers no other route, so the button stays.
+  const offerRequest = r.can_request && (fromStop || r.report_type.kind !== "FAILURE" || r.creator.id === user?.id || !r.failure?.episode_id);
+
   return (
     <>
       <PageHeader title={`گزارش ${r.report_number}`} actions={<>
-        {r.can_request && <Button variant="contained" size="small" component={RouterLink} to={sourceRequestPath(r.id)}>درخواست قطعه</Button>}
+        {offerRequest && <Button variant="contained" size="small" component={RouterLink} to={sourceRequestPath(r.id)}>درخواست قطعه</Button>}
+        {r.failure?.episode_id && <Button variant="outlined" size="small" component={RouterLink} to={`/episodes/${r.failure.episode_id}`}>صفحهٔ توقف</Button>}
         <CopyReportButton key={r.id} report={r} />{back}
       </>} />
       <Paper variant="outlined" sx={{ p: 2 }}>

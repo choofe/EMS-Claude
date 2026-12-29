@@ -84,6 +84,52 @@ describe("episode detail", () => {
     expect(screen.getByTitle("عامل اصلی")).toHaveTextContent("خرابی قطعه");
   });
 
+  it("offers a request on a colleague's report in its dialog only when the server allows one", async () => {
+    mockFetch({
+      ...routes("USER"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [restricted] })),
+      "GET /reports/2": () => json(200, { ...detail(), can_request: true }),
+    });
+    renderApp("/episodes/9");
+    await userEvent.click(await screen.findByRole("button", { name: "05-ELV-002" }));
+    expect(await screen.findByRole("link", { name: "درخواست قطعه روی این گزارش" })).toHaveAttribute("href", "/reports/new?source=2");
+  });
+
+  it("shows the stop's requests added up by listed part, with free lines apart", async () => {
+    const listed = (quantity: number) => ({ part_id: 7, name: "فیوز", unit_id: 1, unit_name: "عدد", quantity, note: null });
+    const free = { part_id: null, name: "بست", unit_id: 1, unit_name: "عدد", quantity: 4, note: null };
+    const ask = (id: number, part_lines: (typeof free | ReturnType<typeof listed>)[], followup_done = false) =>
+      ({ id, report_number: `05-ELV-0${id}`, followup_done, creator: { id: 3, full_name: "سارا" }, part_lines });
+    mockFetch({
+      ...routes("USER"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [rep({ id: 20, episode_role: "REQUEST" })] })),
+      "GET /failure-summary/episodes/9/requests": () => json(200, [ask(20, [listed(2), free]), ask(21, [listed(0.1), free], true), ask(22, [listed(0.2)])]),
+    });
+    renderApp("/episodes/9");
+    await userEvent.click(await screen.findByRole("button", { name: "دیدن درخواست‌های قطعه (۱)" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(await within(dlg).findByText(/فیوز: ۲\.۳ عدد/)).toHaveTextContent("در ۳ درخواست، ۱ مورد پیگیری‌شده");
+    expect(within(dlg).getAllByText(/بست: ۴ عدد/)).toHaveLength(2);
+  });
+
+  it("a colleague's failure report offers a request only when reached through the stop page", async () => {
+    const full = (): ReportDetail => ({ ...detail(), ...own, restricted: false, can_request: true, participants: [], failure: { role: "OPEN", episode_id: 9, causes: [], actions: [] } });
+    mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [own] })), "GET /reports/1": () => json(200, full()) });
+    const direct = renderApp("/reports/1");
+    expect(await screen.findByRole("link", { name: "صفحهٔ توقف" })).toHaveAttribute("href", "/episodes/9");
+    expect(screen.queryByRole("link", { name: "درخواست قطعه" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "صفحهٔ توقف" }));
+    await userEvent.click(await screen.findByRole("link", { name: "05-ELV-001" }));
+    expect(await screen.findByRole("link", { name: "درخواست قطعه" })).toHaveAttribute("href", "/reports/new?source=1");
+    direct.unmount?.();
+  });
+
+  it("keeps the request button on a colleague's failure report when its stop is hidden from the viewer", async () => {
+    const hidden: ReportDetail = { ...detail(), ...own, restricted: false, can_request: true, participants: [], failure: { role: "SESSION", episode_id: null, causes: [], actions: [] } };
+    mockFetch({ ...routes("EXPERT"), "GET /reports/1": () => json(200, hidden) });
+    renderApp("/reports/1");
+    expect(await screen.findByRole("link", { name: "درخواست قطعه" })).toHaveAttribute("href", "/reports/new?source=1");
+    expect(screen.queryByRole("link", { name: "صفحهٔ توقف" })).not.toBeInTheDocument();
+  });
+
   it("marks a report for checking only when the server sends an overlap", async () => {
     const later = rep({ id: 3, report_number: "05-ELV-003", episode_role: "SESSION", overlaps_with: [{ id: 1, report_number: "05-ELV-001" }] });
     mockFetch({ ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ reports: [rep({ overlaps_with: [] }), later, restricted] })) });

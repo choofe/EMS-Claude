@@ -81,6 +81,7 @@ class ParticipantOut(BaseModel):
 
 class ReportFailureOut(BaseModel):
     role: str  # OPEN | SESSION | RESTORE | INSTANT
+    episode_id: int | None = None  # null: the stop belongs to a group the viewer cannot see
     causes: list[EpisodeChipOut]  # first = main; empty when the episode belongs to a group the viewer cannot see
     actions: list[EpisodeChipOut]
 
