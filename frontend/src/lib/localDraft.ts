@@ -38,7 +38,8 @@ function read(key: string, userId: number): LocalSnapshot | null {
     if (snap?.v !== 1 || snap.userId !== userId || !snap.form || typeof snap.savedAt !== "string") return null;
     // a copy written by an older version lacks the newer fields: they start empty
     return { ...snap, form: { ...emptyState(), ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })),
-      parts: (snap.form.parts ?? []).map((r) => ({ ...r, key: newRowKey() })) } };
+      parts: (snap.form.parts ?? []).map((r) => ({ ...r, key: newRowKey() })),
+      request: snap.form.request ? { ...snap.form.request, parts: snap.form.request.parts.map((r) => ({ ...r, key: newRowKey() })) } : null } };
   } catch { return null; }
 }
 

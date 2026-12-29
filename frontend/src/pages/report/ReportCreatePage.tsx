@@ -17,6 +17,7 @@ import { DateTimeField } from "./DateTimeField";
 import { FailureSection, useFailureState } from "./FailureSection";
 import { LaborSection } from "./LaborSection";
 import { PartLinesSection } from "./PartLinesSection";
+import { AttachedRequestSection } from "./AttachedRequestSection";
 import { partLinesLabel } from "../../lib/parts";
 import { EquipmentPicker } from "./pickers";
 import { FavoritesToast, useFavorites } from "./favorites";
@@ -27,7 +28,7 @@ import { sourceOf, useSourcePrefill, useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
   endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
-  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, partRows, partsMode,
+  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, partRows, partsMode, canAttach, namedRow, requestHasContent,
 } from "./reportForm";
 
 const SAVE_WAIT_MS = 8000; // how long a submit waits for an in-flight save before going ahead
@@ -134,11 +135,14 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [typeNotices, setTypeNotices] = useState<string[]>([]);
   const [changingType, setChangingType] = useState(false);
-  const [longAgo, setLongAgo] = useState<{ force: boolean; from: Date } | null>(null);
+  const [longAgo, setLongAgo] = useState<{ force: boolean; from: Date; withoutRequest: boolean } | null>(null);
   const [lastType, setLastType] = useState<number | null>(() => readLastType(uid));
   const [undo, setUndo] = useState<LocalSnapshot | null>(() => loadUndo(uid));
   const favorites = useFavorites(cfg.favorites_only);
   const [partsReload, setPartsReload] = useState(0);
+  const [dropRequest, setDropRequest] = useState<{ force: boolean } | null>(null); // confirm filing without the pending request
+  const [deletingRequest, setDeletingRequest] = useState(false);
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [stopReload, setStopReload] = useState(0); // a refused request must show the stop as it is now
 
   const type = types.find((t) => t.id === form.typeId);
@@ -374,17 +378,36 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     setForm(undo.form);
   }
 
-  async function submit(force = false, confirmed = false) {
+  // The pending request follows its base report: say so when the base it will be filed with changes, or can carry it again.
+  const attachable = canAttach(type, form) && !form.source;
+  const baseKey = attachable ? `${eq?.id ?? ""}|${groupKey ?? ""}|${form.expectedEpisodeId ?? ""}` : null;
+  const lastBase = useRef({ key: baseKey, lost: false });
+  useEffect(() => {
+    const last = lastBase.current;
+    if (baseKey === null) { lastBase.current = { ...last, lost: true }; setRequestNotice(null); return; }
+    lastBase.current = { key: baseKey, lost: false };
+    if (!formRef.current.request || last.key === null) return;
+    if (last.key !== baseKey) setRequestNotice("گزارش مبنا تغییر کرد؛ درخواست قطعهٔ همراه با تجهیز و گروه تازه ثبت می‌شود. اقلام آن را بررسی کنید.");
+    else if (last.lost) setRequestNotice("درخواست قطعه دوباره همراه این گزارش است.");
+  }, [baseKey]);
+  const requestPlace = eq ? `تجهیز ${eq.equipment_code} · گروه ${eq.group_code}` : cfg.groups.find((g) => g.id === form.groupId)?.name ?? "";
+  // lines kept from an older draft on a kind that takes none
+  const hiddenLines = type && !isFailure(type) && !isRequest(type) ? partRows(form).filter(namedRow) : [];
+
+  const removeRequest = () => { patch({ request: null }); setRequestNotice(null); };
+
+  async function submit(force = false, confirmed = false, withoutRequest = false) {
     if (opRef.current) return; // Enter pressed twice / double tap / a discard is running
     setServerError(null);
     const found = validate(form, type, cfg, new Date(), failure.state?.open_episode?.started_at ?? null);
     if (isFailure(type) && eq && !failure.state) found.push({ field: "outcome", message: "وضعیت توقف تجهیز هنوز از سرور دریافت نشده است." });
     setIssues(found);
     if (found.length || !type) return;
+    if (!withoutRequest && requestHasContent(form.request) && !canAttach(type, form)) { setDropRequest({ force }); return; }
     // a mistyped date here moves the whole stop, and only management can correct it
     const from = asksStop(type, form) ? earlierStopStart(form) : null;
     const work = dateTimeFromTexts(form.dateText, form.timeText);
-    if (!confirmed && from && work && work.getTime() - from.getTime() > 24 * 3_600_000) { setLongAgo({ force, from }); return; }
+    if (!confirmed && from && work && work.getTime() - from.getTime() > 24 * 3_600_000) { setLongAgo({ force, from, withoutRequest }); return; }
     opRef.current = "submit";
     halted.current = true; // no autosave may race with the submit
     clearTimeout(localTimer.current);
@@ -409,6 +432,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       writeLastType(uid, type.id);
       prefill.keep(); // the request (and a lookup still running for it) belongs to the report just filed
       setCreated(report);
+      setRequestNotice(null);
     } catch (e) {
       setServerError(e);
       if (e instanceof ApiError && e.code === "draft_not_found") {
@@ -463,6 +487,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           گزارش ثبت شد. شمارهٔ گزارش: <Box component="span" dir="ltr" sx={{ fontWeight: 700, unicodeBidi: "embed" }}>{created.report_number}</Box>
           {created.already_created && " (این گزارش قبلاً با همین درخواست ثبت شده بود؛ گزارش تکراری ساخته نشد.)"}
         </Alert>
+        {created.attached_request && (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            درخواست قطعهٔ همراه هم ثبت شد. شماره: <Box component="span" dir="ltr" sx={{ fontWeight: 700, unicodeBidi: "embed" }}>{created.attached_request.report_number}</Box>
+          </Alert>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>زمان ثبت در سامانه: {formatJalaliDateTime(created.created_at)}</Typography>
         <Button variant="contained" onClick={() => {
           submitted.current = false; draftRef.current = null; halted.current = false; skipChange.current = true; dirty.current = false; dirtySince.current = null; saves.current = 0; savedText.current = "";
@@ -645,6 +674,21 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               onChange={(parts) => patch({ parts })} />
           )}
 
+          {hiddenLines.length > 0 && typeNotices.length === 0 && (
+            <Alert severity="warning">
+              این پیش‌نویس ردیف قطعه دارد که در این نوع گزارش ارسال نمی‌شود: {hiddenLines.map((r) => (r.isOther ? r.other.trim() : "قطعهٔ فهرست")).join("، ")}
+            </Alert>
+          )}
+
+          {requestNotice && form.request && <Alert severity="info" onClose={() => setRequestNotice(null)}>{requestNotice}</Alert>}
+          {form.request ? (
+            <AttachedRequestSection request={form.request} eligible={attachable} place={requestPlace}
+              groupId={eq ? eq.group_id : form.groupId === "" ? null : form.groupId} reload={partsReload} error={issues.filter((i) => i.field === "request").map((i) => i.message).join(" ") || undefined}
+              onChange={(request) => patch({ request })} onDelete={() => (requestHasContent(form.request) ? setDeletingRequest(true) : removeRequest())} />
+          ) : attachable && types.some(isRequest) ? (
+            <Box><Button variant="outlined" onClick={() => patch({ request: { description: "", parts: [] } })}>افزودن درخواست قطعه - اختیاری</Button></Box>
+          ) : null}
+
           {type.followup_mode === "OPTIONAL" && (
             <FormControlLabel control={<Checkbox checked={!!form.needsFollowup} onChange={(e) => patch({ needsFollowup: e.target.checked })} />}
               label="نیاز به پیگیری کارشناس یا مدیر دارد" />
@@ -670,7 +714,12 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     {/* outside the form: a submit inside a dialog bubbles through the portal to any form around it */}
     <ConfirmDialog open={longAgo !== null} title="شروع توقف بیش از ۲۴ ساعت قبل"
       text={longAgo ? `شروع توقف ${formatJalaliDateTime(longAgo.from)} ثبت می‌شود. اصلاح آن فقط با مدیر است. درست است؟` : ""}
-      onClose={() => setLongAgo(null)} onConfirm={async () => { void submit(longAgo?.force ?? false, true); }} />
+      onClose={() => setLongAgo(null)} onConfirm={async () => { void submit(longAgo?.force ?? false, true, longAgo?.withoutRequest); }} />
+    <ConfirmDialog open={deletingRequest} title="حذف درخواست قطعه" text="شرح و اقلام این درخواست پاک می‌شود و برنمی‌گردد." confirmLabel="حذف" danger
+      onClose={() => setDeletingRequest(false)} onConfirm={async () => removeRequest()} />
+    <ConfirmDialog open={dropRequest !== null} title="ثبت بدون درخواست قطعه" confirmLabel="ثبت و حذف درخواست" danger
+      text="این گزارش نمی‌تواند درخواست قطعه داشته باشد. اگر ثبت کنید، شرح و اقلام درخواست حذف می‌شود."
+      onClose={() => setDropRequest(null)} onConfirm={async () => { void submit(dropRequest?.force ?? false, false, true); }} />
     </>
   );
 }
