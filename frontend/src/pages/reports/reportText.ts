@@ -1,30 +1,45 @@
-import type { EpisodeChip, ReportDetail } from "../../api/types";
-import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
+import type { ReportDetail } from "../../api/types";
+import { formatEventTime, formatJalaliDateTime, toPersianDigits } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
 import { lineText, partLinesLabel } from "../../lib/parts";
 
-const chips = (list: EpisodeChip[]) => list.map((c) => c.name ?? c.text).filter(Boolean).join("، ");
+/** Hours as a messenger reader writes them: «۱/۵ ساعت». */
+const hoursText = (ms: number) => `${toPersianDigits(String(Math.round(ms / 36_000) / 100)).replace(".", "/")} ساعت`;
+
+/** Day, start time and how long the work took. No duration without an end (a restricted viewer gets none). */
+function whenText(r: ReportDetail): string {
+  if (r.time_unknown) return formatEventTime(r.event_datetime, true);
+  const [day, time] = formatJalaliDateTime(r.event_datetime).split(" ");
+  const span = r.ended_at ? new Date(r.ended_at).getTime() - new Date(r.event_datetime).getTime() : 0;
+  return `${day}، شروع ${time}${span > 0 ? `، مدت ${hoursText(span)}` : ""}`;
+}
+
+/** Lines of the requests still waiting, as each asked (never summed); names only when there is more than one request. */
+function requestedLines(r: ReportDetail): string[] {
+  const own = r.report_type.kind === "MATERIAL_REQUEST" ? r.part_lines ?? [] : [];
+  if (own.length) return own.map((l) => `- ${lineText(l)}`);
+  const open = (r.requests ?? []).filter((q) => !q.followup_done && q.part_lines.length);
+  return open.flatMap((q) => [...(open.length > 1 ? [`${q.creator.full_name}:`] : []), ...q.part_lines.map((l) => `- ${lineText(l)}`)]);
+}
 
 /**
- * The report as fixed-format plain text for a messenger. Built ONLY from the server's answer for this viewer, so a
- * restricted viewer gets no end time and no colleague's row. People and their time are added only when asked for.
+ * The report as fixed-format plain text for a messenger (Supervisor, 2026-12-29): no report number, type or line notes.
+ * Built ONLY from the server's answer for this viewer. People and their time are added only when asked for.
  */
 export function reportText(r: ReportDetail, withPeople: boolean): string {
   const lines = [
-    `گزارش ${r.report_number} (${r.report_type.name_fa})`,
-    r.equipment ? `تجهیز: ${r.equipment.code}` : `تجهیز: عمومی، گروه ${r.group.name}`,
-    `زمان: ${formatEventTime(r.event_datetime, r.time_unknown)}${r.ended_at && !r.time_unknown ? ` تا ${formatJalaliDateTime(r.ended_at)}` : ""}`,
+    `تاریخ ساعت: ${whenText(r)}`,
+    `کد تجهیز: ${r.equipment ? r.equipment.code : `عمومی، گروه ${r.group.name}`}`,
+    `شرح فعالیت: ${r.description}`,
   ];
-  if (r.failure) {
-    lines.push(`وضعیت: ${r.failure.role === "RESTORE" || r.failure.role === "INSTANT" ? "رفع شد" : "متوقف"}`);
-    if (r.failure.causes.length) lines.push(`علت: ${chips(r.failure.causes)}`);
-    if (r.failure.actions.length) lines.push(`اقدام: ${chips(r.failure.actions)}`);
-  }
-  lines.push(`شرح: ${r.description}`, `ثبت‌کننده: ${r.creator.full_name}`);
   if (withPeople && r.participants.length) {
-    lines.push(r.participants_complete ? "افراد:" : "ساعت کار من:", ...r.participants.map((p) => `- ${p.full_name}: ${formatMinutes(p.minutes)}`));
+    lines.push(r.participants_complete ? "ساعت و نفرات:" : "ساعت کار من:", ...r.participants.map((p) => `- ${p.full_name}: ${formatMinutes(p.minutes)}`));
   }
-  // at the end, without the line notes: those are for a later request file
-  if (r.part_lines?.length) lines.push(`${partLinesLabel(r.report_type.kind)}:`, ...r.part_lines.map((l) => `- ${lineText(l)}`));
+  if (r.report_type.kind !== "MATERIAL_REQUEST" && r.part_lines?.length) {
+    lines.push(`${partLinesLabel(r.report_type.kind)}:`, ...r.part_lines.map((l) => `- ${lineText(l)}`));
+  }
+  if (r.failure) lines.push(`وضعیت تجهیز بعد از کار: ${r.failure.role === "RESTORE" || r.failure.role === "INSTANT" ? "رفع شد" : "متوقف"}`);
+  const requested = requestedLines(r);
+  if (requested.length) lines.push("قطعات درخواستی:", ...requested);
   return lines.join("\n");
 }

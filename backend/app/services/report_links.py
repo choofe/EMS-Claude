@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
 from app.core.permissions import Capability, Principal, Scope
-from app.models import Equipment, Group, Report, ReportType
+from app.models import Equipment, Group, Report, ReportType, User
 from app.models.failure_episode import FailureEpisode
+from app.services import report_parts
 
 REQUEST_KIND = "MATERIAL_REQUEST"
 
@@ -78,12 +79,20 @@ async def can_request(db: AsyncSession, principal: Principal, report: Report) ->
 
 async def read_links(db: AsyncSession, report: Report, visible) -> dict:
     """Both directions, only reports the viewer may see (`visible` = his report scope)."""
+    from app.services.report_time import day_mark  # report_time imports REQUEST_KIND from here
     source = None
     if report.source_report_id is not None:
         row = (await db.execute(select(Report.id, Report.report_number)
                                 .where(Report.id == report.source_report_id, visible))).first()
         source = {"id": row.id, "report_number": row.report_number} if row else None
-    rows = await db.execute(select(Report.id, Report.report_number, Report.followup_done_at)
-                            .where(Report.source_report_id == report.id, visible).order_by(Report.id))
-    return {"source": source, "requests": [{"id": r.id, "report_number": r.report_number,
-                                            "followup_done": r.followup_done_at is not None} for r in rows]}
+    rows = (await db.execute(
+        select(Report.id, Report.report_number, Report.followup_done_at, Report.event_datetime,
+               User.id.label("creator_id"), User.full_name)
+        .join(User, User.id == Report.created_by)
+        .where(Report.source_report_id == report.id, visible).order_by(Report.id))).all()
+    lines = await report_parts.read_lines(db, [r.id for r in rows])
+    return {"source": source, "requests": [{
+        "id": r.id, "report_number": r.report_number, "followup_done": r.followup_done_at is not None,
+        "creator": {"id": r.creator_id, "full_name": r.full_name},
+        "event_datetime": day_mark(r.event_datetime),  # no viewer needs more than the day here
+        "part_lines": lines[r.id]} for r in rows]}

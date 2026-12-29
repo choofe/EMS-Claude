@@ -417,6 +417,10 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     linked = None
     if is_request and equipment is not None and source_stop_id is None:
         linked = await failure_episodes.open_episode(db, equipment.id, lock=False)
+        # Equipment moved while stopped: the old group's stop is not this group's to join (nor to reveal). Same for a
+        # direct request and for one made from a topic.
+        if linked is not None and linked.group_id != group.id:
+            linked = None
         if body.expected_episode_id is not None and body.expected_episode_id != (linked.id if linked else None):
             earlier = await _existing_by_key(db, principal, body.client_request_id)  # a retry that waited behind the winner
             if earlier is not None:
@@ -439,9 +443,6 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
             await db.rollback()
             raise DomainError("failure_state_changed", 409) from None
         failure_episodes.save_tags(db, plan, episode)
-    # A topic source on equipment that moved on must not join (and reveal) the receiving group's stop.
-    if linked is not None and body.source_report_id is not None and linked.group_id != group.id:
-        linked = None
     episode_id = episode.id if episode else source_stop_id or (linked.id if linked else None)
     role = plan.role if plan else failure_episodes.REQUEST if episode_id else None
     report = Report(

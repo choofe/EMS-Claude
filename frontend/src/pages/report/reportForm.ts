@@ -26,7 +26,11 @@ export const MAX_CHIP_TEXT = 50;
 export interface StopStart { timing: "" | "SAME" | "EARLIER"; entry: "BEFORE" | "AT"; hours: string; minutes: string; dateText: string; timeText: string }
 export const EMPTY_STOP: StopStart = { timing: "", entry: "BEFORE", hours: "", minutes: "", dateText: "", timeText: "" };
 
+/** The report a material request is made from: the server takes equipment, group and stop from it. Unknown (null) after a failed lookup. */
+export interface SourceRef { id: number; number: string | null; equipmentCode: string | null; groupName: string | null }
+
 export interface FormState {
+  source?: SourceRef | null;
   stop?: StopStart; // absent in a local copy from before this field
   parts?: PartRow[]; // likewise
   equipment: EquipmentOption | null;
@@ -316,6 +320,11 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
     }));
   }
   if (t.followup_mode === "OPTIONAL" && s.needsFollowup) body.needs_followup = true;
+  // made from another report: equipment, group and stop are that report's, whatever the form holds
+  if (isRequest(t) && s.source) {
+    body.source_report_id = s.source.id;
+    delete body.equipment_id; delete body.group_id; delete body.expected_episode_id;
+  }
   if (draftId !== null) body.draft_id = draftId;
   if (clientRequestId) body.client_request_id = clientRequestId;
   return body;
@@ -333,6 +342,7 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
   const when = dateTimeFromTexts(s.dateText, s.timeUnknown ? "08:00" : s.timeText);
   const end = endOf(s);
   return {
+    source_report_id: s.source?.id ?? null,
     equipment_id: s.equipment?.id ?? null,
     group_id: s.equipment ? null : s.groupId === "" ? null : s.groupId,
     report_type_id: s.typeId === "" ? null : s.typeId,
@@ -376,10 +386,11 @@ export function isBlank(s: FormState): boolean {
  * deactivated since). Names come from the server lookup when possible, else from the name remembered in the draft
  * (display only; submit sends ids), else a placeholder.
  */
-export function fromDraftPayload(p: DraftPayload, resolve: { equipment: EquipmentOption | null; names: Record<number, string> }, now: Date = new Date()): FormState {
+export function fromDraftPayload(p: DraftPayload, resolve: { equipment: EquipmentOption | null; names: Record<number, string>; source?: SourceRef | null }, now: Date = new Date()): FormState {
   const base = emptyState(p.event_datetime ? new Date(p.event_datetime) : now);
   return {
     ...base,
+    ...(resolve.source ? { source: resolve.source } : {}),
     equipment: resolve.equipment,
     groupId: resolve.equipment ? "" : p.group_id ?? "",
     typeId: p.report_type_id ?? "",

@@ -14,7 +14,7 @@ const LATEST = 2;
  * `linksRequest`: a material request, which the server attaches to the stop.
  * `onFileFailure` is given for the other kinds, which never attach.
  */
-export function StopContext({ equipmentId, linksRequest, onFileFailure }: { equipmentId: number; linksRequest?: boolean; onFileFailure?: () => void }) {
+export function StopContext({ equipmentId, groupId, linksRequest, onFileFailure }: { equipmentId: number; groupId: number; linksRequest?: boolean; onFileFailure?: () => void }) {
   const { data } = useLoad(() => failureSummaryApi.equipment(equipmentId).catch(() => null), [equipmentId]);
   if (!data || data.equipment.id !== equipmentId || data.state !== "STOPPED") return null;
   const open = data.open_episode;
@@ -33,7 +33,8 @@ export function StopContext({ equipmentId, linksRequest, onFileFailure }: { equi
             {ROLE_LABEL[r.episode_role] ?? r.episode_role} · <Ltr>{r.report_number}</Ltr> · {formatEventTime(r.event_datetime, r.time_unknown)} · {r.creator.full_name}: {r.description_summary}
           </Typography>
         ))}
-        {linksRequest && <Typography variant="caption">این درخواست پس از ثبت به همین توقف وصل می‌شود.</Typography>}
+        {/* a stop of another group (equipment moved while stopped) takes no request of this one */}
+        {linksRequest && open?.group.id === groupId && <Typography variant="caption">این درخواست پس از ثبت به همین توقف وصل می‌شود.</Typography>}
         {!linksRequest && onFileFailure && (
           <>
             <Typography variant="caption">این نوع گزارش به توقف وصل نمی‌شود. برای ثبت کار روی خرابی یا رفع آن، گزارش خرابی ثبت کنید.</Typography>
