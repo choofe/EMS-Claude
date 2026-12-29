@@ -6,6 +6,7 @@ import { render } from "@testing-library/react";
 import { ThemeProvider } from "@mui/material";
 import { theme } from "../../theme/theme";
 import { ReportDetailPage } from "./ReportDetailPage";
+import { AuthProvider } from "../../auth/AuthProvider";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
 import type { ReportColumn, ReportDetail, ReportListItem } from "../../api/types";
 import { act, renderHook } from "@testing-library/react";
@@ -281,12 +282,12 @@ describe("report detail", () => {
 
   it("navigating from one report to another never shows the first report under the second URL, even if the second answer is slow or fails", async () => {
     let answer2: (r: Response) => void = () => {};
-    mockFetch({ "GET /reports/1": () => json(200, detail()), "GET /reports/2": () => new Promise<Response>((res) => { answer2 = res; }) });
+    mockFetch({ ...routes(), "GET /reports/1": () => json(200, detail()), "GET /reports/2": () => new Promise<Response>((res) => { answer2 = res; }) });
     const Go = () => { const nav = useNavigate(); return <button onClick={() => nav("/reports/2")}>go</button>; };
     render(
       <ThemeProvider theme={theme}>
         <MemoryRouter initialEntries={["/reports/1"]}>
-          <Routes><Route path="/reports/:id" element={<><Go /><ReportDetailPage /></>} /></Routes>
+          <AuthProvider><Routes><Route path="/reports/:id" element={<><Go /><ReportDetailPage /></>} /></Routes></AuthProvider>
         </MemoryRouter>
       </ThemeProvider>,
     );
@@ -391,7 +392,7 @@ describe("follow-up", () => {
     const Nav = () => { go = useNavigate(); return null; };
     render(
       <ThemeProvider theme={theme}><MemoryRouter initialEntries={["/reports/1"]}><Nav />
-        <Routes><Route path="/reports/:id" element={<ReportDetailPage />} /></Routes>
+        <AuthProvider><Routes><Route path="/reports/:id" element={<ReportDetailPage />} /></Routes></AuthProvider>
       </MemoryRouter></ThemeProvider>,
     );
     await userEvent.click(await screen.findByRole("button", { name: "دیده و اقدام شد" }));

@@ -29,7 +29,7 @@ from app.core.scoping import apply_equipment_scope
 from app.core.security import utcnow
 from app.models import Equipment, Group, Report
 from app.models.failure_episode import FailureEpisode
-from app.services import episode_tags
+from app.services import episode_tags, report_parts
 from app.services.downtime import downtime_minutes
 from app.services.failure_episodes import REQUEST
 from app.services.report_views import _item, _loaded, _participants, _visible, can_see_all_labor
@@ -165,6 +165,19 @@ async def episode_summary(db: AsyncSession, principal: Principal, episode_id: in
     if ep is None:
         raise DomainError("episode_not_found", 404)  # same answer for missing and not-yours
     return (await _episodes_with_context(db, principal, [ep], with_reports=True))[0]
+
+
+async def episode_requests(db: AsyncSession, principal: Principal, episode_id: int) -> list[dict]:
+    """Every material request of one stop that the viewer may see, with its lines: what a would-be requester checks first."""
+    ep = (await db.execute(select(FailureEpisode.id).where(FailureEpisode.id == episode_id, _episode_visible(principal)))).scalar_one_or_none()
+    if ep is None:
+        raise DomainError("episode_not_found", 404)
+    stmt = _loaded(select(Report).where(Report.episode_id == ep, Report.episode_role == REQUEST, Report.is_active.is_(True),
+                                        _visible(principal)).order_by(Report.id))
+    rows = list((await db.execute(stmt)).scalars())
+    lines = await report_parts.read_lines(db, [r.id for r in rows])
+    return [{"id": r.id, "report_number": r.report_number, "followup_done": r.followup_done_at is not None,
+             "creator": {"id": r.creator.id, "full_name": r.creator.full_name}, "part_lines": lines[r.id]} for r in rows]
 
 
 async def stopped_list(db: AsyncSession, principal: Principal, limit: int = MAX_STOPPED) -> list[dict]:

@@ -1,8 +1,10 @@
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
 import { reportsApi } from "../../api/resources";
 import { ErrorAlert, Loading, Ltr } from "../../components/common";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { sourceRequestPath } from "../report/useStopPrefill";
 import { PartLinesList } from "../reports/PartLinesList";
 
 /**
@@ -25,7 +27,10 @@ export function ReportDescriptionDialog({ reportId, onClose }: { reportId: numbe
           </>
         )}
       </DialogContent>
-      <DialogActions><Button onClick={onClose}>بستن</Button></DialogActions>
+      <DialogActions>
+        {data?.can_request && <Button variant="contained" component={RouterLink} to={sourceRequestPath(data.id)}>درخواست قطعه روی این گزارش</Button>}
+        <Button onClick={onClose}>بستن</Button>
+      </DialogActions>
     </Dialog>
   );
 }

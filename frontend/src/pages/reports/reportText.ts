@@ -1,7 +1,7 @@
 import type { ReportDetail } from "../../api/types";
 import { formatEventTime, formatJalaliDateTime, toPersianDigits } from "../../lib/dates";
 import { formatMinutes } from "../../lib/labor";
-import { lineText, partLinesLabel } from "../../lib/parts";
+import { inRequestsText, lineText, partLinesLabel, sumRequestLines, summedText } from "../../lib/parts";
 
 /** Hours as a messenger reader writes them: «۱/۵ ساعت». */
 const hoursText = (ms: number) => `${toPersianDigits(String(Math.round(ms / 36_000) / 100)).replace(".", "/")} ساعت`;
@@ -14,12 +14,23 @@ function whenText(r: ReportDetail): string {
   return `${day}، شروع ${time}${span > 0 ? `، مدت ${hoursText(span)}` : ""}`;
 }
 
-/** Lines of the requests still waiting, as each asked (never summed); names only when there is more than one request. */
+/**
+ * Lines of the requests still waiting. With more than one request they are grouped under each requester's name, once;
+ * one person's listed parts are added up («در ۳ درخواست»), «سایر» lines stay as written.
+ */
 function requestedLines(r: ReportDetail): string[] {
   const own = r.report_type.kind === "MATERIAL_REQUEST" ? r.part_lines ?? [] : [];
   if (own.length) return own.map((l) => `- ${lineText(l)}`);
   const open = (r.requests ?? []).filter((q) => !q.followup_done && q.part_lines.length);
-  return open.flatMap((q) => [...(open.length > 1 ? [`${q.creator.full_name}:`] : []), ...q.part_lines.map((l) => `- ${lineText(l)}`)]);
+  return [...new Set(open.map((q) => q.creator.id))].flatMap((id) => {
+    const theirs = open.filter((q) => q.creator.id === id);
+    const { listed, other } = sumRequestLines(theirs);
+    return [
+      ...(open.length > 1 ? [`${theirs[0].creator.full_name}:`] : []),
+      ...listed.map((l) => `- ${summedText(l)}${l.requests > 1 ? ` (${inRequestsText(l.requests)})` : ""}`),
+      ...other.map((o) => `- ${lineText(o.line)}`),
+    ];
+  });
 }
 
 /**

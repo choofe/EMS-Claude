@@ -205,3 +205,20 @@ async def test_a_direct_request_on_moved_equipment_does_not_join_the_old_groups_
     plain = await request(api, db, world, "omid")
     assert plain.status_code == 201, plain.text
     assert (plain.json()["episode_id"], plain.json()["episode_role"]) == (None, None)
+
+
+async def test_a_stop_lists_every_request_with_its_lines_and_the_report_names_its_stop(api, db, world, kinds):
+    await f.user(db, "reza2", "USER", [world.elv])
+    await f.user(db, "outsider", "USER", [world.door])
+    await db.commit()
+    opened = await work_stop(api, world, kinds)
+    url = f"/failure-summary/episodes/{opened['episode_id']}/requests"
+    assert (await api.get(url, "ali")).json() == []
+    colleague = await detail(api, opened, "reza2")
+    assert colleague["can_request"] is True and colleague["failure"]["episode_id"] == opened["episode_id"]
+    made = [(await from_source(api, db, world, opened, who=who)).json() for who in ("ali", "reza2")]
+    seen = (await api.get(url, "reza2")).json()  # a colleague's request comes with its lines
+    assert [q["id"] for q in seen] == [r["id"] for r in made]
+    assert all(q["part_lines"] and q["followup_done"] is False for q in seen)
+    assert set(seen[0]) == {"id", "report_number", "followup_done", "creator", "part_lines"}  # no time, no people
+    refused(await api.get(url, "outsider"), 404, "episode_not_found")

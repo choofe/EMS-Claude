@@ -13,7 +13,7 @@ const base: ReportDetail = {
   creator: { id: 2, full_name: "علی رضایی" }, description_summary: "فیوز", is_locked: false, my_minutes: 90, total_minutes: 90, people_count: 2,
   description: "تعویض فیوز", locked_at: null, participants_complete: true,
   participants: [{ user_id: 2, full_name: "علی رضایی", minutes: 90, is_me: true }, { user_id: 3, full_name: "امید", minutes: 30, is_me: false }],
-  failure: { role: "RESTORE", causes: [{ item_id: 1, name: "برق", text: null }], actions: [{ item_id: null, name: null, text: "تعویض" }] },
+  failure: { role: "RESTORE", episode_id: 9, causes: [{ item_id: 1, name: "برق", text: null }], actions: [{ item_id: null, name: null, text: "تعویض" }] },
 };
 
 describe("report text", () => {
@@ -44,6 +44,15 @@ describe("report text", () => {
     expect(text).not.toContain("05-ELV");
     expect(text).not.toContain("محرمانه");
     expect(reportText({ ...r, requests: [ask(20, "سارا", 2)] }, false)).not.toContain("سارا");
+  });
+
+  it("names a requester once and adds up his listed parts", () => {
+    const fuse = (quantity: number) => ({ part_id: 1, name: "فیوز", unit_id: 1, unit_name: "عدد", quantity, note: null });
+    const ask = (id: number, creator: number, part_lines: ReturnType<typeof fuse>[]) =>
+      ({ id, report_number: `r${id}`, followup_done: false, creator: { id: creator, full_name: `نفر${creator}` }, event_datetime: base.event_datetime, part_lines });
+    const text = reportText({ ...base, requests: [ask(20, 1, [fuse(2)]), ask(21, 2, [fuse(1)]), ask(22, 1, [fuse(3)])] }, false);
+    expect(text).toContain("قطعات درخواستی:\nنفر1:\n- فیوز: ۵ عدد (در ۲ درخواست)\nنفر2:\n- فیوز: ۱ عدد");
+    expect(text.match(/نفر1/g)).toHaveLength(1);
   });
 
   it("the dialog starts without people and copies what it shows", async () => {

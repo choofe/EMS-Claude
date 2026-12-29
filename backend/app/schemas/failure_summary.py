@@ -4,7 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.schemas.episodes import EpisodeChipOut
-from app.schemas.report_views import EquipmentRef, GroupRef, ReportListItem
+from app.schemas.report_views import EquipmentRef, GroupRef, PartLineOut, PersonRef, ReportListItem
 
 
 class OverlapRef(BaseModel):
@@ -65,3 +65,12 @@ class EquipmentFailureState(BaseModel):
     recent_closed: list[EpisodeSummary]  # newest first, at most 5, reports omitted for brevity
     report_count: int  # active reports of this equipment that the viewer may see (the reports-list rule)
     closed_count: int  # ALL closed episodes the viewer may see, not only the recent ones
+
+
+class EpisodeRequest(BaseModel):
+    """One material request of a stop. No time: a colleague's request shows its day only, and nothing here needs it."""
+    id: int
+    report_number: str
+    followup_done: bool
+    creator: PersonRef
+    part_lines: list[PartLineOut]

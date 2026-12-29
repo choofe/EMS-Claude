@@ -6,13 +6,14 @@ import { useAuth } from "../../auth/AuthProvider";
 import { ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { canReport } from "../../lib/access";
 import { stopReportPath, stopRequestPath } from "../report/useStopPrefill";
-import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
+import { formatEventTime, formatJalaliDateTime, toPersianDigits } from "../../lib/dates";
 import { downtimeText, failureText, ROLE_LABEL } from "../../lib/episodes";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
 import { EpisodeChips } from "./EpisodeChips";
 import { OverlapMark } from "./OverlapMark";
 import { ReportDescriptionDialog } from "./ReportDescriptionDialog";
+import { EpisodeRequestsDialog } from "./EpisodeRequestsDialog";
 
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <Stack direction="row" gap={1} sx={{ py: 0.5 }}><Typography color="text.secondary" sx={{ minWidth: 110 }}>{label}</Typography><Typography component="div">{children}</Typography></Stack>
@@ -29,12 +30,15 @@ export function EpisodeDetailPage() {
   const valid = Number.isInteger(id) && id > 0;
   const { data, error, loading } = useLoad(() => (valid ? failureSummaryApi.episode(id) : Promise.reject(new Error("bad id"))), [id]);
   const [openReport, setOpenReport] = useState<number | null>(null);
-  useEffect(() => setOpenReport(null), [id]);   // a selection belongs to the episode that supplied it
+  const [showRequests, setShowRequests] = useState(false);
+  useEffect(() => { setOpenReport(null); setShowRequests(false); }, [id]);   // a selection belongs to the episode that supplied it
   const e = data && data.id === id && !error ? data : null;   // `useLoad` keeps the last data after a failed reload: never show it as current
   const back = <Button component={RouterLink} to="/stopped">تجهیزات متوقف</Button>;
   if (!valid) return <><PageHeader title="توقف" actions={back} /><Alert severity="error">توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.</Alert></>;
   if (loading || (!e && !error)) return <Loading />;
   if (!e) return <><PageHeader title="توقف" actions={back} /><ErrorAlert error={error} /></>;
+
+  const requestCount = e.reports?.filter((r) => r.episode_role === "REQUEST").length ?? 0;
 
   return (
     <>
@@ -58,6 +62,9 @@ export function EpisodeDetailPage() {
             <Button variant="outlined" component={RouterLink} to={stopRequestPath(e.equipment.id, e.id)}>درخواست قطعه</Button>
           </Stack>
         )}
+        {requestCount > 0 && (
+          <Button sx={{ mt: 1 }} variant="outlined" onClick={() => setShowRequests(true)}>دیدن درخواست‌های قطعه ({toPersianDigits(String(requestCount))})</Button>
+        )}
         <Divider sx={{ my: 1.5 }} />
         <Typography variant="subtitle2" gutterBottom>گزارش‌های این توقف</Typography>
         {e.reports_complete === false && <Alert severity="info" sx={{ mb: 1 }}>برخی گزارش‌های این توقف برای شما قابل نمایش نیست.</Alert>}
@@ -70,7 +77,7 @@ export function EpisodeDetailPage() {
                   <TableCell>
                     {r.restricted
                       ? <Button size="small" sx={{ minWidth: 0 }} onClick={() => setOpenReport(r.id)}><Ltr>{r.report_number}</Ltr></Button>
-                      : <Button size="small" sx={{ minWidth: 0 }} component={RouterLink} to={`/reports/${r.id}`}><Ltr>{r.report_number}</Ltr></Button>}
+                      : <Button size="small" sx={{ minWidth: 0 }} component={RouterLink} to={`/reports/${r.id}`} state={{ fromStop: true }}><Ltr>{r.report_number}</Ltr></Button>}
                     {!!r.overlaps_with?.length && <OverlapMark others={r.overlaps_with} />}
                   </TableCell>
                   <TableCell>{ROLE_LABEL[r.episode_role] ?? r.episode_role}</TableCell>
@@ -82,6 +89,7 @@ export function EpisodeDetailPage() {
           </Table>
         )}
       </Paper>
+      {showRequests && <EpisodeRequestsDialog episodeId={e.id} onClose={() => setShowRequests(false)} />}
       {openReport !== null && <ReportDescriptionDialog reportId={openReport} onClose={() => setOpenReport(null)} />}
     </>
   );

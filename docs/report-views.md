@@ -67,3 +67,11 @@ The detail also has `can_mark_followup`. `GET /reports?followup_pending=true` li
 - The detail answer has `failure` (`role`, `causes`, `actions`) for a report attached to a stop. Chips are scoped by the episode's frozen group (empty for a viewer outside it); actions only for `RESTORE`/`INSTANT`.
 - **Help** beside «وضعیت تجهیز بعد از این کار»: a text table of the four situations (to be replaced by the Supervisor's infographic).
 - **Colours**: the report type is a chip in a theme colour per built-in kind; generic types are neutral.
+
+## Requests of a stop (redesign-time-input, Supervisor 2026-12-29)
+
+- `GET /failure-summary/episodes/{id}/requests`: every material request of the stop that the viewer may see (`id`, `report_number`, `followup_done`, `creator`, `part_lines`; no times, no people). Same `404` as the episode itself.
+- Episode page: button «دیدن درخواست‌های قطعه». Listed parts are added up by part and unit with the number of requests («در ۳ درخواست», followed-up ones counted and marked). «سایر» lines are never added up.
+- A request on a colleague's report starts from the stop page: its description dialog (restricted viewer), or the report page reached from the stop page. The report page reached any other way hides the button on a colleague's FAILURE report and links to the stop («صفحهٔ توقف»). A topic and one's own report keep the button. This is a screen rule; the server permission is unchanged.
+- Copy text: waiting requests are grouped by requester (named once); one person's listed parts are added up the same way.
+- `failure` in the report detail carries `episode_id` (null when the stop belongs to a group the viewer cannot see).
