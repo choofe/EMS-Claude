@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
 import SaveIcon from "@mui/icons-material/SaveOutlined";
 import { ApiError } from "../../api/http";
 import { equipmentApi, reportTypesApi, reportsApi } from "../../api/resources";
 import type { Draft, EntryConfig, ReportCreated, ReportType } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
-import { ErrorAlert, Loading, PageHeader, ConfirmDialog } from "../../components/common";
+import { ErrorAlert, Loading, Ltr, PageHeader, ConfirmDialog } from "../../components/common";
 import { formatJalaliDateTime, parseServerDate, toPersianDigits } from "../../lib/dates";
 import { clearAllFor, clearLocal, clearUndo, loadLocal, loadUndo, makeSnapshot, saveLocal, saveUndo, type LocalSnapshot } from "../../lib/localDraft";
 import { dueForSave } from "../../lib/saveSchedule";
@@ -22,7 +23,7 @@ import { FavoritesToast, useFavorites } from "./favorites";
 import { TypePicker, typeSummary } from "./TypePicker";
 import { StopContext } from "./StopContext";
 import { StopStartField } from "./StopStartField";
-import { useStopPrefill } from "./useStopPrefill";
+import { sourceOf, useSourcePrefill, useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
   endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
@@ -82,7 +83,10 @@ async function bootstrap(author: { id: number; full_name: string }): Promise<Boo
   if (ctx && (p.participants ?? []).some((x) => x.user_id !== null)) {
     for (const c of await reportsApi.candidates({ ...ctx, limit: 100 }).catch(() => [])) names[c.id] = c.full_name;
   }
-  const state = fromDraftPayload(p, { equipment, names });
+  const linked = p.source_report_id;
+  const source = linked
+    ? await reportsApi.detail(linked).then(sourceOf).catch(() => ({ id: linked, number: null, equipmentCode: null, groupName: null })) : null;
+  const state = fromDraftPayload(p, { equipment, names, source });
   if (!local) return { cfg, types, draft, quick, restore: { kind: "server", state } };
   if (local.baseDraftId === draft.id && local.baseVersion === draft.version) return { cfg, types, draft, quick, restore: { kind: "local", snap: local, goneFromServer: false } };
   return { cfg, types, draft, quick, restore: { kind: "choose", local, server: { state, draft } } };
@@ -281,6 +285,18 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     holdsType: (request) => request === null || (formRef.current.expectedEpisodeId === request && isRequest(types.find((t) => t.id === formRef.current.typeId))),
     unavailable: () => setNotice("این تجهیز برای ثبت گزارش در دسترس شما نیست."),
   });
+  const fromReport = useSourcePrefill({
+    ready: !choice, blank: isBlank(form),
+    holds: (id) => formRef.current.source?.id === id,
+    fill: (r) => {
+      const wanted = types.find(isRequest);
+      if (!wanted) return;
+      skipChange.current = true;
+      setForm(withDefaultLabor({ ...emptyState(), typeId: wanted.id, source: sourceOf(r), groupId: r.group.id }, wanted, author, cfg.default_labor_minutes));
+    },
+    unavailable: () => setNotice("از این گزارش الان نمی‌توان درخواست قطعه ساخت."),
+  });
+  const source = isRequest(type) ? form.source : null;
   // a restore shorter than the advisory threshold, reported as a stop that opened and closed at once
   const end = endOf(form);
   const start = dateTimeFromTexts(form.dateText, form.timeText);
@@ -515,6 +531,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           {restore.kind === "server" || restore.kind === "local" ? " اگر آن را نمی‌خواهید، «دورانداختن پیش‌نویس» را بزنید." : " اول آن را ثبت کنید و بعد دوباره دکمهٔ توقف را بزنید."}
         </Alert>
       )}
+      {fromReport.waiting && (
+        <Alert severity="warning" action={<Button color="inherit" size="small" onClick={prefill.keep}>ادامهٔ گزارش نیمه‌تمام</Button>}>
+          یک گزارش نیمه‌تمام دارید و درخواست قطعه باز نشد تا آن از بین نرود. اول آن را ثبت کنید یا دور بیندازید.
+        </Alert>
+      )}
       {typeNotices.map((n) => <Alert key={n} severity="info" onClose={() => setTypeNotices((l) => l.filter((x) => x !== n))}>{n}</Alert>)}
 
       {showChooser ? (
@@ -528,7 +549,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
                 <Typography sx={{ fontWeight: 600 }}>{type.name_fa}</Typography>
                 <Typography variant="caption" color="text.secondary">{typeSummary(type)}</Typography>
               </Box>
-              <Button onClick={() => setChangingType(true)}>تغییر نوع</Button>
+              {!source && <Button onClick={() => setChangingType(true)}>تغییر نوع</Button>}
             </Stack>
           </Paper>
         )
@@ -536,14 +557,22 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
 
       {type && !showChooser && (
         <>
-          {equipmentVisible(type, form) ? (
+          {source && (
+            <Alert severity="info" action={<Button color="inherit" size="small" onClick={() => { prefill.keep(); patch({ source: null, groupId: "" }); }}>حذف ارتباط</Button>}>
+              درخواست قطعه برای گزارش <Box component={RouterLink} to={`/reports/${source.id}`}>{source.number ? <Ltr>{source.number}</Ltr> : "مبنا"}</Box>
+              {source.equipmentCode && <> · تجهیز <Ltr>{source.equipmentCode}</Ltr></>}
+              {source.groupName && ` · گروه ${source.groupName}`}. تجهیز و گروه از همان گزارش می‌آید و قابل تغییر نیست.
+            </Alert>
+          )}
+
+          {source ? null : equipmentVisible(type, form) ? (
             <EquipmentPicker locked={prefill.asked !== null && form.equipment?.id === prefill.asked} value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
               onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], stop: EMPTY_STOP } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>
           ) : null}
 
-          {groupNeeded && (
+          {groupNeeded && !source && (
             <TextField select label="گروه" value={form.groupId} onChange={(e) => patch({ groupId: Number(e.target.value) })} error={!!issueOf("group")}
               helperText={issueOf("group") ?? "این گزارش بدون تجهیز ثبت می‌شود؛ گروه گزارش را مشخص کنید."}>
               {cfg.groups.map((g) => <MenuItem key={g.id} value={g.id}>{g.name} ({g.code})</MenuItem>)}
@@ -551,7 +580,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           )}
 
           {eq && (
-            <StopContext key={`${eq.id}:${openId ?? ""}:${stopReload}`} equipmentId={eq.id} linksRequest={type?.kind === "MATERIAL_REQUEST"}
+            <StopContext key={`${eq.id}:${openId ?? ""}:${stopReload}`} equipmentId={eq.id} groupId={eq.group_id} linksRequest={type?.kind === "MATERIAL_REQUEST"}
               onFileFailure={!isFailure(type) && failureType ? () => chooseType(failureType.id) : undefined} />
           )}
 

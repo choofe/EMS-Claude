@@ -122,6 +122,7 @@ export interface PartLine { part_id: number | null; name: string; unit_id: numbe
 export interface PartLineIn { part_id: number | null; other_name: string | null; unit_id: number; quantity: string; note: string | null }
 export interface DraftPartLine { part_id: number | null; other_name: string | null; unit_id: number | null; quantity: string | null; note: string | null }
 export interface DraftPayload {
+  source_report_id?: number | null;
   part_lines?: DraftPartLine[];
   needs_followup?: boolean;
   ended_at?: string | null;
@@ -146,6 +147,7 @@ export interface DraftPayload {
 }
 export interface Draft { id: number; payload: DraftPayload; version: number; created_at: string; updated_at: string }
 export interface ReportCreateBody {
+  source_report_id?: number;
   part_lines?: PartLineIn[];
   needs_followup?: boolean;
   ended_at?: string | null;
@@ -285,7 +287,12 @@ export interface ReportListItem {
 }
 export interface ReportListPage { items: ReportListItem[]; next_cursor: string | null; other_group_reports_may_exist: boolean }
 export interface ReportParticipant { user_id: number; full_name: string; minutes: number; is_me: boolean }
+/** A material request made from the report on screen. `event_datetime` carries the day only. */
+export interface LinkedRequest { id: number; report_number: string; followup_done: boolean; creator: { id: number; full_name: string }; event_datetime: string; part_lines: PartLine[] }
 export interface ReportDetail extends ReportListItem {
+  source?: { id: number; report_number: string } | null;
+  requests?: LinkedRequest[];
+  can_request?: boolean;
   part_lines?: PartLine[] | null;
   failure?: { role: "OPEN" | "SESSION" | "RESTORE" | "INSTANT"; causes: EpisodeChip[]; actions: EpisodeChip[] } | null;
   can_mark_followup?: boolean;

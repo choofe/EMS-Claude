@@ -11,6 +11,8 @@ import { CopyReportButton } from "./CopyReportButton";
 import { TypeChip } from "./TypeChip";
 import { FollowupSection } from "./FollowupSection";
 import { PartLinesList } from "./PartLinesList";
+import { LinkedReports } from "./LinkedReports";
+import { sourceRequestPath } from "../report/useStopPrefill";
 import type { ReportDetail } from "../../api/types";
 import { GeneralChip } from "./ReportsListPage";
 
@@ -39,7 +41,10 @@ export function ReportDetailPage() {
 
   return (
     <>
-      <PageHeader title={`گزارش ${r.report_number}`} actions={<><CopyReportButton key={r.id} report={r} />{back}</>} />
+      <PageHeader title={`گزارش ${r.report_number}`} actions={<>
+        {r.can_request && <Button variant="contained" size="small" component={RouterLink} to={sourceRequestPath(r.id)}>درخواست قطعه</Button>}
+        <CopyReportButton key={r.id} report={r} />{back}
+      </>} />
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mb: 1 }}>
           {r.is_general && <GeneralChip />}
@@ -56,6 +61,7 @@ export function ReportDetailPage() {
         <Typography variant="subtitle2" gutterBottom>شرح</Typography>
         <Typography sx={{ whiteSpace: "pre-wrap" }}>{r.description}</Typography>
         <PartLinesList report={r} />
+        <LinkedReports report={r} />
         <FollowupSection key={r.id} report={r} onChange={setMarked} />
         {(r.participants.length > 0 || r.participants_complete) && (
           <>

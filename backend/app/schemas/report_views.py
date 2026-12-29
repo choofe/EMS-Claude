@@ -92,6 +92,9 @@ class ReportRef(BaseModel):
 
 class LinkedRequestOut(ReportRef):
     followup_done: bool
+    creator: PersonRef
+    event_datetime: datetime  # the DAY only (08:00 Asia/Tehran), for every viewer: the screens show no more than that
+    part_lines: list[PartLineOut] = []
 
 
 class ReportDetail(ReportListItem):

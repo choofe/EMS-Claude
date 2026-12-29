@@ -56,7 +56,12 @@ async def test_a_request_from_stop_work_takes_its_equipment_and_stop_and_links_b
     assert (made["source_report_id"], made["equipment_id"], made["group_id"]) == (opened["id"], world.e1.id, world.elv.id)
     assert (made["episode_id"], made["episode_role"], made["followup_requested"]) == (opened["episode_id"], "REQUEST", True)
     seen = await detail(api, opened)
-    assert seen["requests"] == [{"id": made["id"], "report_number": made["report_number"], "followup_done": False}]
+    [linked] = seen["requests"]
+    assert (linked["id"], linked["report_number"], linked["followup_done"]) == (made["id"], made["report_number"], False)
+    assert linked["creator"] == (await detail(api, made))["creator"]
+    assert linked["event_datetime"][11:16] == "04:30"  # the day only: 08:00 Asia/Tehran
+    assert [line["quantity"] for line in linked["part_lines"]] == [line["quantity"] for line in (await detail(api, made))["part_lines"]]
+    assert linked["part_lines"]
     back = await detail(api, made)
     assert back["source"] == {"id": opened["id"], "report_number": opened["report_number"]}
     assert back["can_request"] is False  # a request is never a source
@@ -188,3 +193,15 @@ async def test_a_request_from_a_moved_topic_does_not_join_the_new_groups_stop(ap
     r = await from_source(api, db, world, source)
     assert r.status_code == 201, r.text
     assert (r.json()["episode_id"], r.json()["episode_role"]) == (None, None)
+
+
+async def test_a_direct_request_on_moved_equipment_does_not_join_the_old_groups_stop(api, db, world, kinds):
+    opened = await work_stop(api, world, kinds)
+    (await db.get(m.Equipment, world.e1.id)).group_id = world.door.id
+    await db.commit()
+    named = await request(api, db, world, "omid", expected_episode_id=opened["episode_id"])
+    assert named.status_code == 409, named.text  # and the other group's stop is not named either
+    assert named.json()["detail"] == {"code": "failure_state_changed", "open_episode_id": None}
+    plain = await request(api, db, world, "omid")
+    assert plain.status_code == 201, plain.text
+    assert (plain.json()["episode_id"], plain.json()["episode_role"]) == (None, None)

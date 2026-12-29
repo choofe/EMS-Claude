@@ -187,3 +187,73 @@ describe("part lines in the form", () => {
     ] });
   });
 });
+
+describe("a request made from a report", () => {
+  const ali = makeUser({ id: 2, username: "ali", full_name: "علی رضایی", role_code: "USER", role_label_fa: "کاربر", group_ids: [1] });
+  const source = {
+    id: 50, report_number: "05-ELV-007", can_request: true, equipment: { id: 9, code: "ELV-001" }, group: { id: 1, code: "ELV", name: "آسانسور" },
+  };
+  const routes = (over: Record<string, unknown> = {}) => mockFetch({
+    "POST /auth/refresh": () => json(200, tokenBody(ali)),
+    "GET /reports/entry-config": () => json(200, cfg),
+    "GET /report-types": () => json(200, [failure, request]),
+    "GET /reports/drafts": () => json(200, []),
+    "GET /reports/equipment-quick-pick": () => json(200, { recent: [], frequent: [] }),
+    "GET /reports/50": () => json(200, { ...source, ...over }),
+    "GET /parts": () => json(200, []),
+    "GET /units": () => json(200, [{ id: 4, name: "عدد", is_active: true, usage_count: null }]),
+    "POST /reports/drafts": () => json(201, { id: 1, version: 1, payload: {}, created_at: ts, updated_at: ts }),
+    "POST /reports": () => json(201, { report_number: "05-ELV-008", created_at: ts }),
+  });
+
+  it("locks equipment and group to the source and sends only the link", async () => {
+    const fetch = routes();
+    renderApp("/reports/new?source=50");
+    expect(await screen.findByRole("link", { name: "05-ELV-007" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /^تجهیز|^گروه/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "تغییر نوع" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "افزودن قطعه" }));
+    await userEvent.type(screen.getByLabelText("قطعه ۱"), "سیم");
+    await userEvent.type(screen.getByLabelText("مقدار ۱"), "2");
+    await userEvent.click(screen.getByRole("combobox", { name: "واحد ۱" }));
+    await userEvent.click(screen.getByRole("option", { name: "عدد" }));
+    await userEvent.type(screen.getByLabelText("شرح گزارش"), "لازم است");
+    await userEvent.click(screen.getByRole("button", { name: "ثبت گزارش" }));
+    await waitFor(() => expect(fetch.count("POST /reports")).toBe(1));
+    for (const path of ["/reports/drafts", "/reports"]) {
+      const body = fetch.calls.find((c) => c.method === "POST" && c.path === path)!.body as Record<string, unknown>;
+      expect((body.payload ?? body) as object).toMatchObject({ source_report_id: 50 });
+    }
+    const sent = fetch.calls.find((c) => c.method === "POST" && c.path === "/reports")!.body;
+    expect(sent).not.toHaveProperty("group_id");
+    expect(sent).not.toHaveProperty("equipment_id");
+  });
+
+  it("resumes a draft made from a report with its link", async () => {
+    const draft = { id: 1, version: 1, created_at: ts, updated_at: ts, payload: { report_type_id: 3, group_id: 1, source_report_id: 50, description: "لازم است" } };
+    mockFetch({
+      "POST /auth/refresh": () => json(200, tokenBody(ali)), "GET /reports/entry-config": () => json(200, cfg), "GET /report-types": () => json(200, [failure, request]),
+      "GET /reports/drafts": () => json(200, [draft]), "GET /reports/equipment-quick-pick": () => json(200, { recent: [], frequent: [] }),
+      "GET /reports/50": () => json(200, source), "GET /parts": () => json(200, []), "GET /units": () => json(200, []),
+    });
+    renderApp("/reports/new");
+    expect(await screen.findByRole("link", { name: "05-ELV-007" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /^گروه/ })).not.toBeInTheDocument();
+  });
+
+  it("says so when the report takes no request", async () => {
+    routes({ can_request: false });
+    renderApp("/reports/new?source=50");
+    expect(await screen.findByText("از این گزارش الان نمی‌توان درخواست قطعه ساخت.")).toBeInTheDocument();
+  });
+
+  it("keeps the link through a draft and never sends a contradicting field", () => {
+    const link = { id: 50, number: null, equipmentCode: null, groupName: null };
+    const s = at({ source: link, parts: [row()] });
+    expect(fromDraftPayload(toDraftPayload(s), { equipment: null, names: {}, source: link }).source).toEqual(link);
+    const body = buildCreateBody({ ...s, expectedEpisodeId: 70 }, request, null);
+    expect(body.source_report_id).toBe(50);
+    expect(body).not.toHaveProperty("expected_episode_id");
+    expect(buildCreateBody(s, monitoring, null)).not.toHaveProperty("source_report_id");
+  });
+});
