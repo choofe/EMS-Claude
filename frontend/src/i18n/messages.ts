@@ -4,6 +4,7 @@ import { toPersianDigits } from "../lib/dates";
 /** Persian texts for the stable error codes the backend returns (docs/management-api.md, docs/auth.md). */
 const MESSAGES: Record<string, string> = {
   network_error: "ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.",
+  storage_unavailable: "ذخیره‌سازی مرورگر در دسترس نیست. آن را در تنظیمات مرورگر مجاز کنید.",
   invalid_credentials: "نام کاربری یا رمز عبور نادرست است.",
   login_disabled: "ورود این حساب غیرفعال شده است. با مدیر سیستم تماس بگیرید.",
   not_authenticated: "نشست شما پایان یافته است. دوباره وارد شوید.",

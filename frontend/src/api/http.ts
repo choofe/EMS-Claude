@@ -5,7 +5,7 @@
  *  - refresh is SINGLE-FLIGHT inside the tab (one shared promise) and across tabs (Web Locks): the server treats a
  *    second use of the same refresh token as theft and ends the session.
  */
-import { checkSession, claimRenewed, sessionChange } from "../lib/tabSession";
+import { announceOwner, checkSession, claimRenewed, cookieOwner, sessionChange, signingOut, storageWorks } from "../lib/tabSession";
 import type { TokenResponse } from "./types";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -73,9 +73,46 @@ async function rawFetch(path: string, init: RequestInit, timeoutMs: number = REQ
 
 const sessionChanged = () => new ApiError(0, "session_changed");
 
+const webLocks = () => (typeof navigator !== "undefined" ? navigator.locks : undefined);
+
+/** Every call that sets or clears the refresh cookie. */
+const COOKIE_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/change-password"];
+
+/**
+ * One cookie call at a time across all tabs (Web Locks), and the owner record is written while the lock is held, so it
+ * follows the order in which the cookie itself changed.
+ * Without Web Locks (plain HTTP) a renewal or password change that lands after another tab's sign-in would hand the browser back to the
+ * old account: then everybody is signed out.
+ */
+function cookieExchange(path: string, send: () => Promise<Response>): Promise<Response> {
+  const run = async () => {
+    if (path !== "/auth/logout" && !storageWorks()) throw new ApiError(0, "storage_unavailable");
+    const before = cookieOwner();
+    const res = await send();
+    if (!res.ok) return res;
+    if (path === "/auth/logout") announceOwner(0);
+    else if (!signingOut()) {
+      const userId = ((await res.clone().json()) as TokenResponse).user.id;
+      const now = cookieOwner();
+      if (path !== "/auth/login" && !webLocks() && now !== before && now !== userId) {
+        announceOwner(0);
+        await rawFetch("/auth/logout", { method: "POST", headers: CSRF_HEADERS }).catch(() => undefined);
+        checkSession();
+        throw sessionChanged();
+      }
+      announceOwner(userId);
+    }
+    return res;
+  };
+  const locks = webLocks();
+  return locks ? (locks.request("ems-refresh", run) as unknown as Promise<Response>) : run();
+}
+
 async function doRefresh(): Promise<TokenResponse> {
-  if (checkSession()) throw sessionChanged(); // do not rotate another account's cookie
-  const res = await rawFetch("/auth/refresh", { method: "POST", headers: CSRF_HEADERS });
+  const res = await cookieExchange("/auth/refresh", () => {
+    if (checkSession(signingOut())) throw sessionChanged(); // do not rotate another account's cookie
+    return rawFetch("/auth/refresh", { method: "POST", headers: CSRF_HEADERS });
+  });
   if (!res.ok) throw await toApiError(res);
   const body = (await res.json()) as TokenResponse;
   if (!claimRenewed(body.user.id)) throw sessionChanged();
@@ -85,12 +122,10 @@ async function doRefresh(): Promise<TokenResponse> {
 
 let refreshInFlight: Promise<TokenResponse> | null = null;
 
-/** Single-flight refresh. Across tabs, Web Locks serialise it so the second tab uses the already-rotated cookie. */
+/** Single-flight refresh. Across tabs, cookieExchange serialises it so the second tab uses the already-rotated cookie. */
 export function refreshSession(): Promise<TokenResponse> {
   if (!refreshInFlight) {
-    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-    const run = locks ? locks.request("ems-refresh", doRefresh) : doRefresh();
-    refreshInFlight = Promise.resolve(run).finally(() => {
+    refreshInFlight = doRefresh().finally(() => {
       refreshInFlight = null;
     });
   }
@@ -112,6 +147,8 @@ export interface RequestOptions {
   csrf?: boolean;
   /** lets the caller cancel the request (best-effort clean-ups that must not outlive a deadline). */
   signal?: AbortSignal;
+  /** this call is part of signing out: it stays allowed while the sign-out runs. */
+  signOut?: boolean;
 }
 
 function withQuery(path: string, query?: Query): string {
@@ -131,10 +168,10 @@ async function isWrongPassword(res: Response): Promise<boolean> {
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, form, blob = false, query, auth = true, csrf = false } = opts;
+  const { method = "GET", body, form, blob = false, query, auth = true, csrf = false, signOut = false } = opts;
   const send = () => {
     // every call made with this tab's identity (token or cookie); sign-in itself is neither
-    if ((auth || csrf) && checkSession()) throw sessionChanged();
+    if ((auth || csrf) && checkSession(signOut)) throw sessionChanged();
     return rawFetch(withQuery(path, query), {
       method,
       headers: {
@@ -146,7 +183,8 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     }, form || blob ? TRANSFER_TIMEOUT_MS : REQUEST_TIMEOUT_MS, opts.signal);
   };
 
-  let res = await send();
+  const call = () => (COOKIE_PATHS.includes(path) ? cookieExchange(path, send) : send());
+  let res = await call();
   // A 401 `invalid_credentials` on an authenticated call (change-password with a wrong CURRENT password) is a verdict
   // on the typed password, not on the token: no refresh, no resend (a resend would count a second failed attempt
   // toward the lockout) and above all no sign-out.
@@ -159,7 +197,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       onSessionExpired?.();
       throw await toApiError(res);
     }
-    res = await send();
+    res = await call();
     if (res.status === 401) {
       accessToken = null;
       onSessionExpired?.();

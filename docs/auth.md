@@ -134,15 +134,22 @@ change it at next login and all their sessions are ended. See `docs/frontend.md`
 
 ## Another account in the same browser
 
-The refresh cookie is shared by all tabs, so a tab left open by one person could act as the next one after its next
-token renewal. The web app (`lib/tabSession.ts`) keeps only the signed-in user id in `localStorage`
-(`ems.sessionUser`, `0` after sign-out):
+The refresh cookie is shared by all tabs, so a tab left open by one person could act as the next one. The web app
+(`lib/tabSession.ts`, `api/http.ts`) keeps only the id of the cookie's owner in `localStorage` (`ems.sessionUser`,
+`0` after sign-out):
 
-- it is compared on `storage`, focus and visibility events and before every authenticated or cookie request;
-- a renewed token of another user is discarded and the failed request is not repeated;
+- login, refresh, password change and logout run one at a time across tabs (Web Locks), and the record is written
+  while the lock is held, so it follows the cookie;
+- without Web Locks (plain HTTP), a refresh or password change that lands after another tab changed the record signs
+  everybody out;
+- the record is compared on `storage`, focus and visibility events and before every authenticated or cookie request; a
+  renewed token of another user is discarded and the failed request is not repeated;
 - a tab that no longer matches is replaced by a message with one button back to the start page. It sends no request
-  (drafts included) and writes no local report copy.
+  (drafts included) and writes no local report copy;
+- a tab that is signing out stays bound to its account: only its draft clean-up and its logout may be sent, and another
+  sign-in stops them;
+- if `localStorage` cannot be written or read, the app is blocked with an explanation, and no session is opened.
 
-This is a client-side rule for shared devices, not an authorization control. Until another person signs in, anyone at
-an open tab still acts as its owner.
-
+Limits: this is a client-side rule for shared devices, not an authorization control. It stops new requests; a request
+already on its way still completes under the account that sent it. Until another person signs in, anyone at an open tab
+acts as its owner.
