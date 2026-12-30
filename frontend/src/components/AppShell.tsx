@@ -95,7 +95,8 @@ export function AppShell() {
           {!desktop && (
             <IconButton color="inherit" edge="start" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="منو"><MenuIcon /></IconButton>
           )}
-          <Typography variant="h6" component="div" sx={{ flexGrow: 1, fontSize: { xs: 16, md: 20 } }}>سامانه گزارش‌دهی نگهداری تجهیزات</Typography>
+          <Typography variant="h6" component="div" noWrap sx={{ flexGrow: 1, fontSize: { xs: 16, md: 20 } }}>سامانه گزارش‌دهی نگهداری تجهیزات</Typography>
+          <Typography data-testid="current-user" noWrap sx={{ fontWeight: 700, fontSize: { xs: 15, md: 18 }, maxWidth: { xs: 140, md: 320 }, ms: 1 }}>{user?.full_name}</Typography>
           <IconButton color="inherit" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="حساب کاربری"><AccountIcon /></IconButton>
           <Menu anchorEl={menuEl} open={!!menuEl} onClose={() => setMenuEl(null)}>
             <MenuItem disabled sx={{ opacity: "1 !important", display: "block" }}>

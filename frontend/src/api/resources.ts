@@ -5,7 +5,7 @@ import type {
 export const authApi = {
   login: (username: string, password: string) =>
     request<TokenResponse>("/auth/login", { method: "POST", body: { username, password }, auth: false }),
-  logout: () => request<void>("/auth/logout", { method: "POST", csrf: true, auth: false }),
+  logout: () => request<void>("/auth/logout", { method: "POST", csrf: true, auth: false, signOut: true }),
   changePassword: (current_password: string, new_password: string) =>
     request<TokenResponse>("/auth/change-password", { method: "POST", body: { current_password, new_password } }),
 };
@@ -179,11 +179,11 @@ export const reportsApi = {
   quickPick: () => request<QuickPick>("/reports/equipment-quick-pick"),
   heartbeat: () => request<{ ok: boolean; server_time: string }>("/reports/heartbeat", { method: "POST" }),
   create: (body: ReportCreateBody) => request<ReportCreated>("/reports", { method: "POST", body }),
-  drafts: (signal?: AbortSignal) => request<Draft[]>("/reports/drafts", { signal }),
+  drafts: (signal?: AbortSignal, signOut?: boolean) => request<Draft[]>("/reports/drafts", { signal, signOut }),
   createDraft: (payload: DraftPayload) => request<Draft>("/reports/drafts", { method: "POST", body: { payload } }),
   updateDraft: (id: number, payload: DraftPayload, version: number) =>
     request<Draft>(`/reports/drafts/${id}`, { method: "PUT", body: { payload, version } }),
-  deleteDraft: (id: number, signal?: AbortSignal) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal }),
+  deleteDraft: (id: number, signal?: AbortSignal, signOut?: boolean) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal, signOut }),
 };
 
 /** The most the server returns for the stopped list; a page that reaches it must say so (it has no continuation). */

@@ -8,6 +8,7 @@
  * every other user's copy is removed the moment a different user signs in (shared computers).
  * A second slot holds the version that was just replaced by a restore/choice, so «واگرد» can bring it back.
  */
+import { mayWriteFor } from "./tabSession";
 import { emptyState, newRowKey, type FormState } from "../pages/report/reportForm";
 
 const MAIN = "ems.reportForm.";
@@ -27,6 +28,7 @@ function store(): Storage | null {
 }
 
 function write(key: string, snap: LocalSnapshot) {
+  if (!mayWriteFor(snap.userId)) return; // a tab left behind by another sign-in must not bring its copy back
   try { store()?.setItem(key, JSON.stringify(snap)); } catch { /* quota / private mode: the server draft remains the safety net */ }
 }
 

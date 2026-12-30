@@ -229,12 +229,12 @@ describe("report detail", () => {
     mockFetch({ ...routes(), "GET /reports/1": () => json(200, detail()), "GET /reports": () => json(200, page([])) });
     renderApp("/reports/1");
     expect(await screen.findByRole("heading", { name: "گزارش 05-ELV-001" })).toBeInTheDocument();
-    expect(screen.queryByText(/مدیر سامانه/)).not.toBeInTheDocument();                           // collapsed by default
+    expect(within(screen.getByRole("main")).queryByText(/مدیر سامانه/)).not.toBeInTheDocument();                           // collapsed by default
     await userEvent.click(screen.getByRole("button", { name: "دیدن ساعت کاری من" }));
     expect(screen.getByText("فقط ردیف مربوط به خودتان نمایش داده می‌شود.")).toBeInTheDocument();
     expect(screen.getByText(/مدیر سامانه \(شما\)/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "پنهان کردن ساعات کاری" }));
-    expect(screen.queryByText(/مدیر سامانه/)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("main")).queryByText(/مدیر سامانه/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ELV-001" })).toHaveAttribute("href", "/equipment/10");
     expect(screen.queryByText("عمومی (بدون تجهیز)")).not.toBeInTheDocument();
   });
