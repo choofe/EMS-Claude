@@ -141,6 +141,19 @@ The refresh cookie is shared by all tabs, so a tab left open by one person could
 - login, refresh, password change and logout run one at a time across tabs (Web Locks). The record (and a renewed
   token) is committed while the lock is held, so it follows the cookie. No call goes around the lock;
 - without Web Locks or outside a secure context the app is blocked with an explanation: no session is opened;
+- after a sign-out only an explicit sign-in opens a session again: a renewal or password change that was queued or on
+  its way is refused or discarded, and a page load does not renew;
+- a successful login, refresh or password-change answer must carry a token and a user id; otherwise the record is set
+  to signed out;
+- a request whose tab changed accounts while it was on its way is neither renewed nor repeated;
+
+| Tab state | Cookie calls it may make |
+|---|---|
+| anonymous | login; refresh (not after a sign-out) |
+| signed in | refresh, password change, logout |
+| signing out | refresh (for its own clean-up), logout |
+| replaced by a notice | none from the page |
+
 - the record is compared on `storage`, focus and visibility events and before every authenticated or cookie request; a
   renewed token of another user is discarded and the failed request is not repeated;
 - a tab that no longer matches is replaced by a message with one button back to the start page. It sends no request

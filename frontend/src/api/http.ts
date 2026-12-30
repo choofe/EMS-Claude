@@ -5,7 +5,7 @@
  *  - refresh is SINGLE-FLIGHT inside the tab (one shared promise) and across tabs (Web Locks): the server treats a
  *    second use of the same refresh token as theft and ends the session.
  */
-import { announceOwner, checkSession, claimRenewed, cookieLocks, markChanged, sessionChange, signingOut, storageWorks } from "../lib/tabSession";
+import { announceOwner, checkSession, claimRenewed, cookieLocks, cookieOwner, markChanged, sessionChange, signingOut, storageWorks, tabGeneration } from "../lib/tabSession";
 import type { TokenResponse } from "./types";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -81,6 +81,23 @@ function withDeadline<T>(work: Promise<T>): Promise<T> {
   });
 }
 
+/** A 2xx answer is trusted only if it names a token and its owner; TypeScript does not check that at run time. */
+function isSession(body: unknown): body is TokenResponse {
+  const b = body as { access_token?: unknown; user?: { id?: unknown } | null } | null;
+  const id = b?.user?.id;
+  return typeof b?.access_token === "string" && b.access_token !== "" && typeof id === "number" && Number.isInteger(id) && id > 0;
+}
+
+/**
+ * After a sign-out only an explicit sign-in opens a session again. Without this, a renewal that was on its way (or
+ * queued for the lock) would overwrite the signed-out record of another tab.
+ */
+function refuseAfterSignOut(path: string) {
+  if (path === "/auth/login" || signingOut() || cookieOwner() !== 0) return;
+  checkSession(); // a tab that had an account shows the notice
+  throw sessionChanged();
+}
+
 /** Every call that sets or clears the refresh cookie. */
 const COOKIE_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/change-password"];
 
@@ -92,7 +109,14 @@ function cookieExchange(path: string, send: () => Promise<Response>, commit?: (b
   const locks = cookieLocks();
   if (!locks) return Promise.reject(new ApiError(0, "unsupported_browser"));
   const run = async () => {
-    if (path !== "/auth/logout" && !storageWorks()) throw new ApiError(0, "storage_unavailable");
+    if (path !== "/auth/logout") {
+      if (!storageWorks()) {
+        markChanged("no_storage");
+        throw new ApiError(0, "storage_unavailable");
+      }
+      if (path === "/auth/login" && signingOut()) throw sessionChanged();
+      refuseAfterSignOut(path);
+    }
     const res = await send();
     if (!res.ok) return res;
     if (path === "/auth/logout") {
@@ -101,11 +125,14 @@ function cookieExchange(path: string, send: () => Promise<Response>, commit?: (b
     }
     let body: TokenResponse;
     try {
-      body = (await withDeadline(res.clone().json())) as TokenResponse;
+      const parsed: unknown = await withDeadline(res.clone().json());
+      if (!isSession(parsed)) throw new ApiError(0, "invalid_response");
+      body = parsed;
     } catch (error) {
       announceOwner(0); // the cookie has changed but its owner is unknown
       throw error;
     }
+    refuseAfterSignOut(path); // signed out while the call was on its way
     if (!signingOut() && !announceOwner(body.user.id)) {
       markChanged("no_storage");
       throw new ApiError(0, "storage_unavailable");
@@ -198,11 +225,17 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   };
 
   const call = () => (COOKIE_PATHS.includes(path) ? cookieExchange(path, send) : send());
+  const generation = tabGeneration();
+  // an answer that arrives after the tab changed hands is neither renewed nor repeated, and touches nothing
+  const sameAccount = () => {
+    if (auth && generation !== tabGeneration()) throw sessionChanged();
+  };
   let res = await call();
   // A 401 `invalid_credentials` on an authenticated call (change-password with a wrong CURRENT password) is a verdict
   // on the typed password, not on the token: no refresh, no resend (a resend would count a second failed attempt
   // toward the lockout) and above all no sign-out.
   if (res.status === 401 && auth && !(await isWrongPassword(res))) {
+    sameAccount();
     try {
       await refreshSession();
     } catch {
@@ -211,8 +244,10 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       onSessionExpired?.();
       throw await toApiError(res);
     }
+    sameAccount();
     res = await call();
     if (res.status === 401) {
+      sameAccount();
       accessToken = null;
       onSessionExpired?.();
     }

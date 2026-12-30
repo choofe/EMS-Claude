@@ -8,6 +8,7 @@ const KEY = "ems.sessionUser"; // id of the account that owns the browser's cook
 
 let tabUser: number | null = null;
 let changed: SessionChange | null = null; // one-way: only a page load clears it
+let generation = 0; // counts the times this tab let go of an account
 let leaving = false; // this tab is signing out: it stays bound to its account until that is over
 const listeners = new Set<(c: SessionChange) => void>();
 
@@ -48,8 +49,13 @@ export function announceOwner(userId: number): boolean {
   }
 }
 
-export const bindTab = (userId: number) => { tabUser = userId; };
-export const releaseTab = () => { tabUser = null; leaving = false; };
+export const bindTab = (userId: number) => {
+  if (tabUser !== null && tabUser !== userId) generation += 1;
+  tabUser = userId;
+};
+export const releaseTab = () => { generation += 1; tabUser = null; leaving = false; };
+/** A request remembers this: if it has changed, the request must not be renewed or repeated. */
+export const tabGeneration = () => generation;
 export const sessionChange = () => changed;
 export const signingOut = () => leaving;
 

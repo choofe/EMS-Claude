@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../test/utils";
 import { getAccessToken, refreshSession, request, setAccessToken } from "../api/http";
 import { authApi } from "../api/resources";
-import { bindTab, resetTabSession, sessionChange } from "../lib/tabSession";
+import { beginSignOut, bindTab, releaseTab, resetTabSession, sessionChange } from "../lib/tabSession";
 
 beforeEach(() => resetClientState());
 afterEach(() => { resetClientState(); vi.restoreAllMocks(); });
@@ -102,7 +102,83 @@ describe.each([
   });
 });
 
+describe("a successful answer that does not name a session", () => {
+  it.each([
+    ["no user", { access_token: "t" }],
+    ["no user id", { access_token: "t", user: {} }],
+    ["a user id of the wrong type", { access_token: "t", user: { id: "8" } }],
+    ["no token", { user: sara }],
+  ])("%s: the old owner record is dropped", async (_, body) => {
+    mockFetch({ "POST /auth/login": () => json(200, body) });
+    localStorage.setItem(KEY, String(ali.id));
+    expect(await code(authApi.login("sara", "pw"))).toBe("invalid_response");
+    expect(localStorage.getItem(KEY)).toBe("0");
+  });
+});
+
+describe("sign-out against calls that are already on their way", () => {
+  it("no sign-in can start while this tab is signing out", async () => {
+    const m = mockFetch({});
+    bindTab(ali.id);
+    beginSignOut();
+    expect(await code(authApi.login("sara", "pw"))).toBe("session_changed");
+    expect(m.calls.length).toBe(0);
+  });
+
+  it.each([
+    ["a tab with an account", true],
+    ["a page that is just loading", false],
+  ])("a renewal of %s does not overwrite another tab's sign-out", async (_, bound) => {
+    const renewal = deferred();
+    mockFetch({ "POST /auth/refresh": () => renewal.promise });
+    localStorage.setItem(KEY, String(ali.id));
+    if (bound) bindTab(ali.id);
+    const first = code(refreshSession());
+    await tick();
+    localStorage.setItem(KEY, "0"); // the other tab starts signing out; it does not take the lock for this
+    renewal.release(json(200, tokenBody(ali)));
+    expect(await first).toBe("session_changed");
+    expect(localStorage.getItem(KEY)).toBe("0");
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it("a renewal asked for after a sign-out is not sent; an explicit sign-in opens a session again", async () => {
+    const m = mockFetch({ "POST /auth/login": () => json(200, tokenBody(sara)) });
+    localStorage.setItem(KEY, "0");
+    expect(await code(refreshSession())).toBe("session_changed");
+    expect(m.calls.length).toBe(0);
+    await authApi.login("sara", "pw");
+    expect(localStorage.getItem(KEY)).toBe(String(sara.id));
+  });
+});
+
+describe("a late 401 after the same tab changed hands", () => {
+  it("is not renewed or repeated, and leaves the new session alone", async () => {
+    const late = deferred();
+    const m = mockFetch({ "POST /reports/drafts": () => late.promise });
+    bindTab(ali.id);
+    setAccessToken("tok-ali");
+    const first = code(request("/reports/drafts", { method: "POST", body: { description: "of ali" } }));
+    releaseTab(); // ali signs out here
+    bindTab(sara.id); // and sara signs in, without a page load
+    setAccessToken("tok-sara");
+    late.release(json(401, { detail: "not_authenticated" }));
+    expect(await first).toBe("session_changed");
+    expect(m.count("POST /reports/drafts")).toBe(1);
+    expect(m.count("POST /auth/refresh")).toBe(0);
+    expect(getAccessToken()).toBe("tok-sara");
+  });
+});
+
 describe("storage that cannot be used", () => {
+  it("fails after sign-in: the next cookie call blocks the whole tab", async () => {
+    mockFetch({});
+    bindTab(ali.id);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+    expect(await code(refreshSession())).toBe("storage_unavailable");
+    expect(sessionChange()).toBe("no_storage");
+  });
+
   const app = { "POST /auth/refresh": () => json(200, tokenBody(ali)), "GET /dashboard/summary": () => json(200, summary) };
 
   it("cannot be written: no session is opened", async () => {
