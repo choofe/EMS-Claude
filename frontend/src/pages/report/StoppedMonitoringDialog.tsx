@@ -9,6 +9,7 @@ export function StoppedMonitoringDialog({ onBack, onContinue }: { onBack: () => 
       <DialogTitle>تجهیز متوقف است</DialogTitle>
       <DialogContent>
         <Alert severity="error">این گزارش پایش روی تجهیز متوقف ثبت می‌شود. فقط اگر از رفع خرابی پیش از پایش مطمئنید، یا پایش شما کار تعمیراتی نیست، ادامه دهید.</Alert>
+        <Typography variant="body2" sx={{ my: 1 }}>ساعت کار این پایش در ساعت کاری توقف حساب نمی‌شود، ولی در ساعت پایش ثبت می‌شود.</Typography>
         {more && (
           <Typography variant="body2" component="ul" sx={{ paddingInlineStart: 2.5 }}>
             <li>روی تجهیز متوقف، فقط بازدید ظاهری یا تست بدون کار واقعی «پایش» است.</li>

@@ -294,7 +294,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     # A built-in kind never changes, so peeking at it before the locks is safe: it only picks the equipment lock mode.
     kind = (await db.execute(select(ReportType.kind).where(ReportType.id == body.report_type_id))).scalar_one_or_none()
     # A material request is dated by the SERVER (Supervisor, 2026-12-26): whatever times the client sends are ignored.
-    if kind == "MATERIAL_REQUEST":
+    if kind in report_links.SERVER_DATED_KINDS:
         event, sent_end, date_only = now, None, False
     else:
         event, sent_end, date_only = body.event_datetime.astimezone(timezone.utc), body.ended_at, body.time_unknown

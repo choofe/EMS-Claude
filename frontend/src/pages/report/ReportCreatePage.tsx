@@ -29,7 +29,7 @@ import { sourceOf, useSourcePrefill, useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
   endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
-  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, partRows, partsMode, canAttach, isUntouched, namedRow, requestHasContent,
+  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, isServerDated, partRows, partsMode, canAttach, isUntouched, namedRow, requestHasContent,
 } from "./reportForm";
 
 const SAVE_WAIT_MS = 8000; // how long a submit waits for an in-flight save before going ahead
@@ -637,7 +637,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
           {isMonitoring(type) && (
             <FormControlLabel control={<Checkbox checked={form.timeUnknown} onChange={(e) => patch({ timeUnknown: e.target.checked })} />} label="ساعت نامشخص (فقط تاریخ)" />
           )}
-          {isRequest(type) ? <Typography variant="body2" color="text.secondary">تاریخ درخواست، همان زمان ثبت آن است.</Typography> : <DateTimeField dateText={form.dateText} timeText={form.timeText} error={issueOf("datetime")} onChange={(v) => patch(v)} dateOnly={timeUnknown(type, form)}
+          {isServerDated(type) ? <Typography variant="body2" color="text.secondary">تاریخ و ساعت گزارش، همان زمان ثبت آن است.</Typography> : <DateTimeField dateText={form.dateText} timeText={form.timeText} error={issueOf("datetime")} onChange={(v) => patch(v)} dateOnly={timeUnknown(type, form)}
             hint={isFailure(type) ? (isNotice(type, form) ? "زمان توقف تجهیز" : role === "OPEN" ? "شروع همین کار" : "شروع همین کار، نه شروع خرابی") : undefined}
             labels={isNotice(type, form) ? { group: "زمان شروع توقف", date: "تاریخ شروع توقف (شمسی)", time: "ساعت شروع توقف" } : undefined} />}
           {asksStop(type, form) && <StopStartField form={form} error={issueOf("stop")} onChange={(stop) => patch({ stop })} />}
