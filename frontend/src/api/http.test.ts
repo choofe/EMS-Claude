@@ -161,7 +161,7 @@ describe("token storage", () => {
     expect(getAccessToken()).toBe("tok-boss");
     setAccessToken("set-after-login");
     expect(getAccessToken()).toBe("set-after-login");
-    expect(localStorage.length).toBe(0);
+    expect({ ...localStorage }).toEqual({ "ems.sessionUser": "1" }); // the owner's id, never a token
     expect(sessionStorage.length).toBe(0);
     expect(document.cookie).toBe("");
   });

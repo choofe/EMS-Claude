@@ -132,3 +132,42 @@ change it at next login and all their sessions are ended. See `docs/frontend.md`
 
 **Rollback (7c review, A-02).** `alembic downgrade d6b2a8c4e013 -> c5a1f7d3e902` drops `users.token_version`, and upgrading again restarts every version at 0, so an access token of version 0 that was refused before the rollback would be accepted again while it is still unexpired under the same `JWT_SECRET_KEY`. Procedure for a rollback or a downgrade/upgrade cycle: stop the application; downgrade; deploy the old code if needed; before 7c traffic resumes EITHER wait at least `ACCESS_TOKEN_EXPIRE_MINUTES` + `JWT_LEEWAY_SECONDS` after the last 7c instance stopped, OR change `JWT_SECRET_KEY` (all access tokens die; refresh tokens are unaffected). Refresh tokens live in the database and are not affected by the rollback.
 
+## Another account in the same browser
+
+The refresh cookie is shared by all tabs, so a tab left open by one person could act as the next one. The web app
+(`lib/tabSession.ts`, `api/http.ts`) keeps only the id of the cookie's owner in `localStorage` (`ems.sessionUser`,
+`0` after sign-out):
+
+- login, refresh, password change and logout run one at a time across tabs (Web Locks). The record (and a renewed
+  token) is committed while the lock is held, so it follows the cookie. No call goes around the lock;
+- without Web Locks or outside a secure context the app is blocked with an explanation: no session is opened;
+- after a sign-out only an explicit sign-in opens a session again: a renewal or password change that was queued or on
+  its way is refused or discarded, and a page load does not renew;
+- a successful login, refresh or password-change answer must carry a token and a user id; otherwise the record is set
+  to signed out;
+- a request whose tab changed accounts while it was on its way is neither renewed nor repeated;
+
+| Tab state | Cookie calls it may make |
+|---|---|
+| anonymous | login; refresh (not after a sign-out) |
+| signed in | refresh, password change, logout |
+| signing out | refresh (for its own clean-up), logout |
+| replaced by a notice | none from the page |
+
+- the record is compared on `storage`, focus and visibility events and before every authenticated or cookie request; a
+  renewed token of another user is discarded and the failed request is not repeated;
+- a tab that no longer matches is replaced by a message with one button back to the start page. It sends no request
+  (drafts included) and writes no local report copy;
+- a tab that is signing out stays bound to its account: only its draft clean-up and its logout may be sent, and another
+  sign-in stops them;
+- if `localStorage` cannot be written or read, the app is blocked with an explanation, and no session is opened.
+
+Limits: this is a client-side rule for shared devices, not an authorization control. It stops new requests; a request
+already on its way still completes under the account that sent it. Until another person signs in, anyone at an open tab
+acts as its owner.
+
+### Browser and connection requirements
+
+- HTTPS in production (`http://localhost` also counts as secure, for development). Opening a development server by a
+  LAN address over plain HTTP, for example from a phone, is blocked.
+- Chrome or Edge 69+, Firefox 96+, Safari 15.4+ (Web Locks), with site storage allowed.

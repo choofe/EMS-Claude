@@ -548,3 +548,15 @@ async def test_keys_are_per_author_and_a_failed_attempt_does_not_use_up_the_key(
 @pytest.mark.parametrize("key", ["short", "has space in it", "bad/char/key", "x" * 65])
 async def test_malformed_keys_are_rejected(api, world, rtype, key):
     assert (await api.post("/reports", "ali", json=body(world, rtype, client_request_id=key))).status_code == 422
+
+
+async def test_draft_keeps_the_failure_form_fields(api, world):
+    """redesign-form: stored as typed (creation validates them); unknown shapes are refused."""
+    fields = {"failure_outcome": "RESTORED", "expected_episode_id": 7, "ended_at": NOW().isoformat(), "time_unknown": False,
+              "failure_causes": [{"item_id": 1, "other_text": None}], "restore_actions": [{"item_id": None, "other_text": "روانکاری"}]}
+    d = await api.post("/reports/drafts", "ali", json={"payload": fields})
+    assert d.status_code == 201, d.text
+    stored = d.json()["payload"]
+    assert {k: stored[k] for k in fields if k != "ended_at"} == {k: v for k, v in fields.items() if k != "ended_at"}
+    bad = {"payload": {"failure_causes": [{"item_id": 1, "other_text": "x"}]}, "version": 1}
+    assert (await api.put(f"/reports/drafts/{d.json()['id']}", "ali", json=bad)).status_code == 422

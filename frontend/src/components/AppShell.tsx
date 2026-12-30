@@ -7,17 +7,18 @@ import DashboardIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import PeopleIcon from "@mui/icons-material/PeopleAltOutlined";
 import GroupsIcon from "@mui/icons-material/WorkspacesOutlined";
 import BuildIcon from "@mui/icons-material/PrecisionManufacturingOutlined";
-import LabelIcon from "@mui/icons-material/LabelOutlined";
+import TagListIcon from "@mui/icons-material/ChecklistOutlined";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import ImportIcon from "@mui/icons-material/UploadFileOutlined";
+import StoppedIcon from "@mui/icons-material/ReportProblemOutlined";
 import ListIcon from "@mui/icons-material/ListAltOutlined";
 import ReportIcon from "@mui/icons-material/EditNoteOutlined";
 import AccountIcon from "@mui/icons-material/AccountCircleOutlined";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
-import { canReport, canViewAdmin, isManagement } from "../lib/access";
+import { canReport, canViewAdmin, canViewLists, isManagement } from "../lib/access";
 import { loadLocal } from "../lib/localDraft";
 
 const DRAWER = 232;
@@ -44,10 +45,11 @@ export function AppShell() {
     ...(canViewAdmin(user) ? [{ to: "/users", label: "کاربران", icon: <PeopleIcon /> }] : []),
     { to: "/reports", label: "گزارش‌ها", icon: <ListIcon /> },
     ...(canReport(user) ? [{ to: "/reports/new", label: "ثبت گزارش", icon: <ReportIcon /> }] : []),
+    { to: "/stopped", label: "تجهیزات متوقف", icon: <StoppedIcon /> },
     { to: "/groups", label: "گروه‌ها", icon: <GroupsIcon /> },
     { to: "/equipment", label: "تجهیزات", icon: <BuildIcon /> },
     ...(isManagement(user) ? [{ group: true as const, to: "#import", label: "ورود گروهی", icon: <ImportIcon /> }] : []),
-    ...(canViewAdmin(user) ? [{ to: "/report-types", label: "انواع گزارش", icon: <LabelIcon /> }] : []), // users pick a type (with its guide) in the entry form
+    ...(canViewLists(user) ? [{ to: "/lists", label: "فهرست‌ها", icon: <TagListIcon /> }] : []),
     ...(isManagement(user) ? [{ to: "/settings", label: "تنظیمات", icon: <SettingsIcon /> }] : []),
   ];
 
@@ -93,7 +95,8 @@ export function AppShell() {
           {!desktop && (
             <IconButton color="inherit" edge="start" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="منو"><MenuIcon /></IconButton>
           )}
-          <Typography variant="h6" component="div" sx={{ flexGrow: 1, fontSize: { xs: 16, md: 20 } }}>سامانه گزارش‌دهی نگهداری تجهیزات</Typography>
+          <Typography variant="h6" component="div" noWrap sx={{ flexGrow: 1, fontSize: { xs: 16, md: 20 } }}>سامانه گزارش‌دهی نگهداری تجهیزات</Typography>
+          <Typography data-testid="current-user" noWrap sx={{ fontWeight: 700, fontSize: { xs: 15, md: 18 }, maxWidth: { xs: 140, md: 320 }, ms: 1 }}>{user?.full_name}</Typography>
           <IconButton color="inherit" onClick={(e) => setMenuEl(e.currentTarget)} aria-label="حساب کاربری"><AccountIcon /></IconButton>
           <Menu anchorEl={menuEl} open={!!menuEl} onClose={() => setMenuEl(null)}>
             <MenuItem disabled sx={{ opacity: "1 !important", display: "block" }}>

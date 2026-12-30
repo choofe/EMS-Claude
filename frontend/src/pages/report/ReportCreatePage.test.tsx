@@ -12,10 +12,10 @@ afterEach(() => { vi.useRealTimers(); resetClientState(); });
 const ts = "2026-03-20T20:30:00";
 const cfg = (o: Partial<EntryConfig> = {}): EntryConfig => ({
   favorites_only: false, max_favorite_people: 25,
-  default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5,
+  default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5, failure_advisory_minutes: 20,
   groups: [{ id: 1, code: "ELV", name: "آسانسور" }], ...o,
 });
-const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR", name_fa: "تعمیر خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_active: true, created_at: ts, updated_at: ts, ...o });
+const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR", name_fa: "تعمیر خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });
 const equip = { id: 9, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: "آسانسور شمالی", is_active: true, created_at: ts, updated_at: ts };
 const ali = makeUser({ id: 2, username: "ali", full_name: "علی رضایی", role_code: "USER", role_label_fa: "کاربر", group_ids: [1] });
 const draftOf = (o: Partial<Draft> = {}): Draft => ({ id: 1, payload: {}, version: 1, created_at: ts, updated_at: ts, ...o });
@@ -509,6 +509,30 @@ describe("drafts and heartbeat", () => {
     await userEvent.click(await screen.findByRole("button", { name: "ثبت گزارش" }));
     expect(await screen.findByText(/پیش‌نویس پیدا نشد؛ ممکن است قبلاً ثبت یا حذف شده باشد/)).toBeInTheDocument();
     expect(posts(m, "/reports")[1].body).toMatchObject({ draft_id: 1 }); // same draft id on the retry
+  });
+
+  it("leaving after only choosing a type keeps nothing to restore", async () => {
+    mockFetch(routes());
+    const first = renderApp("/reports/new");
+    await chooseType("تعمیر خرابی جزئی");
+    await screen.findByLabelText("شرح گزارش");
+    await act(async () => { await new Promise((r) => setTimeout(r, 1800)); });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    first.unmount();
+    renderApp("/reports/new");
+    await screen.findByRole("radiogroup", { name: "نوع گزارش" });
+    expect(screen.queryByText(/بازیابی شد/)).not.toBeInTheDocument();
+  }, 20_000);
+
+  it("drops an empty server draft instead of restoring it", async () => {
+    const empty = draftOf({ payload: { report_type_id: 5, description: null, participants: [{ user_id: 2, minutes: 60 }] } });
+    const m = mockFetch(routes({ "DELETE /reports/drafts/1": () => json(204) }, { drafts: [empty], cfgOver: { default_labor_minutes: 60 } }));
+    renderApp("/reports/new");
+    await screen.findByRole("radiogroup", { name: "نوع گزارش" });
+    expect(m.count("DELETE /reports/drafts/1")).toBe(1);
+    expect(screen.queryByText(/بازیابی شد/)).not.toBeInTheDocument();
   });
 
   it("discarding the restored draft deletes it on the server and starts clean", async () => {

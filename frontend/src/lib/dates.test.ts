@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatJalaliDate, formatJalaliDateTime, parseServerDate, toJalaliParts, toPersianDigits } from "./dates";
+import { formatEventTime, formatJalaliDate, formatJalaliDateTime, parseServerDate, toJalaliParts, toPersianDigits } from "./dates";
 
 describe("jalali dates in Asia/Tehran", () => {
   it("switches year exactly at Tehran midnight (same fixtures as backend tests/test_jalali.py)", () => {
@@ -32,5 +32,12 @@ describe("jalali dates in Asia/Tehran", () => {
     expect(formatJalaliDate(null)).toBe("—");
     expect(formatJalaliDateTime(undefined)).toBe("—");
     expect(() => parseServerDate("not a date")).toThrow(RangeError);
+  });
+});
+
+describe("formatEventTime", () => {
+  it("hides the placeholder time of a date-only report", () => {
+    expect(formatEventTime("2026-03-21T04:30:00Z", true)).toBe("۱۴۰۵/۰۱/۰۱ (ساعت نامشخص)");
+    expect(formatEventTime("2026-03-21T04:30:00Z", false)).toBe(formatJalaliDateTime("2026-03-21T04:30:00Z"));
   });
 });

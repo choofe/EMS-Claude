@@ -39,6 +39,7 @@ class Capability(StrEnum):
     REPORT_ANALYTICS = "report.analytics"
     LABOR_VIEW = "labor.view"            # report_participants rows
     REPORT_EXPORT = "report.export"
+    REPORT_FOLLOWUP = "report.followup"  # set / clear «دیده و اقدام شد»
     # boolean (ALL = granted)
     USERS_VIEW = "users.view"
     USERS_MANAGE = "users.manage"
@@ -47,9 +48,12 @@ class Capability(StrEnum):
     EXCEL_IMPORT = "equipment.import"
     REPORT_TYPES_MANAGE = "report_types.manage"
     SETTINGS_MANAGE = "settings.manage"
+    FAILURE_TYPES_EDIT = "failure_types.edit"  # GROUPS: items of own groups only; all-groups items need ALL
+    PARTS_EDIT = "parts.edit"  # GROUPS: own groups' parts, plus ADDING to the general list
     AUDIT_VIEW = "audit.view"
     REPORT_DELETE = "report.delete"      # soft delete
     REPORT_LOCK = "report.lock"          # lock / unlock
+    FAILURE_EPISODES_CORRECT = "failure_episodes.correct"  # read and correct a failure episode (times, chips); MANAGEMENT only
     PERSONNEL_MOBILE_VIEW = "personnel.mobile.view"  # a person's mobile number (MANAGEMENT only; AUDITOR holds none, decided 2026-11-23)
 
 
@@ -78,6 +82,9 @@ _EXPERT = {
     C.REPORT_ANALYTICS: S.GROUPS,
     C.LABOR_VIEW: S.GROUPS,
     C.REPORT_EXPORT: S.GROUPS,
+    C.REPORT_FOLLOWUP: S.GROUPS,
+    C.FAILURE_TYPES_EDIT: S.GROUPS,  # decided 2026-12-25
+    C.PARTS_EDIT: S.GROUPS,          # decided 2026-12-25
 }
 
 _AUDITOR = {  # read / report / export organisation-wide, nothing that writes

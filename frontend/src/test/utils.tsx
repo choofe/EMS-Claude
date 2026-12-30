@@ -6,6 +6,7 @@ import { vi } from "vitest";
 import { AppRoutes } from "../App";
 import { AuthProvider } from "../auth/AuthProvider";
 import { setAccessToken, setSessionHandlers } from "../api/http";
+import { resetTabSession } from "../lib/tabSession";
 import type { AuthUser } from "../api/types";
 import { theme } from "../theme/theme";
 
@@ -40,6 +41,7 @@ export const tokenBody = (user: AuthUser) => ({ access_token: "tok-" + user.user
 export function resetClientState() {
   setAccessToken(null);
   setSessionHandlers({});
+  resetTabSession();
   vi.unstubAllGlobals();
   try { localStorage.clear(); } catch { /* not available */ } // the report form keeps a device-local working copy
 }

@@ -4,6 +4,9 @@ import { toPersianDigits } from "../lib/dates";
 /** Persian texts for the stable error codes the backend returns (docs/management-api.md, docs/auth.md). */
 const MESSAGES: Record<string, string> = {
   network_error: "ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.",
+  invalid_response: "پاسخ سرور نامعتبر بود. دوباره وارد شوید.",
+  unsupported_browser: "اتصال امن (HTTPS) و مرورگر به‌روز لازم است.",
+  storage_unavailable: "ذخیره‌سازی مرورگر در دسترس نیست. آن را در تنظیمات مرورگر مجاز کنید.",
   invalid_credentials: "نام کاربری یا رمز عبور نادرست است.",
   login_disabled: "ورود این حساب غیرفعال شده است. با مدیر سیستم تماس بگیرید.",
   not_authenticated: "نشست شما پایان یافته است. دوباره وارد شوید.",
@@ -51,6 +54,29 @@ const MESSAGES: Record<string, string> = {
   invalid_report_type_code: "کد نوع گزارش باید با حرف انگلیسی شروع شود و فقط حروف، عدد و _ داشته باشد.",
   report_type_in_use: "برای این نوع گزارش، گزارش ثبت شده است؛ «خرابی بودن» آن دیگر قابل تغییر نیست.",
   setting_not_found: "تنظیم پیدا نشد.",
+  unit_name_taken: "این واحد قبلاً ثبت شده است (واحدهای غیرفعال هم حساب می‌شوند).",
+  unit_in_use: "این واحد در قطعات یا گزارش‌ها استفاده شده است؛ تغییر نام و حذف ممکن نیست، آن را غیرفعال کنید.",
+  unit_inactive: "این واحد غیرفعال است؛ واحد دیگری انتخاب کنید.",
+  unit_not_found: "این واحد پیدا نشد؛ شاید در جای دیگری حذف شده است.",
+  part_name_taken: "این نام قبلاً ثبت شده است (موارد غیرفعال هم حساب می‌شوند). نام قطعهٔ گروه نباید تکرار همان گروه یا فهرست عمومی باشد.",
+  part_not_found: "این قطعه پیدا نشد؛ شاید در جای دیگری حذف یا ادغام شده است.",
+  source_report_not_found: "گزارش مبنای این درخواست پیدا نشد یا اجازهٔ دیدن آن را ندارید.",
+  source_not_eligible: "از این گزارش نمی‌توان درخواست قطعه ساخت.",
+  source_stop_closed: "توقفِ گزارش مبنا بسته شده است؛ درخواست را بدون ارتباط با آن ثبت کنید.",
+  source_mismatch: "تجهیز یا گروه درخواست با گزارش مبنا یکی نیست.",
+  source_not_allowed: "فقط درخواست متریال می‌تواند گزارش مبنا داشته باشد.",
+  part_lines_required: "دست‌کم یک قلم درخواستی ثبت کنید.",
+  part_lines_not_allowed: "این گزارش ردیف قطعه نمی‌پذیرد.",
+  part_unit_changed: "واحد یکی از قطعه‌ها تغییر کرده است؛ ردیف را بررسی کنید و مقدار را دوباره وارد کنید.",
+  part_inactive: "یکی از قطعه‌ها غیرفعال شده است؛ ردیف را عوض کنید.",
+  part_duplicate: "یک قطعه بیش از یک بار ثبت شده است.",
+  invalid_part_name: "نام قطعهٔ «سایر» درست نیست.",
+  part_in_use: "این قطعه در گزارش‌ها استفاده شده و حذف نمی‌شود؛ آن را غیرفعال کنید.",
+  part_merge_required: "این نام در فهرست گروه‌ها وجود دارد؛ ابتدا ادغام را بررسی و تأیید کنید.",
+  part_merge_stale: "فهرست قطعات هم‌نام تغییر کرد؛ موارد تازه را دوباره بررسی کنید.",
+  list_item_name_taken: "این نام قبلاً ثبت شده است (موارد غیرفعال هم حساب می‌شوند). نام گروهی نباید تکرار نام همان گروه یا مورد مشترک باشد و نام مشترک نباید در هیچ گروهی باشد.",
+  list_item_not_found: "این مورد پیدا نشد؛ شاید در جای دیگری حذف شده است.",
+  list_item_in_use: "این مورد در گزارش‌ها استفاده شده و حذف نمی‌شود؛ آن را غیرفعال کنید.",
   // --- report entry
   equipment_inactive: "این تجهیز غیرفعال است.",
   report_type_inactive: "این نوع گزارش غیرفعال است.",
@@ -63,6 +89,34 @@ const MESSAGES: Record<string, string> = {
   event_in_future: "زمان رویداد نمی‌تواند در آینده باشد.",
   labor_required: "برای این نوع گزارش باید حداقل یک نفر با ساعت کار ثبت شود.",
   labor_not_allowed: "این نوع گزارش ساعت کار ندارد.",
+  ended_at_required: "پایان این کار را وارد کنید.",
+  end_before_start: "پایان کار باید بعد از شروع آن باشد.",
+  end_in_future: "پایان کار نمی‌تواند در آینده باشد.",
+  time_unknown_not_allowed: "این نوع گزارش بدون ساعت ثبت نمی‌شود.",
+  time_unknown_with_end: "گزارش بدون ساعت، زمان پایان ندارد.",
+  failure_outcome_required: "وضعیت تجهیز بعد از این کار را انتخاب کنید.",
+  failure_outcome_not_allowed: "این نوع گزارش وضعیت توقف ندارد.",
+  followup_not_allowed: "این نوع گزارش پیگیری ندارد.",
+  followup_not_requested: "این گزارش برای پیگیری علامت نخورده است.",
+  stop_notice_not_allowed: "«فقط اعلام توقف» فقط برای گزارشی است که توقف را شروع می‌کند.",
+  stop_notice_with_end: "گزارش «فقط اعلام توقف» پایان کار ندارد.",
+  stop_notice_with_labor: "گزارش «فقط اعلام توقف» ساعت کار افراد ندارد.",
+  failure_state_changed: "وضعیت توقف تجهیز تغییر کرده است؛ دوباره انتخاب کنید و ثبت کنید.",
+  monitoring_in_stop: "زمان این پایش داخل توقف تجهیز است. ساعت را بررسی کنید؛ کار روی توقف باز را گزارش خرابی ثبت کنید.",
+  end_before_episode_start: "پایان کار باید بعد از شروع توقف باشد.",
+  report_starts_before_episode: "شروع این کار نمی‌تواند پیش از شروع توقف باشد؛ اگر خرابی زودتر آغاز شده، اصلاح زمان توقف با مدیر است.",
+  end_before_attached_session: "پایان کار زودتر از کارهای ثبت‌شدهٔ همین توقف است؛ زمان را بررسی کنید.",
+  stop_start_not_allowed: "زمان شروع توقف فقط در گزارشی وارد می‌شود که توقف را با کار انجام‌شده ثبت می‌کند.",
+  stop_start_not_before_work: "شروع توقف باید پیش از شروع این کار باشد.",
+  episode_overlap: "این بازه با توقف دیگری از همین تجهیز هم‌پوشانی دارد.",
+  failure_cause_required: "عامل خرابی را انتخاب کنید.",
+  restore_action_required: "اقدام رفع خرابی را انتخاب کنید.",
+  failure_tags_not_allowed: "برای این وضعیت، عامل یا اقدام ثبت نمی‌شود.",
+  too_many_tags: "حداکثر سه مورد قابل انتخاب است.",
+  tag_duplicate: "یک مورد دو بار انتخاب شده است.",
+  invalid_tag_text: "متن «سایر» باید بین ۱ تا ۵۰ نویسه باشد.",
+  tag_item_unavailable: "یکی از موارد انتخابی دیگر قابل استفاده نیست؛ آن را بردارید.",
+  participant_minutes_exceed_session: "ساعت کار یک یا چند نفر از مدت این کار (از شروع تا پایان) بیشتر است.",
   participant_duplicate: "یک نفر فقط یک بار می‌تواند در فهرست ساعت‌ها باشد.",
   participant_not_allowed: "برخی از افراد فهرست اجازهٔ ثبت در این گزارش را ندارند.",
   favorite_self: "نمی‌توانید خودتان را ستاره‌دار کنید.",
@@ -76,6 +130,7 @@ const MESSAGES: Record<string, string> = {
   invalid_labor_mode: "حالت ساعت کار معتبر نیست.",
   invalid_equipment_required: "مقدار «تجهیز الزامی» معتبر نیست.",
   report_not_found: "گزارش پیدا نشد یا اجازهٔ دیدن آن را ندارید.",
+  episode_not_found: "توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.",
   invalid_cursor: "صفحه‌بندی نامعتبر است؛ فهرست را دوباره بارگذاری کنید.",
   // --- equipment import (file level)
   unsupported_file_type: "فقط فایل ‎.xlsx‎ یا ‎.csv‎ پذیرفته می‌شود.",
@@ -114,6 +169,12 @@ const PASSWORD_ERRORS: Record<string, string> = {
 export const passwordProblemMessage = (code: string): string => PASSWORD_ERRORS[code] ?? code;
 
 export function errorMessage(err: unknown): string {
+  // an error of the request filed together with a report says which of the two it is about
+  const text = baseErrorMessage(err);
+  return err instanceof ApiError && err.detail.in_request ? `در درخواست قطعه: ${text}` : text;
+}
+
+function baseErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "خطای پیش‌بینی‌نشده رخ داد.";
   const d = err.detail;
   switch (err.code) {
