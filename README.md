@@ -2,8 +2,8 @@
 
 Equipment/maintenance activity reporting system (not a full CMMS).
 **Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`). Phase 7 is in progress on
-`phase7`: `7a`/`7b` (reports read API and list/detail UI) and the personnel phase (`personnel-accepted`) are accepted;
-`7c` (delegate entry) is next, then editing, lock/soft delete and the priority system.
+`phase7`: `7a`/`7b` (reports list and detail), the personnel phase, `7c` (authentication hardening) and the reports
+redesign are accepted. Next is Phase 8 (reporting and analytics); report editing (`7d`) and soft delete (`7e`) follow it.
 
 Project documents (synced here at the end of every phase; the project files remain the source of truth):
 
@@ -96,9 +96,12 @@ Row-menu actions of the users page: names, personnel code and username (with a r
 
 Users list with personnel-code column, group and state tags, «people without a group» first and banner, mobile numbers for MANAGEMENT only: `docs/frontend.md` («Users list») and `docs/personnel.md`. Run `alembic upgrade head` (migration `c5a1f7d3e902`, the `USER` role label becomes «تکنسین کاربر»).
 
-### Failure causes and restore actions (redesign-lists)
+### Reports redesign (`phase-reports-redesign`)
 
-Lists and chips of a failure episode: see `docs/report-creation.md`. Run `alembic upgrade head` (migration `b9e5d2f8a074`).
+Four built-in report kinds, failure stop episodes and downtime, lists and part lines, material requests, follow-up and
+account-switch protection: see `docs/report-creation.md`, `docs/report-views.md`, `docs/management-api.md` and
+`docs/auth.md`. Run `alembic upgrade head` (head `f5b8d3c1a927`). The app requires a secure context (HTTPS, or
+`localhost`) and a browser with Web Locks.
 
 ### Management API (Phase 4a)
 
