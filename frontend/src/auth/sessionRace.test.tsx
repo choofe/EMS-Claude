@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../test/utils";
-import { refreshSession, request, setAccessToken } from "../api/http";
+import { getAccessToken, refreshSession, request, setAccessToken } from "../api/http";
 import { authApi } from "../api/resources";
 import { bindTab, resetTabSession, sessionChange } from "../lib/tabSession";
 
@@ -17,15 +17,8 @@ const code = (p: Promise<unknown>) => p.then(() => "sent", (e: { code: string })
 const deferred = () => { let release!: (r: Response) => void; const promise = new Promise<Response>((r) => { release = r; }); return { promise, release }; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/** One exclusive queue per name, as the Web Locks of one browser give it to all tabs. */
-function webLocks() {
-  let tail: Promise<unknown> = Promise.resolve();
-  vi.stubGlobal("navigator", { ...navigator, locks: { request: (_: string, run: () => Promise<unknown>) => { const p = tail.then(run); tail = p.catch(() => undefined); return p; } } });
-}
-
 describe("a sign-in while a renewal is on its way", () => {
-  it("with Web Locks the sign-in waits, so the newer account keeps the cookie and the record", async () => {
-    webLocks();
+  it("the sign-in waits, so the newer account keeps the cookie and the record", async () => {
     const renewal = deferred();
     const m = mockFetch({ "POST /auth/refresh": () => renewal.promise, "POST /auth/login": () => json(200, tokenBody(sara)) });
     bindTab(ali.id);
@@ -41,21 +34,15 @@ describe("a sign-in while a renewal is on its way", () => {
     expect(localStorage.getItem(KEY)).toBe(String(sara.id));
   });
 
-  it("without Web Locks a renewal that lands after the sign-in signs everybody out", async () => {
-    const renewal = deferred();
-    const m = mockFetch({ "POST /auth/refresh": () => renewal.promise, "POST /auth/login": () => json(200, tokenBody(sara)), "POST /auth/logout": () => json(204) });
-    bindTab(ali.id);
-    localStorage.setItem(KEY, String(ali.id));
-    const first = code(refreshSession());
-    await authApi.login("sara", "pw");
-    renewal.release(json(200, tokenBody(ali)));
-    expect(await first).toBe("session_changed");
-    expect(m.count("POST /auth/logout")).toBe(1);
-    expect(localStorage.getItem(KEY)).toBe("0");
+  it("the renewed token is in place before the lock is given to anyone else", async () => {
+    mockFetch({ "POST /auth/refresh": () => json(200, tokenBody(ali)) });
+    const renewal = refreshSession();
+    const next = navigator.locks.request("ems-refresh", async () => getAccessToken());
+    await renewal;
+    expect(await next).toBe("tok-boss");
   });
 
   it("a password change answered before another sign-in does not take the record back", async () => {
-    webLocks();
     const change = deferred();
     mockFetch({ "POST /auth/change-password": () => change.promise, "POST /auth/login": () => json(200, tokenBody(sara)) });
     bindTab(ali.id);
@@ -69,19 +56,6 @@ describe("a sign-in while a renewal is on its way", () => {
 });
 
 describe("late answers", () => {
-  it("without Web Locks a password change that lands after another sign-in signs everybody out", async () => {
-    const change = deferred();
-    const m = mockFetch({ "POST /auth/change-password": () => change.promise, "POST /auth/login": () => json(200, tokenBody(sara)), "POST /auth/logout": () => json(204) });
-    bindTab(ali.id);
-    localStorage.setItem(KEY, String(ali.id));
-    setAccessToken("tok-boss");
-    const first = code(authApi.changePassword("a", "b"));
-    await authApi.login("sara", "pw");
-    change.release(json(200, tokenBody(ali)));
-    expect(await first).toBe("session_changed");
-    expect(m.count("POST /auth/logout")).toBe(1);
-  });
-
   it("an answer accepted after the browser changed hands removes nothing of the new account", async () => {
     const hers = "ems.reportForm.8";
     localStorage.setItem(hers, "{}");
@@ -99,7 +73,6 @@ describe("late answers", () => {
 
 describe("a sign-in answer whose body never ends", () => {
   it("is given up at the request deadline, so the next cookie call gets the lock", async () => {
-    webLocks();
     vi.useFakeTimers();
     const m = mockFetch({ "POST /auth/login": () => new Response(new ReadableStream(), { status: 200 }), "POST /auth/logout": () => json(204) });
     const first = code(authApi.login("sara", "pw"));
@@ -110,6 +83,22 @@ describe("a sign-in answer whose body never ends", () => {
     expect(await first).toBe("network_error");
     expect(await second).toBe("sent");
     vi.useRealTimers();
+  });
+});
+
+describe.each([
+  ["without Web Locks", () => Object.defineProperty(navigator, "locks", { configurable: true, value: undefined })],
+  ["on a page that is not secure", () => Object.defineProperty(window, "isSecureContext", { configurable: true, value: false })],
+])("%s", (_, take) => {
+  it("is blocked with an explanation and sends no cookie call at all", async () => {
+    take();
+    const m = mockFetch({});
+    renderApp("/dashboard");
+    expect(await screen.findByRole("heading", { name: "اتصال یا مرورگر پشتیبانی نمی‌شود" })).toBeInTheDocument();
+    for (const call of [authApi.login("sara", "pw"), authApi.logout(), authApi.changePassword("a", "b"), refreshSession()]) {
+      expect(await code(call)).toBe("unsupported_browser");
+    }
+    expect(m.calls.length).toBe(0);
   });
 });
 

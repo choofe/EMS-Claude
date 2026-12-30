@@ -138,10 +138,9 @@ The refresh cookie is shared by all tabs, so a tab left open by one person could
 (`lib/tabSession.ts`, `api/http.ts`) keeps only the id of the cookie's owner in `localStorage` (`ems.sessionUser`,
 `0` after sign-out):
 
-- login, refresh, password change and logout run one at a time across tabs (Web Locks), and the record is written
-  while the lock is held, so it follows the cookie;
-- without Web Locks (plain HTTP), a refresh or password change that lands after another tab changed the record signs
-  everybody out;
+- login, refresh, password change and logout run one at a time across tabs (Web Locks). The record (and a renewed
+  token) is committed while the lock is held, so it follows the cookie. No call goes around the lock;
+- without Web Locks or outside a secure context the app is blocked with an explanation: no session is opened;
 - the record is compared on `storage`, focus and visibility events and before every authenticated or cookie request; a
   renewed token of another user is discarded and the failed request is not repeated;
 - a tab that no longer matches is replaced by a message with one button back to the start page. It sends no request
@@ -153,3 +152,9 @@ The refresh cookie is shared by all tabs, so a tab left open by one person could
 Limits: this is a client-side rule for shared devices, not an authorization control. It stops new requests; a request
 already on its way still completes under the account that sent it. Until another person signs in, anyone at an open tab
 acts as its owner.
+
+### Browser and connection requirements
+
+- HTTPS in production (`http://localhost` also counts as secure, for development). Opening a development server by a
+  LAN address over plain HTTP, for example from a phone, is blocked.
+- Chrome or Edge 69+, Firefox 96+, Safari 15.4+ (Web Locks), with site storage allowed.

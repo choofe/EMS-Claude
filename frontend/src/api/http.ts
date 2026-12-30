@@ -5,7 +5,7 @@
  *  - refresh is SINGLE-FLIGHT inside the tab (one shared promise) and across tabs (Web Locks): the server treats a
  *    second use of the same refresh token as theft and ends the session.
  */
-import { announceOwner, checkSession, claimRenewed, cookieOwner, markChanged, sessionChange, signingOut, storageWorks } from "../lib/tabSession";
+import { announceOwner, checkSession, claimRenewed, cookieLocks, markChanged, sessionChange, signingOut, storageWorks } from "../lib/tabSession";
 import type { TokenResponse } from "./types";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -73,8 +73,6 @@ async function rawFetch(path: string, init: RequestInit, timeoutMs: number = REQ
 
 const sessionChanged = () => new ApiError(0, "session_changed");
 
-const webLocks = () => (typeof navigator !== "undefined" ? navigator.locks : undefined);
-
 /** rawFetch's deadline ends with the headers; a body that stalls must not keep the other tabs waiting on the lock. */
 function withDeadline<T>(work: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -87,54 +85,53 @@ function withDeadline<T>(work: Promise<T>): Promise<T> {
 const COOKIE_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/change-password"];
 
 /**
- * One cookie call at a time across all tabs (Web Locks), and the owner record is written while the lock is held, so it
- * follows the order in which the cookie itself changed.
- * Without Web Locks (plain HTTP) a renewal or password change that lands after another tab's sign-in would hand the browser back to the
- * old account: then everybody is signed out.
+ * One cookie call at a time across all tabs. The owner record (and, for a renewal, the new token) is committed while
+ * the lock is held, so it follows the order in which the cookie itself changed. No path goes around the lock.
  */
-function cookieExchange(path: string, send: () => Promise<Response>): Promise<Response> {
+function cookieExchange(path: string, send: () => Promise<Response>, commit?: (body: TokenResponse) => void): Promise<Response> {
+  const locks = cookieLocks();
+  if (!locks) return Promise.reject(new ApiError(0, "unsupported_browser"));
   const run = async () => {
     if (path !== "/auth/logout" && !storageWorks()) throw new ApiError(0, "storage_unavailable");
-    const before = cookieOwner();
     const res = await send();
     if (!res.ok) return res;
-    if (path === "/auth/logout") announceOwner(0);
-    else if (!signingOut()) {
-      let userId: number;
-      try {
-        userId = ((await withDeadline(res.clone().json())) as TokenResponse).user.id;
-      } catch (error) {
-        announceOwner(0); // the cookie has changed but its owner is unknown
-        throw error;
-      }
-      const now = cookieOwner();
-      if (path !== "/auth/login" && !webLocks() && now !== before && now !== userId) {
-        announceOwner(0);
-        await rawFetch("/auth/logout", { method: "POST", headers: CSRF_HEADERS }).catch(() => undefined);
-        checkSession();
-        throw sessionChanged();
-      }
-      if (!announceOwner(userId)) {
-        markChanged("no_storage");
-        throw new ApiError(0, "storage_unavailable");
-      }
+    if (path === "/auth/logout") {
+      announceOwner(0);
+      return res;
     }
+    let body: TokenResponse;
+    try {
+      body = (await withDeadline(res.clone().json())) as TokenResponse;
+    } catch (error) {
+      announceOwner(0); // the cookie has changed but its owner is unknown
+      throw error;
+    }
+    if (!signingOut() && !announceOwner(body.user.id)) {
+      markChanged("no_storage");
+      throw new ApiError(0, "storage_unavailable");
+    }
+    commit?.(body);
     return res;
   };
-  const locks = webLocks();
-  return locks ? (locks.request("ems-refresh", run) as unknown as Promise<Response>) : run();
+  return locks.request("ems-refresh", run) as unknown as Promise<Response>;
 }
 
 async function doRefresh(): Promise<TokenResponse> {
-  const res = await cookieExchange("/auth/refresh", () => {
-    if (checkSession(signingOut())) throw sessionChanged(); // do not rotate another account's cookie
-    return rawFetch("/auth/refresh", { method: "POST", headers: CSRF_HEADERS });
-  });
+  let renewed: TokenResponse | undefined;
+  const res = await cookieExchange(
+    "/auth/refresh",
+    () => {
+      if (checkSession(signingOut())) throw sessionChanged(); // do not rotate another account's cookie
+      return rawFetch("/auth/refresh", { method: "POST", headers: CSRF_HEADERS });
+    },
+    (body) => {
+      if (!claimRenewed(body.user.id)) throw sessionChanged();
+      accessToken = body.access_token;
+      renewed = body;
+    },
+  );
   if (!res.ok) throw await toApiError(res);
-  const body = (await res.json()) as TokenResponse;
-  if (!claimRenewed(body.user.id)) throw sessionChanged();
-  accessToken = body.access_token;
-  return body;
+  return renewed as TokenResponse;
 }
 
 let refreshInFlight: Promise<TokenResponse> | null = null;

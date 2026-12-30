@@ -2,7 +2,7 @@
  * Which account does THIS tab belong to? The refresh cookie is shared by all tabs, the page on screen is not: after
  * another tab signs in or out, this one must send and store nothing more. Only the user id (never a token) is shared.
  */
-export type SessionChange = "switched" | "signed_out" | "no_storage";
+export type SessionChange = "switched" | "signed_out" | "no_storage" | "unsupported";
 
 const KEY = "ems.sessionUser"; // id of the account that owns the browser's cookie; 0 = signed out
 
@@ -10,6 +10,12 @@ let tabUser: number | null = null;
 let changed: SessionChange | null = null; // one-way: only a page load clears it
 let leaving = false; // this tab is signing out: it stays bound to its account until that is over
 const listeners = new Set<(c: SessionChange) => void>();
+
+/**
+ * The lock shared by all tabs that every cookie call needs. Browsers give it to secure pages only (HTTPS or
+ * localhost). There is no other way to order those calls, so without it no session is used at all.
+ */
+export const cookieLocks = (): LockManager | null => (window.isSecureContext && navigator.locks ? navigator.locks : null);
 
 /** null: nothing recorded yet. "unavailable": the record cannot be read, so nothing can be verified. */
 export function cookieOwner(): number | null | "unavailable" {

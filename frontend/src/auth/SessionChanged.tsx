@@ -5,12 +5,14 @@ const TITLE: Record<SessionChange, string> = {
   switched: "کاربر دیگری وارد شده است",
   signed_out: "نشست شما پایان یافته است",
   no_storage: "ذخیره‌سازی مرورگر در دسترس نیست",
+  unsupported: "اتصال یا مرورگر پشتیبانی نمی‌شود",
 };
 
 const BODY: Record<SessionChange, string> = {
   switched: "در این مرورگر با حساب دیگری وارد شده‌اند. آنچه پس از این تغییر در این برگه وارد شده ذخیره نمی‌شود.",
   signed_out: "در برگه‌ی دیگری از حساب خارج شده‌اید. آنچه پس از این تغییر در این برگه وارد شده ذخیره نمی‌شود.",
   no_storage: "برای استفاده از سامانه، ذخیره‌ی اطلاعات سایت را در تنظیمات مرورگر مجاز کنید و صفحه را دوباره باز کنید.",
+  unsupported: "سامانه فقط روی اتصال امن (HTTPS) و مرورگر به‌روز کار می‌کند (کروم یا اج ۶۹، فایرفاکس ۹۶، سافاری ۱۵٫۴ یا جدیدتر). نشانی را با https باز کنید یا مرورگر را به‌روز کنید.",
 };
 
 /** Replaces the whole page, so nothing of the previous account stays on screen or keeps running. */

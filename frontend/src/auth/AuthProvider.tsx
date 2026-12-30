@@ -5,7 +5,7 @@ import { clearAllFor, purgeOtherUsers } from "../lib/localDraft";
 import { clearNoGroupBannerFlags } from "../pages/users/NoGroupBanner";
 import { refreshSession, setAccessToken, setSessionHandlers } from "../api/http";
 import type { AuthUser, TokenResponse } from "../api/types";
-import { beginSignOut, bindTab, checkSession, releaseTab, sessionChange, signingOut, storageWorks, watchSession, type SessionChange } from "../lib/tabSession";
+import { beginSignOut, bindTab, checkSession, cookieLocks, releaseTab, sessionChange, signingOut, storageWorks, watchSession, type SessionChange } from "../lib/tabSession";
 import { SessionChanged } from "./SessionChanged";
 
 type Status = "loading" | "authenticated" | "anonymous";
@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [changed, setChanged] = useState<SessionChange | null>(() => sessionChange() ?? (storageWorks() ? null : "no_storage"));
+  const [changed, setChanged] = useState<SessionChange | null>(() => sessionChange() ?? (!cookieLocks() ? "unsupported" : storageWorks() ? null : "no_storage"));
   const [leaving, setLeaving] = useState(false);
 
   const userRef = useRef<AuthUser | null>(null);
@@ -58,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       passwordChange: () => setUser((u) => (u ? { ...u, must_change_password: true } : u)),
     });
     // Page load: the access token is memory-only, so try the HttpOnly refresh cookie (single-flight: safe in StrictMode).
-    if (storageWorks()) refreshSession().then(accept).catch(() => setStatus("anonymous"));
+    if (cookieLocks() && storageWorks()) refreshSession().then(accept).catch(() => setStatus("anonymous"));
     return () => setSessionHandlers({});
   }, [accept]);
 
