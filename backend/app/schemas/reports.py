@@ -73,6 +73,7 @@ class ReportCreate(_Request):
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
     needs_followup: bool = False  # only types with followup_mode OPTIONAL take a choice; REQUIRED ones always ask
     # Idempotency key: the form makes one per submission attempt chain; the same key never creates a second report.
+    confirm_stopped: bool = False  # date-only MONITORING on a stopped equipment: filed knowingly
     client_request_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 

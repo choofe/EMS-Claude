@@ -46,6 +46,7 @@ from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, Report
 from app.services import failure_episodes, report_attached, report_parts, report_links
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
+from app.services import monitoring_stops
 from app.services.queries import LIKE_ESCAPE, contains_pattern
 from app.services.runtime_settings import (
     ReportEntryPolicy, get_failure_advisory_minutes, get_favorite_people_max, get_report_entry_policy,
@@ -348,6 +349,17 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     event, ended, time_unknown = resolve_timing(
         rtype, event=event, ended_at=sent_end, time_unknown=date_only, now=now,
         minutes_by_user=[(p.user_id, p.minutes) for p in body.participants], future_limit=now + FUTURE_TOLERANCE)
+
+    if rtype.kind == "MONITORING" and equipment is not None:
+        try:
+            await monitoring_stops.check(db, equipment_id=equipment.id, group_id=group.id, event=event, ended=ended,
+                                         date_only=time_unknown, confirmed=body.confirm_stopped)
+        except DomainError:
+            earlier = await _existing_by_key(db, principal, body.client_request_id)  # a retry of a stored report
+            if earlier is not None:
+                await db.rollback()
+                return earlier
+            raise
 
     is_failure_kind = rtype.kind == "FAILURE"
     # A material request may name the stop its author saw (the «request part» button of an open episode).

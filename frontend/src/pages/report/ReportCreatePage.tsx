@@ -1,3 +1,4 @@
+import { StoppedMonitoringDialog } from "./StoppedMonitoringDialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Alert, Box, Button, Checkbox, Chip, FormControlLabel, MenuItem, Paper, Stack, TextField, Typography } from "@mui/material";
@@ -131,6 +132,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   const [discarding, setDiscarding] = useState(false);
   const [save, setSave] = useState<SaveState>(restore.kind === "local" && restore.goneFromServer ? { kind: "gone" } : { kind: "idle" });
   const [submitGone, setSubmitGone] = useState(false);
+  const [stoppedAsk, setStoppedAsk] = useState<{ force: boolean; withoutRequest: boolean } | null>(null);
   const [online, setOnline] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [typeNotices, setTypeNotices] = useState<string[]>([]);
@@ -396,7 +398,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
 
   const removeRequest = () => { patch({ request: null }); setRequestNotice(null); };
 
-  async function submit(force = false, confirmed = false, withoutRequest = false) {
+  async function submit(force = false, confirmed = false, withoutRequest = false, stoppedOk = false) {
     if (opRef.current) return; // Enter pressed twice / double tap / a discard is running
     setServerError(null);
     const found = validate(form, type, cfg, new Date(), failure.state?.open_episode?.started_at ?? null);
@@ -425,7 +427,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     }
     try {
       const body = buildCreateBody(form, type, draftRef.current?.id ?? null, requestId.current);
-      const report = await reportsApi.create(body);
+      const report = await reportsApi.create(stoppedOk ? { ...body, confirm_stopped: true } : body);
       draftRef.current = null; // consumed by the server in the same transaction
       submitted.current = true; dirty.current = false; dirtySince.current = null; clearTimeout(localTimer.current); // no stale write may resurrect it
       clearAllFor(uid); setUndo(null);
@@ -434,6 +436,11 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
       setCreated(report);
       setRequestNotice(null);
     } catch (e) {
+      if (e instanceof ApiError && e.code === "monitoring_confirm_stopped") {
+        halted.current = false;
+        setStoppedAsk({ force, withoutRequest });
+        return;
+      }
       setServerError(e);
       if (e instanceof ApiError && e.code === "draft_not_found") {
         // The draft is gone: this report may already have been submitted from another tab/device. Do NOT let a plain retry
@@ -530,6 +537,8 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
   return (
     <>
     <Stack gap={2} component="form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      {stoppedAsk && <StoppedMonitoringDialog onBack={() => setStoppedAsk(null)}
+        onContinue={() => { setStoppedAsk(null); void submit(stoppedAsk.force, true, stoppedAsk.withoutRequest, true); }} />}
       {/* While the request is pending nothing can be edited: edits made after the submitted snapshot would be neither in the report
           nor recoverable (the success screen replaces the form and the local copy is cleared). A disabled fieldset disables every
           native control and button inside; pointer events are also blocked for the custom (non-native) controls. */}

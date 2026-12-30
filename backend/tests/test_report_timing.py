@@ -129,3 +129,18 @@ async def test_database_rejects_a_bad_session(db, world, kinds):
         with pytest.raises(IntegrityError):
             await db.flush()
         await db.rollback()
+
+
+async def test_monitoring_and_stops(api, world, kinds):
+    notice = body(world, kinds["FAILURE"], participants=[], failure_outcome="STOPPED", stop_notice_only=True,
+                  failure_causes=[{"other_text": "آزمون"}])
+    filed = await api.post("/reports", "ali", json=notice)
+    assert filed.status_code == 201, filed.text
+    timed = await api.post("/reports", "ali", json=body(world, kinds["MONITORING"], start_ago=timedelta(hours=1)))
+    assert timed.status_code == 409 and timed.json()["detail"] == "monitoring_in_stop"
+    before = body(world, kinds["MONITORING"], start_ago=timedelta(hours=5))
+    assert (await api.post("/reports", "ali", json=before)).status_code == 201
+    dated = body(world, kinds["MONITORING"], start_ago=timedelta(0), time_unknown=True)
+    asked = await api.post("/reports", "ali", json=dated)
+    assert asked.status_code == 409 and asked.json()["detail"] == "monitoring_confirm_stopped"
+    assert (await api.post("/reports", "ali", json={**dated, "confirm_stopped": True})).status_code == 201
