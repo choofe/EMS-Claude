@@ -538,7 +538,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     <>
     <Stack gap={2} component="form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {stoppedAsk && <StoppedMonitoringDialog onBack={() => setStoppedAsk(null)}
-        onContinue={() => { setStoppedAsk(null); void submit(stoppedAsk.force, true, stoppedAsk.withoutRequest, true); }} />}
+        onContinue={() => { setStoppedAsk(null); void submit(false, true, stoppedAsk.withoutRequest, true); }} />}
       {/* While the request is pending nothing can be edited: edits made after the submitted snapshot would be neither in the report
           nor recoverable (the success screen replaces the form and the local copy is cleared). A disabled fieldset disables every
           native control and button inside; pointer events are also blocked for the custom (non-native) controls. */}

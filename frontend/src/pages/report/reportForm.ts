@@ -147,7 +147,7 @@ export function laborMode(t: ReportType | undefined, s?: FormState): Mode {
   if (s && needsSession(t, s)) return "REQUIRED";
   return t?.labor_mode ?? "REQUIRED";
 }
-export const sessionVisible = (t: ReportType | undefined, s: FormState) => !!t && t.labor_mode !== "NONE" && !isNotice(t, s);
+export const sessionVisible = (t: ReportType | undefined, s: FormState) => !!t && t.labor_mode !== "NONE" && !isNotice(t, s) && !isServerDated(t);
 export const timeUnknown = (t: ReportType | undefined, s: FormState) => isMonitoring(t) && s.timeUnknown;
 export const equipmentMode = (t: ReportType | undefined): Mode => t?.equipment_mode ?? "REQUIRED";
 

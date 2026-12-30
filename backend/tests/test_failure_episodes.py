@@ -183,7 +183,8 @@ async def test_monitoring_never_attaches_to_an_episode(api, db, world, kinds):
     first = await open_stop(api, world, kinds)
     r = await api.post("/reports", "ali", json={
         "equipment_id": world.e1.id, "report_type_id": kinds["MONITORING"].id, "description": "بازدید",
-        "event_datetime": (NOW() - timedelta(hours=1)).isoformat(), "participants": [{"user_id": world.ali.id, "minutes": 10}]})
+        "event_datetime": NOW().isoformat(), "time_unknown": True, "confirm_stopped": True,
+        "participants": [{"user_id": world.ali.id, "minutes": 10}]})
     assert r.status_code == 201 and r.json()["episode_id"] is None and r.json()["episode_role"] is None
     assert (await api.get(f"/reports/failure-state?equipment_id={world.e1.id}", "ali")).json()["open_episode"]["id"] == first["episode_id"]
 
