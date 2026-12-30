@@ -6,8 +6,8 @@ import {
   laborVisible, needsGroup, participantContext, toDraftPayload, validate, withDefaultLabor, type FormState,
 } from "./reportForm";
 
-const cfg: EntryConfig = { favorites_only: false, max_favorite_people: 25, default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5, groups: [{ id: 1, code: "ELV", name: "آسانسور" }] };
-const type = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "T", name_fa: "نوع", is_failure: false, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_active: true, created_at: "", updated_at: "", ...o });
+const cfg: EntryConfig = { favorites_only: false, max_favorite_people: 25, default_labor_minutes: 30, max_participant_minutes: 1440, max_participants: 30, max_description_length: 5000, future_tolerance_minutes: 5, failure_advisory_minutes: 20, groups: [{ id: 1, code: "ELV", name: "آسانسور" }] };
+const type = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "T", name_fa: "نوع", is_failure: false, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: "", updated_at: "", ...o });
 const author = { id: 7, full_name: "علی" };
 const NOW = jalaliToDate({ year: 1405, month: 7, day: 25, hour: 12, minute: 0 })!;
 const equipment = { id: 9, equipment_code: "ELV-1", group_id: 1, group_code: "ELV", description: null };
@@ -196,9 +196,23 @@ describe("drafts", () => {
     expect(back.labor[0].name).toBe("کاربر 99");
   });
   it("blank detection ignores the clock-defaulted date", () => {
-    expect(isBlank(emptyState(NOW))).toBe(true);
-    expect(isBlank({ ...emptyState(NOW), description: "x" })).toBe(false);
-    expect(isBlank({ ...emptyState(NOW), typeId: 5 })).toBe(false);
-    expect(isBlank({ ...emptyState(NOW), groupId: 1 })).toBe(true); // an auto-selected group alone is not user input
+    const blank = (p: Partial<FormState> = {}) => isBlank({ ...emptyState(NOW), ...p });
+    const person = (userId: number | null) => ({ key: String(userId), userId, name: "x", hours: "1", minutes: "" });
+    expect(blank()).toBe(true);
+    expect(blank({ typeId: 5, outcome: "STOPPED", endTimeText: "10:00", labor: [person(2), person(3), person(null)] })).toBe(true);
+    expect(blank({ description: "x" })).toBe(false);
+    expect(blank({ labor: [person(2), person(3), person(4)] })).toBe(false);
+  });
+});
+
+describe("follow-up choice", () => {
+  const s = { ...emptyState(new Date("2026-03-20T10:00:00Z")), typeId: 5, needsFollowup: true };
+
+  it("is sent only for a type that offers the choice, and survives a draft", () => {
+    expect(buildCreateBody(s, type({ followup_mode: "OPTIONAL" }), null).needs_followup).toBe(true);
+    expect(buildCreateBody(s, type({ followup_mode: "REQUIRED" }), null).needs_followup).toBeUndefined();
+    expect(buildCreateBody(s, type({ followup_mode: "NONE" }), null).needs_followup).toBeUndefined();
+    const back = fromDraftPayload(toDraftPayload(s), { equipment: null, names: {} });
+    expect(back.needsFollowup).toBe(true);
   });
 });

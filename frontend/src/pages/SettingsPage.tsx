@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import { Box, Button, Card, CardContent, Chip, Stack, TextField, Typography } from "@mui/material";
 import { settingsApi } from "../api/resources";
 import type { Setting } from "../api/types";
@@ -38,6 +39,13 @@ export function SettingsPage() {
       <ErrorAlert error={error} />
       {loading && !data ? <Loading /> : (
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
+          <Card variant="outlined">
+            <CardContent>
+              <Typography variant="subtitle1" fontWeight={700}>انواع گزارش</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>ویرایش متن راهنما و وضعیت انواع گزارش</Typography>
+              <Button component={RouterLink} to="/report-types" variant="outlined" size="small">باز کردن انواع گزارش</Button>
+            </CardContent>
+          </Card>
           {data?.map((s) => (
             <Card key={s.key} variant="outlined">
               <CardContent>

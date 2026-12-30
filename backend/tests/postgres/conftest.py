@@ -48,16 +48,27 @@ _CLEANUP_SQL = (
     "DELETE FROM refresh_tokens",
     "DELETE FROM login_attempts",
     "DELETE FROM report_drafts",
+    "DELETE FROM report_parts",
+    "DELETE FROM parts",
+    "DELETE FROM units",
     "DELETE FROM favorite_people",
     "DELETE FROM user_report_preferences",
     "DELETE FROM report_participants",
     "DELETE FROM reports",
+    "DELETE FROM episode_tags",
+    "DELETE FROM failure_episodes",
+    # list items created by tests only; the demo items of the redesign-lists migration stay (and are re-activated)
+    "DELETE FROM failure_types WHERE group_id IS NOT NULL OR name NOT IN ('خرابی قطعه', 'خارج شدن از تنظیم')",
+    "DELETE FROM restore_actions WHERE group_id IS NOT NULL OR name NOT IN ('تعویض قطعه', 'تنظیم مجدد')",
+    "UPDATE failure_types SET is_active = true",
+    "UPDATE restore_actions SET is_active = true",
     "DELETE FROM report_sequences",
-    # types created by tests only; the four seeded ones stay (their codes are fixed by the initial migration)
-    "DELETE FROM report_types WHERE code NOT IN ('MINOR_FAILURE_REPAIR', 'MAJOR_FAILURE_REPAIR', 'PERIODIC_SERVICE', 'INSPECTION_VISIT')",
+    # types created by tests only; the four old seeded ones and the four built-in kinds (Ra) stay
+    "DELETE FROM report_types WHERE NOT is_system AND code NOT IN ('MINOR_FAILURE_REPAIR', 'MAJOR_FAILURE_REPAIR', 'PERIODIC_SERVICE', 'INSPECTION_VISIT')",
     "DELETE FROM equipment",
     "DELETE FROM equipment_import_batches",
     "DELETE FROM user_groups",
+    "DELETE FROM system_settings WHERE key = 'EMERGENCY_RESET_LAST_ID'",  # written by the Pm emergency reset
     "UPDATE system_settings SET updated_by = NULL",
     "UPDATE users SET import_batch_id = NULL",  # users <-> personnel_import_batches reference each other
     "DELETE FROM personnel_import_batches",

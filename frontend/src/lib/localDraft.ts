@@ -8,7 +8,8 @@
  * every other user's copy is removed the moment a different user signs in (shared computers).
  * A second slot holds the version that was just replaced by a restore/choice, so «واگرد» can bring it back.
  */
-import { newRowKey, type FormState } from "../pages/report/reportForm";
+import { mayWriteFor } from "./tabSession";
+import { emptyState, newRowKey, type FormState } from "../pages/report/reportForm";
 
 const MAIN = "ems.reportForm.";
 const UNDO = "ems.reportForm.undo.";
@@ -27,6 +28,7 @@ function store(): Storage | null {
 }
 
 function write(key: string, snap: LocalSnapshot) {
+  if (!mayWriteFor(snap.userId)) return; // a tab left behind by another sign-in must not bring its copy back
   try { store()?.setItem(key, JSON.stringify(snap)); } catch { /* quota / private mode: the server draft remains the safety net */ }
 }
 
@@ -36,7 +38,10 @@ function read(key: string, userId: number): LocalSnapshot | null {
     if (!raw) return null;
     const snap = JSON.parse(raw) as LocalSnapshot;
     if (snap?.v !== 1 || snap.userId !== userId || !snap.form || typeof snap.savedAt !== "string") return null;
-    return { ...snap, form: { ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })) } };
+    // a copy written by an older version lacks the newer fields: they start empty
+    return { ...snap, form: { ...emptyState(), ...snap.form, labor: (snap.form.labor ?? []).map((r) => ({ ...r, key: newRowKey() })),
+      parts: (snap.form.parts ?? []).map((r) => ({ ...r, key: newRowKey() })),
+      request: snap.form.request ? { ...snap.form.request, parts: snap.form.request.parts.map((r) => ({ ...r, key: newRowKey() })) } : null } };
   } catch { return null; }
 }
 

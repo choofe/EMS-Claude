@@ -24,7 +24,7 @@ def test_access_token_roundtrip_carries_only_identity():
     assert sec.decode_access_token(token) == 42
     assert expires_in == get_settings().access_token_expire_minutes * 60
     payload = jwt.decode(token, options={"verify_signature": False})
-    assert set(payload) == {"sub", "typ", "iat", "exp", "jti"}  # no role / groups inside
+    assert set(payload) == {"sub", "ver", "typ", "iat", "exp", "jti"}  # identity and token version only, no role / groups
 
 
 def test_expired_token_rejected():
@@ -56,7 +56,7 @@ def test_wrong_token_type_rejected():
 def _token(iat_offset: int, exp_offset: int) -> str:
     s = get_settings()
     now = sec.utcnow()
-    return jwt.encode({"sub": "1", "typ": "access", "iat": now + timedelta(seconds=iat_offset),
+    return jwt.encode({"sub": "1", "ver": 0, "typ": "access", "iat": now + timedelta(seconds=iat_offset),
                        "exp": now + timedelta(seconds=exp_offset)},
                       s.jwt_secret_key, algorithm=s.jwt_algorithm)
 
@@ -132,3 +132,14 @@ def test_config_hardening_from_review():
         Settings(jwt_secret_key="x1y2z3Q9w8e7r6t5y4u3i2o1p0LKJHGF", cors_allow_origins=["*"], **ok)
     assert Settings(jwt_secret_key="x1y2z3Q9w8e7r6t5y4u3i2o1p0LKJHGF", **ok)
     assert Settings(jwt_secret_key="0123456789abcdef" * 4, **ok)         # `openssl rand -hex 32` style passes
+
+
+def test_token_version_is_carried_and_required():
+    token, _ = sec.create_access_token(7, token_version=3)
+    assert sec.decode_access_claims(token) == (7, 3)
+    s = get_settings()
+    now = sec.utcnow()
+    base = {"sub": "7", "typ": "access", "iat": now, "exp": now + timedelta(minutes=5)}
+    for extra in ({}, {"ver": "3"}, {"ver": True}, {"ver": -1}, {"ver": None}):   # missing or malformed version
+        forged = jwt.encode({**base, **extra}, s.jwt_secret_key, algorithm=s.jwt_algorithm)
+        assert sec.decode_access_claims(forged) is None

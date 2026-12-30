@@ -1,25 +1,43 @@
 import { request } from "./http";
-import type { Candidate, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, Setting, TokenResponse, User } from "./types";
+import type {
+  ManagedTagItem, MergeCandidate, Part, SimilarPart, Unit, TagItem, FailureState, Candidate, EpisodeSummary, EpisodeRequest, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
     request<TokenResponse>("/auth/login", { method: "POST", body: { username, password }, auth: false }),
-  logout: () => request<void>("/auth/logout", { method: "POST", csrf: true, auth: false }),
+  logout: () => request<void>("/auth/logout", { method: "POST", csrf: true, auth: false, signOut: true }),
   changePassword: (current_password: string, new_password: string) =>
     request<TokenResponse>("/auth/change-password", { method: "POST", body: { current_password, new_password } }),
 };
 
 export type Paging = { limit: number; offset: number };
 
+export interface ProfileBody { username: string; password: string; role_code: string; must_change_password: boolean }
+export interface PersonCreateBody {
+  first_name: string; last_name: string; personnel_code: string; mobile: string; group_ids: number[]; profile?: ProfileBody;
+}
+
 export const usersApi = {
-  list: (q: Paging & { q?: string; role_code?: string; is_active?: boolean; group_id?: number }) =>
+  list: (q: Paging & { q?: string; role_code?: string; is_active?: boolean; group_id?: number; has_login?: boolean }) =>
     request<Page<User>>("/users", { query: q }),
+  noGroupAlert: () => request<NoGroupAlert>("/users/no-group-alert"),
+  dismissNoGroupAlert: () => request<NoGroupAlert>("/users/no-group-alert/dismiss", { method: "POST" }),
   create: (body: { username: string; full_name: string; role_code: string; password: string; group_ids: number[]; must_change_password: boolean }) =>
     request<User>("/users", { method: "POST", body }),
+  sameName: (first_name: string, last_name: string, signal?: AbortSignal) =>
+    request<SameNameCheck>("/users/same-name", { query: { first_name, last_name }, signal }),
+  createPerson: (body: PersonCreateBody) => request<User>("/users/people", { method: "POST", body }),
+  createProfile: (id: number, body: ProfileBody) => request<User>(`/users/${id}/profile`, { method: "POST", body }),
   update: (id: number, body: { full_name?: string; first_name?: string; last_name?: string; role_code?: string }) =>
     request<User>(`/users/${id}`, { method: "PATCH", body }),
   setActive: (id: number, active: boolean) =>
     request<User>(`/users/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  setPersonnelCode: (id: number, personnel_code: string, why: { reason?: string; note?: string }) =>
+    request<User>(`/users/${id}/personnel-code`, { method: "PUT", body: { personnel_code, ...why } }),
+  setMobile: (id: number, mobile: string) => request<User>(`/users/${id}/mobile`, { method: "PUT", body: { mobile } }),
+  setUsername: (id: number, username: string, reason: string, note?: string) =>
+    request<User>(`/users/${id}/username`, { method: "PUT", body: { username, reason, note } }),
+  setLogin: (id: number, enabled: boolean) => request<User>(`/users/${id}/login/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   setGroups: (id: number, group_ids: number[]) =>
     request<User>(`/users/${id}/groups`, { method: "PUT", body: { group_ids } }),
   resetPassword: (id: number, password: string, must_change_password: boolean) =>
@@ -40,7 +58,7 @@ export const groupsApi = {
 };
 
 export const equipmentApi = {
-  list: (q: Paging & { q?: string; group_id?: number; is_active?: boolean }) =>
+  list: (q: Paging & { q?: string; group_id?: number; is_active?: boolean; stopped?: boolean }) =>
     request<Page<Equipment>>("/equipment", { query: q }),
   get: (id: number) => request<Equipment>(`/equipment/${id}`),
   create: (body: { equipment_code: string; group_id: number; description: string | null }) =>
@@ -61,6 +79,36 @@ export const reportTypesApi = {
     request<ReportType>(`/report-types/${id}`, { method: "PATCH", body }),
   setActive: (id: number, active: boolean) =>
     request<ReportType>(`/report-types/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+};
+
+export type ListName = "failure-types" | "restore-actions";
+/** Management of the two chip lists (who may write what is decided by the server). */
+export const tagListsApi = {
+  list: (name: ListName, include_inactive: boolean) => request<ManagedTagItem[]>(`/${name}`, { query: { include_inactive } }),
+  create: (name: ListName, body: { name: string; group_id: number | null }) => request<ManagedTagItem>(`/${name}`, { method: "POST", body }),
+  rename: (name: ListName, id: number, value: string) => request<ManagedTagItem>(`/${name}/${id}`, { method: "PATCH", body: { name: value } }),
+  setActive: (name: ListName, id: number, active: boolean) =>
+    request<ManagedTagItem>(`/${name}/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  remove: (name: ListName, id: number) => request<void>(`/${name}/${id}`, { method: "DELETE" }),
+};
+
+/** Units and consumable parts (docs/management-api.md). */
+export const unitsApi = {
+  list: (include_inactive: boolean) => request<Unit[]>("/units", { query: { include_inactive } }),
+  create: (name: string) => request<Unit>("/units", { method: "POST", body: { name } }),
+  rename: (id: number, name: string) => request<Unit>(`/units/${id}`, { method: "PATCH", body: { name } }),
+  setActive: (id: number, active: boolean) => request<Unit>(`/units/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  remove: (id: number) => request<void>(`/units/${id}`, { method: "DELETE" }),
+};
+export const partsApi = {
+  list: (include_inactive: boolean) => request<Part[]>("/parts", { query: { include_inactive } }),
+  similar: (name: string) => request<SimilarPart[]>("/parts/similar", { query: { name } }),
+  mergePreview: (name: string) => request<MergeCandidate[]>("/parts/merge-preview", { query: { name } }),
+  create: (body: { name: string; unit_id: number; group_id: number | null; merge_part_ids?: number[] }) =>
+    request<Part>("/parts", { method: "POST", body }),
+  update: (id: number, body: { name?: string; unit_id?: number }) => request<Part>(`/parts/${id}`, { method: "PATCH", body }),
+  setActive: (id: number, active: boolean) => request<Part>(`/parts/${id}/${active ? "activate" : "deactivate"}`, { method: "POST" }),
+  remove: (id: number) => request<void>(`/parts/${id}`, { method: "DELETE" }),
 };
 
 export const settingsApi = {
@@ -115,7 +163,11 @@ export const reportsApi = {
   list: (q: ReportListQuery, signal?: AbortSignal) => request<ReportListPage>("/reports", { query: q as Record<string, string | number | boolean | undefined>, signal }),
   columns: () => request<ReportColumn[]>("/reports/columns"),
   detail: (id: number) => request<ReportDetail>(`/reports/${id}`),
+  setFollowup: (id: number, done: boolean) => request<ReportDetail>(`/reports/${id}/followup`, { method: "PUT", body: { done } }),
   entryConfig: () => request<EntryConfig>("/reports/entry-config"),
+  failureState: (equipmentId: number) => request<FailureState>("/reports/failure-state", { query: { equipment_id: equipmentId } }),
+  failureTypes: (groupId: number) => request<TagItem[]>("/failure-types", { query: { group_id: groupId } }),
+  restoreActions: (groupId: number) => request<TagItem[]>("/restore-actions", { query: { group_id: groupId } }),
   candidates: (q: { equipment_id?: number; group_id?: number; q?: string; limit?: number; favorites_only?: boolean }) =>
     request<Candidate[]>("/reports/participant-candidates", { query: q }),
   suggestions: (q: { equipment_id?: number; group_id?: number }) =>
@@ -127,9 +179,19 @@ export const reportsApi = {
   quickPick: () => request<QuickPick>("/reports/equipment-quick-pick"),
   heartbeat: () => request<{ ok: boolean; server_time: string }>("/reports/heartbeat", { method: "POST" }),
   create: (body: ReportCreateBody) => request<ReportCreated>("/reports", { method: "POST", body }),
-  drafts: (signal?: AbortSignal) => request<Draft[]>("/reports/drafts", { signal }),
+  drafts: (signal?: AbortSignal, signOut?: boolean) => request<Draft[]>("/reports/drafts", { signal, signOut }),
   createDraft: (payload: DraftPayload) => request<Draft>("/reports/drafts", { method: "POST", body: { payload } }),
   updateDraft: (id: number, payload: DraftPayload, version: number) =>
     request<Draft>(`/reports/drafts/${id}`, { method: "PUT", body: { payload, version } }),
-  deleteDraft: (id: number, signal?: AbortSignal) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal }),
+  deleteDraft: (id: number, signal?: AbortSignal, signOut?: boolean) => request<void>(`/reports/drafts/${id}`, { method: "DELETE", signal, signOut }),
+};
+
+/** The most the server returns for the stopped list; a page that reaches it must say so (it has no continuation). */
+export const STOPPED_LIMIT = 200;
+
+export const failureSummaryApi = {
+  stopped: () => request<StoppedItem[]>("/failure-summary/stopped", { query: { limit: STOPPED_LIMIT } }),
+  episode: (id: number) => request<EpisodeSummary>(`/failure-summary/episodes/${id}`),
+  requests: (id: number) => request<EpisodeRequest[]>(`/failure-summary/episodes/${id}/requests`),
+  equipment: (id: number) => request<EquipmentFailureState>(`/failure-summary/equipment/${id}`),
 };

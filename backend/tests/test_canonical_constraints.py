@@ -27,7 +27,21 @@ _OTHER_CHECKS = {"ck_report_participants_minutes_range", "ck_report_types_labor_
                  "ck_favorite_people_not_self",
                  # personnel phase Pa (e1c7b2d9f640; checked in tests/test_personnel_foundation.py)
                  "ck_users_login_all_or_none", "ck_users_login_enabled_needs_profile",
-                 "ck_users_personnel_code_range", "ck_users_mobile_format"}
+                 "ck_users_personnel_code_range", "ck_users_mobile_format",
+                 # redesign Ra (e7c3a9d5b184; checked in tests/test_report_kinds.py and tests/test_report_timing.py)
+                 "ck_report_types_followup_mode_valid", "ck_report_types_kind_valid", "ck_report_types_system_iff_kind",
+                 "ck_reports_ended_after_start", "ck_reports_time_unknown_no_end",
+                 # redesign Rb (a8d4c1e7f963; checked in tests/test_failure_episodes.py)
+                 "ck_failure_episodes_ended_after_start", "ck_reports_episode_role_valid",
+                 # redesign-lists (b9e5d2f8a074; checked in tests/test_episode_lists.py)
+                 "ck_episode_tags_kind_valid", "ck_episode_tags_position_valid", "ck_episode_tags_kind_matches_list",
+                 "ck_episode_tags_item_xor_text",
+                 # redesign-followup (c7f2a9d4e610; checked in tests/test_followup.py)
+                 "ck_reports_followup_mark_valid",
+                 # redesign-parts-lines (c1e5f7a9d360; checked in tests/test_report_parts.py)
+                 "ck_report_parts_part_or_other", "ck_report_parts_quantity_positive",
+                 # redesign-request-link (f5b8d3c1a927; checked in tests/postgres/test_request_link_pg.py)
+                 "ck_reports_source_not_self"}
 
 
 def test_model_check_constraints_match_the_migration():

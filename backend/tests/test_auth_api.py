@@ -447,3 +447,204 @@ async def test_change_password_after_deactivation_race_changes_nothing(env):
     await db.refresh(user)
     assert user.hashed_password == old_hash
     assert (await db.execute(select(func.count()).select_from(m.RefreshToken))).scalar_one() == 0
+
+
+# ---------- 7c: token version, blocked message, lockout order ----------
+
+def _boss_actor(db, env):
+    from app.services.auth_service import load_principal
+    return load_principal(db, env["boss"].id)
+
+
+async def _alive(c, h) -> bool:
+    return (await c.get("/_t/ping", headers=h)).status_code == 200
+
+
+async def test_access_token_stays_dead_after_login_switch_off_and_on(env):
+    from app.services import personnel_admin
+    db, c = env["db"], env["client"]
+    h = bearer(await login(c))
+    assert await _alive(c, h)
+    actor = await _boss_actor(db, env)
+    await personnel_admin.set_login_enabled(db, actor=actor, user_id=env["ali"].id, enabled=False)
+    assert not await _alive(c, h)
+    await personnel_admin.set_login_enabled(db, actor=actor, user_id=env["ali"].id, enabled=True)
+    assert not await _alive(c, h)                      # the old token must NOT come back to life
+    assert await _alive(c, bearer(await login(c)))     # a fresh sign-in works
+
+
+async def test_access_token_stays_dead_after_deactivate_and_reactivate(env):
+    from app.services import user_admin
+    db, c = env["db"], env["client"]
+    h = bearer(await login(c))
+    actor = await _boss_actor(db, env)
+    await user_admin.set_active(db, actor=actor, user_id=env["ali"].id, active=False)
+    await user_admin.set_active(db, actor=actor, user_id=env["ali"].id, active=True)
+    assert not await _alive(c, h)
+
+
+async def test_access_token_dies_after_admin_password_reset_without_forced_change(env):
+    from app.services import user_admin
+    db, c = env["db"], env["client"]
+    h = bearer(await login(c))
+    await user_admin.reset_password_for(db, actor=await _boss_actor(db, env), user_id=env["ali"].id,
+                                        password="Another-Pass-77", force_change=False)
+    assert not await _alive(c, h)                      # not merely 403: the token itself is refused (401)
+    assert (await c.get("/_t/ping", headers=h)).status_code == 401
+
+
+async def test_change_password_kills_old_access_tokens_and_returns_a_working_one(env):
+    c = env["client"]
+    old = await login(c)
+    other = await login(c)                             # a second session of the same user
+    r = await c.post("/auth/change-password", headers=bearer(old),
+                     json={"current_password": PW, "new_password": "Brand-New-Pass-5"})
+    assert r.status_code == 200
+    assert (await c.get("/_t/ping", headers=bearer(old))).status_code == 401
+    assert (await c.get("/_t/ping", headers=bearer(other))).status_code == 401
+    assert await _alive(c, bearer(r))
+
+
+async def test_force_password_change_all_ends_every_access_token(env):
+    from app.services import user_admin
+    db, c = env["db"], env["client"]
+    h = bearer(await login(c))
+    await user_admin.force_password_change_all(db)
+    assert (await c.get("/_t/ping", headers=h)).status_code == 401
+
+
+async def test_emergency_reset_ends_old_access_tokens(env):
+    from app.core.config import Settings
+    from app.services import bootstrap
+    db, c = env["db"], env["client"]
+    h = bearer(await login(c, "boss"))
+    cfg = Settings(_env_file=None, default_admin_password=None, emergency_reset_username="boss",
+                   emergency_reset_password="Emergency-Pass-9!x", emergency_reset_id="r7c")
+    assert await bootstrap.apply_emergency_reset(db, cfg) is True
+    assert (await c.get("/_t/ping", headers=h)).status_code == 401
+
+
+async def test_refresh_issues_an_access_token_with_the_current_version(env):
+    c = env["client"]
+    first = await login(c)
+    r = await c.post("/auth/refresh", headers=CSRF)
+    assert r.status_code == 200 and await _alive(c, bearer(r))
+    assert await _alive(c, bearer(first))              # an unrelated, still-valid token is untouched
+
+
+async def test_access_token_without_version_claim_is_refused(env):
+    import jwt as pyjwt
+    s = get_settings()
+    now = utcnow()
+    legacy = pyjwt.encode({"sub": str(env["ali"].id), "typ": "access", "iat": now, "exp": now + timedelta(minutes=5)},
+                          s.jwt_secret_key, algorithm=s.jwt_algorithm)
+    assert (await env["client"].get("/_t/ping", headers={"Authorization": f"Bearer {legacy}"})).status_code == 401
+
+
+async def test_switched_off_login_after_correct_password_says_so(env):
+    db, c = env["db"], env["client"]
+    (await db.get(m.User, env["ali"].id)).login_enabled = False
+    await db.commit()
+    r = await login(c)
+    assert r.status_code == 403 and r.json() == {"detail": "login_disabled"} and "set-cookie" not in r.headers
+    wrong = await login(c, "ali", "wrong-password-x")
+    assert wrong.status_code == 401 and wrong.json() == {"detail": "invalid_credentials"}  # no hint without the password
+    tokens = (await db.execute(select(func.count()).select_from(m.RefreshToken))).scalar_one()
+    assert tokens == 0
+
+
+async def test_blocked_message_counts_toward_lockout_and_never_applies_to_inactive_people(env):
+    db, c = env["db"], env["client"]
+    gone = await f.user(db, "gone2", "USER", active=False)
+    gone.login_enabled = False
+    (await db.get(m.User, env["ali"].id)).login_enabled = False
+    await db.commit()
+    assert (await login(c, "gone2")).status_code == 401           # inactive person: still the generic answer
+    for _ in range(5):
+        assert (await login(c)).status_code == 403
+    assert (await login(c)).status_code == 429                     # repeated attempts lock like any other failure
+
+
+async def test_lockout_follows_attempt_order_not_timestamps(env):
+    """The application clock can jump back: five failures written AFTER a success must lock the account even when
+    their timestamps are older than the success'. Ordering is by id (7c)."""
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now))
+    await db.flush()
+    for i in range(5):
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=2, seconds=i)))
+        await db.flush()
+    await db.commit()
+    assert (await login(c)).status_code == 429
+
+
+async def test_failures_before_a_later_written_success_do_not_count_even_with_newer_timestamps(env):
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    for i in range(5):
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now + timedelta(seconds=i)))
+        await db.flush()
+    db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now - timedelta(minutes=1)))
+    await db.commit()
+    assert (await login(c)).status_code == 200
+
+
+# ---------- 7c review fixes: F-02 (latest success found by id alone) and F-03 (Retry-After in timestamp order) ----------
+
+async def test_success_older_than_the_window_still_ends_the_failure_streak(env):
+    """F-02: after a backward clock step the latest success (highest id) can carry a timestamp older than the window.
+    Failures written BEFORE it must not count, whatever the timestamps say."""
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    for i in range(5):
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=1, seconds=i)))
+        await db.flush()
+    db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now - timedelta(minutes=30)))  # outside the window
+    await db.commit()
+    assert (await login(c)).status_code == 200
+
+
+async def test_failures_after_an_old_success_still_lock(env):
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    db.add(m.LoginAttempt(username="ali", ip=None, success=True, attempted_at=now - timedelta(minutes=30)))
+    await db.flush()
+    for i in range(5):
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=2, seconds=i)))
+        await db.flush()
+    await db.commit()
+    assert (await login(c)).status_code == 429
+
+
+async def _shift_attempts(db, seconds: int) -> None:
+    from app.core.security import as_utc
+    for row in (await db.execute(select(m.LoginAttempt))).scalars():
+        row.attempted_at = as_utc(row.attempted_at) - timedelta(seconds=seconds)
+    await db.commit()
+
+
+@pytest.mark.parametrize("ages_min", [
+    [1, 3, 3, 3, 3],           # id order disagrees with time order (the review's example): 12 min, not 14
+    [2, 14, 2, 2, 2, 2],       # six failures; the id-ordered pick would UNDERESTIMATE (1 min instead of 13)
+    [4, 3, 2, 1, 0.5],         # ordinary chronological order
+])
+async def test_retry_after_follows_timestamp_expiry_not_id_order(env, ages_min):
+    """F-03: the decision to lock counts failures by id; the advertised wait is when enough of them age out of the
+    window, which is a matter of timestamps. The advertised moment must be neither early nor late."""
+    db, c = env["db"], env["client"]
+    now = utcnow()
+    for age in ages_min:                                   # id order = the order of the list
+        db.add(m.LoginAttempt(username="ali", ip=None, success=False, attempted_at=now - timedelta(minutes=age)))
+        await db.flush()
+    await db.commit()
+    r = await login(c)
+    assert r.status_code == 429
+    retry = int(r.headers["Retry-After"])
+    ages = sorted(ages_min, reverse=True)                  # oldest first
+    expected = 15 * 60 - ages[len(ages) - 5] * 60          # the (len-5)-th oldest failure leaves the window
+    assert abs(retry - expected) <= 3, (retry, expected)
+    await _shift_attempts(db, retry - 10)                  # 10 s before the advertised end: still locked
+    assert (await login(c)).status_code == 429
+    await _shift_attempts(db, 20)                          # 10 s after it: the sign-in works
+    assert (await login(c)).status_code == 200

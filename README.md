@@ -1,8 +1,9 @@
 # EMS-Claude — Equipment Maintenance Reporting System
 
 Equipment/maintenance activity reporting system (not a full CMMS).
-**Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`); Phase 7
-(reports list/detail, editing, priority system) is next.
+**Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`). Phase 7 is in progress on
+`phase7`: `7a`/`7b` (reports read API and list/detail UI) and the personnel phase (`personnel-accepted`) are accepted;
+`7c` (delegate entry) is next, then editing, lock/soft delete and the priority system.
 
 Project documents (synced here at the end of every phase; the project files remain the source of truth):
 
@@ -39,6 +40,12 @@ python -m pytest -v
   and is wiped/re-migrated on every run, so its name must end with `_test`
   (enforced) — your dev database `ems_db` is never touched.
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs both backend suites (SQLite, PostgreSQL 16), the frontend tests (two shards) and the
+production build on every pull request and on pushes to the integration branches. Results are on the pull request and in
+the repository's Actions tab.
+
 ### Frontend (Phase 4b)
 
 See `docs/frontend.md` (`npm install`, `npm run dev`, `npm test`).
@@ -62,7 +69,7 @@ List, detail and equipment history pages; every role lands on `/reports` (dashbo
 
 Read side of reports: list with filters and cursor, detail, column registry, equipment history: see `docs/report-views.md`. No migration.
 
-### Personnel phase (in progress)
+### Personnel phase (accepted, merged into `phase7`)
 
 Sub-phase `Pa` (data foundation: optional login profile, personnel code, mobile): see `docs/personnel.md`. Run
 `alembic upgrade head` (migration `e1c7b2d9f640`). Sub-phase `Pb` (management API: new people, login profiles, personnel
@@ -77,6 +84,22 @@ Sub-phase `Pj` (frontend of `Pi`: names in the lists, same-name and in-file-dupl
 
 Batch list, people of a batch and the two-step cancel dialog: `docs/frontend.md` («Personnel import history page»); page `/personnel/import/history` (frontend only).
 
+### Creating people and accounts (phase-personnel, Pk)
+
+A new-person form with an optional login account, an account for an existing person without one, and one password chooser (random, mobile, derived, manual) shared with the temporary-password dialog: `docs/frontend.md` («Creating people and accounts»). Mostly frontend, plus one small read endpoint for the same-name notice (`GET /users/same-name`, so the backend must be updated too); no migration.
+
+### Editing people and accounts (phase-personnel, Pl)
+
+Row-menu actions of the users page: names, personnel code and username (with a recorded reason), mobile, role change, and two separate switches (person active, sign-in on/off): `docs/frontend.md` («Editing people and accounts»). Frontend only; no migration.
+
+### Users list (phase-personnel, Pf)
+
+Users list with personnel-code column, group and state tags, «people without a group» first and banner, mobile numbers for MANAGEMENT only: `docs/frontend.md` («Users list») and `docs/personnel.md`. Run `alembic upgrade head` (migration `c5a1f7d3e902`, the `USER` role label becomes «تکنسین کاربر»).
+
+### Failure causes and restore actions (redesign-lists)
+
+Lists and chips of a failure episode: see `docs/report-creation.md`. Run `alembic upgrade head` (migration `b9e5d2f8a074`).
+
 ### Management API (Phase 4a)
 
 Users, groups, equipment, report types and settings: see `docs/management-api.md`. Run `alembic upgrade head` after
@@ -84,8 +107,10 @@ pulling — migration `c4a9d7e2b610` normalises existing usernames/codes (and st
 
 ### Authentication (Phase 3)
 
-See `docs/auth.md`. After `alembic upgrade head`, create the first administrator (no default
-accounts or passwords exist):
+See `docs/auth.md`. After `alembic upgrade head`, create the first administrator. On a host without a shell,
+set `DEFAULT_ADMIN_PASSWORD` (and optionally `DEFAULT_ADMIN_USERNAME`) instead: the application creates a manager only when
+the users table is empty and forces a password change at the first sign-in; remove the variables afterwards (see the
+bootstrap section of `docs/auth.md`, which also describes the emergency reset). From a shell:
 
 ```bash
 python -m app.cli create-user --username admin --full-name "Admin" --role MANAGEMENT

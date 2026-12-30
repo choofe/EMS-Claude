@@ -6,6 +6,7 @@ import { render } from "@testing-library/react";
 import { ThemeProvider } from "@mui/material";
 import { theme } from "../../theme/theme";
 import { ReportDetailPage } from "./ReportDetailPage";
+import { AuthProvider } from "../../auth/AuthProvider";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
 import type { ReportColumn, ReportDetail, ReportListItem } from "../../api/types";
 import { act, renderHook } from "@testing-library/react";
@@ -23,8 +24,8 @@ const COLUMNS = [
   col("my_minutes", "زمان من"), col("total_minutes", "جمع زمان کار", { default_visible: false }),
 ];
 const item = (o: Partial<ReportListItem> = {}): ReportListItem => ({
-  id: 1, report_number: "05-ELV-001", event_datetime: ts, created_at: ts, group: { id: 1, code: "ELV", name: "آسانسور" },
-  report_type: { id: 5, code: "MINOR", name_fa: "خرابی جزئی", is_failure: true }, equipment: { id: 10, code: "ELV-001" }, is_general: false,
+  id: 1, report_number: "05-ELV-001", event_datetime: ts, ended_at: null, time_unknown: false, restricted: false, created_at: ts, group: { id: 1, code: "ELV", name: "آسانسور" },
+  report_type: { id: 5, code: "MINOR", name_fa: "خرابی جزئی", is_failure: true, kind: null }, equipment: { id: 10, code: "ELV-001" }, is_general: false,
   creator: { id: 2, full_name: "علی رضایی" }, description_summary: "تعویض فیوز", is_locked: false, my_minutes: 90, total_minutes: null, people_count: null, ...o,
 });
 const detail = (o: Partial<ReportDetail> = {}): ReportDetail => ({
@@ -172,15 +173,14 @@ describe("reports list", () => {
     expect(end - start).toBe(24 * 3600 * 1000 - 1);                                              // the whole day, inclusive to the last millisecond
   });
 
-  it("equipment history = the same list filtered by equipment_id, with a removable chip and the moved-equipment notice", async () => {
-    const m = mockFetch({ ...routes(), "GET /reports": (c) => json(200, page([item()], null, c.query.get("equipment_id") === "10")) });
-    renderApp("/reports?equipment_id=10&equipment=ELV-001");
-    expect(await screen.findByText("تاریخچه تجهیز ELV-001")).toBeInTheDocument();
+  it("equipment history = the same list filtered by equipment_id, with the moved-equipment notice", async () => {
+    const m = mockFetch({
+      ...routes(), "GET /reports": (c) => json(200, page([item()], null, c.query.get("equipment_id") === "10")),
+      "GET /equipment/10": () => json(404, { detail: "equipment_not_found" }), "GET /failure-summary/equipment/10": () => json(404, { detail: "equipment_not_found" }),
+    });
+    renderApp("/equipment/10");
     expect(await screen.findByText("ممکن است گزارش‌هایی از گروه قبلی وجود داشته باشد.")).toBeInTheDocument();
     expect(listCalls(m)[0].query.get("equipment_id")).toBe("10");
-    await userEvent.click(within(screen.getByText("تاریخچه تجهیز ELV-001").closest(".MuiChip-root") as HTMLElement).getByTestId("CancelIcon"));
-    await waitFor(() => expect(screen.queryByText("تاریخچه تجهیز ELV-001")).not.toBeInTheDocument());
-    expect(screen.queryByText(/گروه قبلی/)).not.toBeInTheDocument();
   });
 
   it("on a phone the same rows render as cards (number, equipment or general marker, summary, own minutes) linking to the detail", async () => {
@@ -229,13 +229,13 @@ describe("report detail", () => {
     mockFetch({ ...routes(), "GET /reports/1": () => json(200, detail()), "GET /reports": () => json(200, page([])) });
     renderApp("/reports/1");
     expect(await screen.findByRole("heading", { name: "گزارش 05-ELV-001" })).toBeInTheDocument();
-    expect(screen.queryByText(/مدیر سامانه/)).not.toBeInTheDocument();                           // collapsed by default
+    expect(within(screen.getByRole("main")).queryByText(/مدیر سامانه/)).not.toBeInTheDocument();                           // collapsed by default
     await userEvent.click(screen.getByRole("button", { name: "دیدن ساعت کاری من" }));
     expect(screen.getByText("فقط ردیف مربوط به خودتان نمایش داده می‌شود.")).toBeInTheDocument();
     expect(screen.getByText(/مدیر سامانه \(شما\)/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "پنهان کردن ساعات کاری" }));
-    expect(screen.queryByText(/مدیر سامانه/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "ELV-001" })).toHaveAttribute("href", "/reports?equipment_id=10&equipment=ELV-001");
+    expect(within(screen.getByRole("main")).queryByText(/مدیر سامانه/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "ELV-001" })).toHaveAttribute("href", "/equipment/10");
     expect(screen.queryByText("عمومی (بدون تجهیز)")).not.toBeInTheDocument();
   });
 
@@ -282,12 +282,12 @@ describe("report detail", () => {
 
   it("navigating from one report to another never shows the first report under the second URL, even if the second answer is slow or fails", async () => {
     let answer2: (r: Response) => void = () => {};
-    mockFetch({ "GET /reports/1": () => json(200, detail()), "GET /reports/2": () => new Promise<Response>((res) => { answer2 = res; }) });
+    mockFetch({ ...routes(), "GET /reports/1": () => json(200, detail()), "GET /reports/2": () => new Promise<Response>((res) => { answer2 = res; }) });
     const Go = () => { const nav = useNavigate(); return <button onClick={() => nav("/reports/2")}>go</button>; };
     render(
       <ThemeProvider theme={theme}>
         <MemoryRouter initialEntries={["/reports/1"]}>
-          <Routes><Route path="/reports/:id" element={<><Go /><ReportDetailPage /></>} /></Routes>
+          <AuthProvider><Routes><Route path="/reports/:id" element={<><Go /><ReportDetailPage /></>} /></Routes></AuthProvider>
         </MemoryRouter>
       </ThemeProvider>,
     );
@@ -314,5 +314,93 @@ describe("useDebounced", () => {
       act(() => { vi.advanceTimersByTime(400); });
       expect(result.current.q).toBe("ab");
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("date-only reports", () => {
+  it("shows the date only, never the placeholder time, in the list and the detail", async () => {
+    const dateOnly = item({ time_unknown: true, event_datetime: "2026-03-21T04:30:00Z" });  // 08:00 Tehran placeholder
+    mockFetch({ ...routes(), "GET /reports": () => json(200, page([dateOnly])), "GET /reports/1": () => json(200, detail(dateOnly)) });
+    renderApp("/reports");
+    expect(await screen.findByText(/۱۴۰۵\/۰۱\/۰۱ \(ساعت نامشخص\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/۰۸:۰۰/)).not.toBeInTheDocument();
+  });
+});
+
+describe("restricted rows (a colleague's report seen by a USER)", () => {
+  const restricted = item({ restricted: true, created_at: null, ended_at: null, is_locked: null, my_minutes: null, total_minutes: null, people_count: null });
+
+  it("renders the list without a creation time or minutes and without breaking on nulls", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports": () => json(200, page([restricted])) });
+    renderApp("/reports");
+    expect(await screen.findByText("تعویض فیوز")).toBeInTheDocument();
+    expect(screen.queryByText(/زمان من:/)).not.toBeInTheDocument();
+  });
+
+  it("renders the detail with the description and no creation time, lock chip or end time", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports/1": () => json(200, detail({ ...restricted, participants: [{ user_id: 1, full_name: "مدیر سامانه", minutes: 20, is_me: true }] })) });
+    renderApp("/reports/1");
+    expect(await screen.findByText("شرح کامل گزارش")).toBeInTheDocument();
+    expect(screen.queryByText("زمان ثبت")).not.toBeInTheDocument();
+    expect(screen.queryByText(/قفل‌شده/)).not.toBeInTheDocument();
+  });
+});
+
+describe("follow-up", () => {
+  const done = { done: true, done_at: ts, done_by: { id: 3, full_name: "کارشناس گروه" } };
+  const open = { done: false, done_at: null, done_by: null };
+
+  it("marks and unmarks from the detail page with the server's answer", async () => {
+    const m = mockFetch({
+      ...routes(),
+      "GET /reports/1": () => json(200, detail({ followup: open, can_mark_followup: true })),
+      "PUT /reports/1/followup": (c) => json(200, detail({ followup: (c.body as { done: boolean }).done ? done : open, can_mark_followup: true })),
+    });
+    renderApp("/reports/1");
+    await userEvent.click(await screen.findByRole("button", { name: "دیده و اقدام شد" }));
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "برداشتن علامت" }));
+    expect(await screen.findByText("در انتظار پیگیری")).toBeInTheDocument();
+    expect(m.calls.filter((c) => c.method === "PUT").map((c) => c.body)).toEqual([{ done: true }, { done: false }]);
+  });
+
+  it("shows the state without a button to a viewer who may not mark", async () => {
+    mockFetch({ ...routes("USER"), "GET /reports/1": () => json(200, detail({ followup: done, can_mark_followup: false })) });
+    renderApp("/reports/1");
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "برداشتن علامت" })).not.toBeInTheDocument();
+  });
+
+  it("the list filter asks the server for open requests only", async () => {
+    const m = mockFetch({ ...routes(), "GET /reports": () => json(200, page([item({ followup: open })])) });
+    renderApp("/reports");
+    expect(await screen.findByText("05-ELV-001")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "فقط پیگیری‌نشده" }));
+    await waitFor(() => expect(listCalls(m).some((c) => c.query.get("followup_pending") === "true")).toBe(true));
+  });
+
+  it("a late answer for the previous report does not undo the mark shown on the current one", async () => {
+    let release: (r: Response) => void = () => {};
+    mockFetch({
+      ...routes(),
+      "GET /reports/1": () => json(200, detail({ followup: open, can_mark_followup: true })),
+      "GET /reports/2": () => json(200, detail({ id: 2, report_number: "05-ELV-002", followup: open, can_mark_followup: true })),
+      "PUT /reports/1/followup": () => new Promise<Response>((res) => { release = res; }),
+      "PUT /reports/2/followup": () => json(200, detail({ id: 2, report_number: "05-ELV-002", followup: done, can_mark_followup: true })),
+    });
+    let go: (to: string) => void = () => {};
+    const Nav = () => { go = useNavigate(); return null; };
+    render(
+      <ThemeProvider theme={theme}><MemoryRouter initialEntries={["/reports/1"]}><Nav />
+        <AuthProvider><Routes><Route path="/reports/:id" element={<ReportDetailPage />} /></Routes></AuthProvider>
+      </MemoryRouter></ThemeProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "دیده و اقدام شد" }));
+    act(() => go("/reports/2"));
+    await screen.findByText("گزارش 05-ELV-002");
+    await userEvent.click(screen.getByRole("button", { name: "دیده و اقدام شد" }));
+    expect(await screen.findByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
+    await act(async () => { release(json(200, detail({ followup: done }))); await new Promise((r) => setTimeout(r, 50)); });
+    expect(screen.getByText(/دیده و اقدام شد: کارشناس گروه/)).toBeInTheDocument();
   });
 });

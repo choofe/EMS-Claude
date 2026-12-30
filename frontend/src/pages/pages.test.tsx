@@ -10,9 +10,9 @@ afterEach(() => resetClientState());
 const page = <T,>(items: T[]) => ({ items, total: items.length, limit: 25, offset: 0 });
 const ts = "2026-03-20T20:30:00";
 const group = (o: Partial<Group> = {}): Group => ({ id: 1, code: "ELV", name: "آسانسور", description: null, is_active: true, equipment_count: 2, member_count: 3, created_at: ts, updated_at: ts, ...o });
-const equipment = (o: Partial<Equipment> = {}): Equipment => ({ id: 10, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, created_at: ts, updated_at: ts, ...o });
-const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR_FAILURE", name_fa: "خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_active: true, created_at: ts, updated_at: ts, ...o });
-const user = (o: Partial<User> = {}): User => ({ id: 2, username: "ali", full_name: "علی رضایی", first_name: null, last_name: null, personnel_code: null, mobile: null, has_login: true, login_enabled: true, role_code: "USER", role_label_fa: "کاربر", is_active: true, must_change_password: false, group_ids: [1], created_at: ts, updated_at: ts, ...o });
+const equipment = (o: Partial<Equipment> = {}): Equipment => ({ id: 10, equipment_code: "ELV-001", group_id: 1, group_code: "ELV", group_name: "آسانسور", description: null, is_active: true, is_stopped: false, created_at: ts, updated_at: ts, ...o });
+const rtype = (o: Partial<ReportType> = {}): ReportType => ({ id: 5, code: "MINOR_FAILURE", name_fa: "خرابی جزئی", is_failure: true, labor_mode: "REQUIRED", equipment_mode: "REQUIRED", help_fa: null, is_system: false, kind: null, followup_mode: "NONE", is_active: true, created_at: ts, updated_at: ts, ...o });
+const user = (o: Partial<User> = {}): User => ({ id: 2, username: "ali", full_name: "علی رضایی", first_name: null, last_name: null, personnel_code: null, mobile: null, has_login: true, login_enabled: true, role_code: "USER", role_label_fa: "کاربر", is_active: true, must_change_password: false, group_ids: [1], needs_group: false, created_at: ts, updated_at: ts, ...o });
 const setting = (o: Partial<Setting> = {}): Setting => ({ key: "REPORT_EDIT_WINDOW_HOURS", label_fa: "مهلت ویرایش گزارش", description: "d", value: 24, default: 24, minimum: 0, maximum: 720, special_values: [-1], is_default: true, updated_at: null, updated_by: null, ...o });
 const roles = [{ code: "USER", label_fa: "کاربر" }, { code: "MANAGEMENT", label_fa: "مدیریت" }];
 
@@ -101,7 +101,17 @@ describe("equipment page", () => {
   it("every row links to that equipment's report history (the reports list filtered by equipment)", async () => {
     mockFetch({ ...session(), "GET /groups": () => json(200, page([group()])), "GET /equipment": () => json(200, page([equipment()])) });
     renderApp("/equipment");
-    expect(await screen.findByRole("link", { name: "تاریخچه ELV-001" })).toHaveAttribute("href", "/reports?equipment_id=10&equipment=ELV-001");
+    expect(await screen.findByRole("link", { name: "تاریخچه ELV-001" })).toHaveAttribute("href", "/equipment/10");
+  });
+
+  it("marks a stopped equipment and filters by it", async () => {
+    const m = mockFetch({ ...session(), "GET /groups": () => json(200, page([group()])), "GET /equipment": () => json(200, page([equipment({ is_stopped: true })])) });
+    renderApp("/equipment");
+    const row = (await screen.findByText("ELV-001")).closest("tr") as HTMLElement;
+    expect(within(row).getByText("متوقف")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "وضعیت کار" }));
+    await userEvent.click(screen.getByRole("option", { name: "متوقف" }));
+    await waitFor(() => expect(m.calls.some((c) => c.path === "/equipment" && c.query.get("stopped") === "true")).toBe(true));
   });
 
   it("moves equipment to another group", async () => {
@@ -130,6 +140,27 @@ describe("equipment page", () => {
 });
 
 describe("report types page", () => {
+  it("marks a built-in kind as «سیستمی», offers no deactivate button and locks every field but the help text", async () => {
+    const m = mockFetch({
+      ...session(),
+      "GET /report-types": () => json(200, [rtype({ id: 7, code: "FAILURE", name_fa: "خرابی", is_system: true, kind: "FAILURE" }), rtype({ id: 8, code: "OWN", name_fa: "نوع من" })]),
+      "PATCH /report-types/7": () => json(200, rtype({ id: 7, is_system: true, kind: "FAILURE", help_fa: "راهنما" })),
+    });
+    renderApp("/report-types");
+    expect(await screen.findByText("سیستمی")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "غیرفعال‌سازی FAILURE" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "غیرفعال‌سازی OWN" })).toBeInTheDocument();  // manager-created types keep the button
+    await userEvent.click(screen.getByRole("button", { name: "ویرایش FAILURE" }));
+    expect(await screen.findByLabelText("عنوان فارسی")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /«خرابی» محسوب می‌شود/ })).toBeDisabled();
+    const help = screen.getByLabelText(/راهنمای کوتاه/);
+    expect(help).toBeEnabled();
+    await userEvent.type(help, "راهنما");
+    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
+    await waitFor(() => expect(m.count("PATCH /report-types/7")).toBe(1));
+    expect(m.calls.find((c) => c.method === "PATCH")!.body).toEqual({ name_fa: "خرابی", help_fa: "راهنما" });
+  });
+
   it("sends only the changed fields and explains a frozen failure flag", async () => {
     const m = mockFetch({
       ...session(),
@@ -151,27 +182,15 @@ describe("report types page", () => {
     expect(await screen.findByText(/دیگر قابل تغییر نیست/)).toBeInTheDocument();
   });
 
-  it("creates a type with the three-mode settings and a guide, and edits them sending only what changed", async () => {
+  it("offers no new type, and edits send only what changed", async () => {
     const m = mockFetch({
       ...session(),
       "GET /report-types": () => json(200, [rtype()]),
-      "POST /report-types": () => json(201, rtype({ id: 6, code: "SPARE_REQUEST", name_fa: "درخواست قطعه", is_failure: false, labor_mode: "OPTIONAL", equipment_mode: "NONE", help_fa: "برای درخواست قطعه" })),
       "PATCH /report-types/5": () => json(200, rtype({ labor_mode: "NONE" })),
     });
     renderApp("/report-types");
     expect(await screen.findAllByText("الزامی", { selector: "td" })).toHaveLength(2); // labor + equipment columns
-    await userEvent.click(await screen.findByRole("button", { name: "نوع جدید" }));
-    await userEvent.type(await screen.findByLabelText(/کد \(انگلیسی/), "SPARE_REQUEST");
-    await userEvent.type(screen.getByLabelText("عنوان فارسی"), "درخواست قطعه");
-    await userEvent.click(screen.getByRole("combobox", { name: "ساعت کار افراد" }));
-    await userEvent.click(await screen.findByRole("option", { name: "اختیاری (با درخواست کاربر)" }));
-    await userEvent.click(screen.getByRole("combobox", { name: "تجهیز" }));
-    await userEvent.click(await screen.findByRole("option", { name: "ندارد" }));
-    await userEvent.type(screen.getByLabelText(/راهنمای کوتاه/), "برای درخواست قطعه");
-    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
-    await waitFor(() => expect(m.count("POST /report-types")).toBe(1));
-    expect(m.calls.find((c) => c.method === "POST" && c.path === "/report-types")!.body)
-      .toEqual({ code: "SPARE_REQUEST", name_fa: "درخواست قطعه", is_failure: false, labor_mode: "OPTIONAL", equipment_mode: "NONE", help_fa: "برای درخواست قطعه" });
+    expect(screen.queryByRole("button", { name: "نوع جدید" })).not.toBeInTheDocument();
 
     await userEvent.click(await screen.findByRole("button", { name: "ویرایش MINOR_FAILURE" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "ساعت کار افراد" }));
@@ -194,12 +213,14 @@ describe("users page", () => {
     mockFetch(routes());
     renderApp("/users");
     await userEvent.click(await screen.findByRole("button", { name: "عملیات boss" }));
-    expect(await screen.findByRole("menuitem", { name: "ویرایش نام و نقش" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "غیرفعال‌سازی" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "ویرایش نام" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "تغییر نقش" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "وضعیت و ورود" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "تعیین رمز موقت" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByRole("button", { name: "عملیات ali" }));
-    expect(await screen.findByRole("menuitem", { name: "غیرفعال‌سازی" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "وضعیت و ورود" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "تغییر نقش" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "تعیین رمز موقت" })).toBeInTheDocument();
   });
 
@@ -210,7 +231,7 @@ describe("users page", () => {
       "PATCH /users/7": () => json(200, user({ id: 7, username: null, full_name: "سارا کریمی‌زاده", role_code: null, role_label_fa: null, has_login: false, login_enabled: false })),
     });
     renderApp("/users");
-    expect(await screen.findByText("بدون پروفایل")).toBeInTheDocument();
+    expect(await screen.findByText("بدون حساب")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "عملیات سارا کریمی" }));
     expect(screen.queryByRole("menuitem", { name: "تعیین رمز موقت" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "اجبار تغییر رمز" })).not.toBeInTheDocument();
@@ -237,34 +258,6 @@ describe("users page", () => {
     await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
     await waitFor(() => expect(m.count("PATCH /users/8")).toBe(1));
     expect(m.calls.find((c) => c.method === "PATCH")!.body).toEqual({ first_name: "سارا", last_name: "کریمی‌زاده" });
-  });
-
-  it("creates a user: sends exactly what was typed plus groups and the forced-change flag", async () => {
-    const m = mockFetch({ ...routes(), "POST /users": () => json(201, user({ id: 9, username: "newbie" })) });
-    renderApp("/users");
-    await userEvent.click(await screen.findByRole("button", { name: /کاربر جدید/ }));
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText(/نام کاربری/), "NewBie");
-    await userEvent.type(within(dialog).getByLabelText("نام کامل"), "کاربر جدید");
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "گروه‌ها" }));
-    await userEvent.click(await screen.findByRole("option", { name: "آسانسور (ELV)" }));
-    await userEvent.keyboard("{Escape}");
-    await userEvent.type(within(dialog).getByLabelText("رمز عبور موقت"), "temporary-pass-9");
-    await userEvent.click(within(dialog).getByRole("button", { name: "ذخیره" }));
-    await waitFor(() => expect(m.count("POST /users")).toBe(1));
-    expect(m.calls.find((c) => c.method === "POST" && c.path === "/users")!.body).toEqual({
-      username: "NewBie", full_name: "کاربر جدید", role_code: "USER", password: "temporary-pass-9", group_ids: [1], must_change_password: true,
-    });
-  });
-
-  it("shows the server's reason (username taken) without closing the dialog", async () => {
-    mockFetch({ ...routes(), "POST /users": () => json(409, { detail: "username_taken" }) });
-    renderApp("/users");
-    await userEvent.click(await screen.findByRole("button", { name: /کاربر جدید/ }));
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByLabelText(/نام کاربری/), "ali");
-    await userEvent.click(within(dialog).getByRole("button", { name: "ذخیره" }));
-    expect(await within(dialog).findByText("این نام کاربری قبلاً ثبت شده است.")).toBeInTheDocument();
   });
 
   it("'force change for everyone' needs an explicit confirmation", async () => {

@@ -24,7 +24,8 @@ def _clean_help(value: str | None) -> str | None:
 
 def _view(t: ReportType) -> dict:
     return {"id": t.id, "code": t.code, "name_fa": t.name_fa, "is_failure": t.is_failure,
-            "labor_mode": t.labor_mode, "equipment_mode": t.equipment_mode, "help_fa": t.help_fa, "is_active": t.is_active,
+            "labor_mode": t.labor_mode, "equipment_mode": t.equipment_mode, "help_fa": t.help_fa, "is_system": t.is_system, "kind": t.kind,
+            "followup_mode": t.followup_mode, "is_active": t.is_active,
             "created_at": t.created_at, "updated_at": t.updated_at}
 
 
@@ -69,6 +70,12 @@ async def create_report_type(db: AsyncSession, *, actor_id: int, code: str, name
 async def update_report_type(db: AsyncSession, *, actor_id: int, type_id: int, name_fa=_UNSET, is_failure=_UNSET,
                              labor_mode=_UNSET, equipment_mode=_UNSET, help_fa=_UNSET) -> dict:
     t = await _type(db, type_id)
+    if t.is_system:  # built-in kinds: only the help text may change (a value equal to the current one is not a change)
+        locked = [f for f, v in (("name_fa", name_fa), ("is_failure", is_failure), ("labor_mode", labor_mode),
+                                 ("equipment_mode", equipment_mode)) if v is not _UNSET and v != getattr(t, f)]
+        if locked:
+            await db.rollback()
+            raise DomainError("system_report_type_locked", 409, fields=locked)
     changes: dict[str, list] = {}
     if name_fa is not _UNSET:
         new = clean_text(name_fa, max_length=128, code="invalid_name")
@@ -109,6 +116,9 @@ async def update_report_type(db: AsyncSession, *, actor_id: int, type_id: int, n
 
 async def set_report_type_active(db: AsyncSession, *, actor_id: int, type_id: int, active: bool) -> dict:
     t = await _type(db, type_id)
+    if t.is_system and not active:
+        await db.rollback()
+        raise DomainError("system_report_type_locked", 409, fields=["is_active"])
     if t.is_active != active:
         t.is_active = active
         add_audit(db, actor_id=actor_id, action="report_type.activate" if active else "report_type.deactivate",

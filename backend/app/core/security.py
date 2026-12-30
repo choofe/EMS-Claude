@@ -4,10 +4,12 @@ Cryptographic primitives for authentication.
 * Passwords: Argon2id (argon2-cffi defaults = RFC 9106 low-memory profile,
   ~64 MiB per hash). Hashing/verification is CPU- and memory-heavy, so the
   async wrappers run it in a worker thread to keep the event loop responsive.
-* Access tokens: short-lived HS256 JWTs carrying ONLY the user id. Role and
+* Access tokens: short-lived HS256 JWTs carrying ONLY the user id and the user's token version (`ver`). Role and
   group membership are deliberately NOT embedded — they are re-read from the
   database on every request so deactivation / role changes take effect
-  immediately instead of after token expiry.
+  immediately instead of after token expiry. The version (users.token_version, bumped by every "end all sessions"
+  event: login switched off, deactivation, password change or reset, emergency reset) lets a token issued BEFORE such
+  an event be refused even though it has not expired and the account is usable again (sub-phase 7c).
 * Refresh tokens: random opaque strings; only their SHA-256 hash is stored.
 """
 import asyncio
@@ -79,13 +81,14 @@ async def averify_dummy(password: str) -> None:
 ACCESS_TOKEN_TYPE = "access"
 
 
-def create_access_token(user_id: int, now: datetime | None = None) -> tuple[str, int]:
+def create_access_token(user_id: int, now: datetime | None = None, token_version: int = 0) -> tuple[str, int]:
     """Returns (token, expires_in_seconds)."""
     settings = get_settings()
     now = now or utcnow()
     lifetime = timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
         "sub": str(user_id),
+        "ver": token_version,
         "typ": ACCESS_TOKEN_TYPE,
         "iat": now,
         "exp": now + lifetime,
@@ -95,8 +98,10 @@ def create_access_token(user_id: int, now: datetime | None = None) -> tuple[str,
     return token, int(lifetime.total_seconds())
 
 
-def decode_access_token(token: str) -> int | None:
-    """Returns the user id, or None for ANY problem (bad signature, expired, wrong type...)."""
+def decode_access_claims(token: str) -> tuple[int, int] | None:
+    """Returns (user id, token version), or None for ANY problem (bad signature, expired, wrong type, no version...).
+    A token without a `ver` claim is refused: only tokens from before 7c lack it and they live at most
+    ACCESS_TOKEN_EXPIRE_MINUTES; the client simply refreshes."""
     settings = get_settings()
     try:
         payload = jwt.decode(
@@ -108,9 +113,18 @@ def decode_access_token(token: str) -> int | None:
         )
         if payload.get("typ") != ACCESS_TOKEN_TYPE:
             return None
-        return int(payload["sub"])
+        version = payload.get("ver")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 0:
+            return None
+        return int(payload["sub"]), version
     except (jwt.PyJWTError, ValueError, TypeError):
         return None
+
+
+def decode_access_token(token: str) -> int | None:
+    """Returns the user id only (see decode_access_claims), or None."""
+    claims = decode_access_claims(token)
+    return claims[0] if claims else None
 
 
 # --- refresh tokens ------------------------------------------------------

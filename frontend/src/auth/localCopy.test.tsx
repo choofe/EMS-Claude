@@ -46,7 +46,7 @@ describe("explicit sign-out discards the report draft (server + this device)", (
   it("confirming deletes the server draft, the local copy and the undo copy, and signs out", async () => {
     keep(2, "کار نیمه‌تمام");
     const m = mockFetch(app(ali, {
-      "GET /reports/drafts": () => json(200, [{ id: 5, payload: {}, version: 2, created_at: ts, updated_at: ts }]),
+      "GET /reports/drafts": () => json(200, [{ id: 5, payload: { description: "متن" }, version: 2, created_at: ts, updated_at: ts }]),
       "DELETE /reports/drafts/5": () => json(204),
     }));
     renderApp("/reports/new");
@@ -62,7 +62,7 @@ describe("explicit sign-out discards the report draft (server + this device)", (
 
   it("without local work no question is asked; the server draft is still removed", async () => {
     const m = mockFetch(app(ali, {
-      "GET /reports/drafts": () => json(200, [{ id: 5, payload: {}, version: 2, created_at: ts, updated_at: ts }]),
+      "GET /reports/drafts": () => json(200, [{ id: 5, payload: { description: "متن" }, version: 2, created_at: ts, updated_at: ts }]),
       "DELETE /reports/drafts/5": () => json(204),
     }));
     renderApp("/reports/new");
@@ -87,7 +87,7 @@ describe("sign-out clean-up has ONE deadline", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let signalSeen: AbortSignal | undefined;
     const m = mockFetch(app(ali, {
-      "GET /reports/drafts": () => json(200, [{ id: 5, payload: {}, version: 2, created_at: ts, updated_at: ts }]),
+      "GET /reports/drafts": () => json(200, [{ id: 5, payload: { description: "متن" }, version: 2, created_at: ts, updated_at: ts }]),
       "DELETE /reports/drafts/5": () => new Promise<Response>(() => undefined), // the request never answers
     }));
     renderApp("/reports/new");
@@ -146,10 +146,10 @@ describe("the report-types page is for management/auditor only", () => {
     expect(screen.queryByRole("link", { name: "انواع گزارش" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "انواع گزارش" })).not.toBeInTheDocument();
   });
-  it("MANAGEMENT keeps it", async () => {
+  it("MANAGEMENT reaches it by address, without a menu entry", async () => {
     mockFetch({ ...(app(makeUser()) as object), "GET /report-types": () => json(200, []), "GET /dashboard/summary": () => json(200, { active_users: 0, inactive_users: 0, active_equipment: 0, inactive_equipment: 0, active_groups: 0, groups: [] }) } as never);
     renderApp("/report-types");
     expect(await screen.findByRole("heading", { name: "انواع گزارش" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "انواع گزارش" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "انواع گزارش" })).not.toBeInTheDocument();
   });
 });

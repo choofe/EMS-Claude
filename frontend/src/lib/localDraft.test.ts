@@ -51,3 +51,8 @@ describe("local working copy", () => {
     expect(localStorage.getItem("unrelated")).toBe("keep");
   });
 });
+
+it("a copy written before the failure fields existed is completed with empty ones", () => {
+  localStorage.setItem("ems.reportForm.2", JSON.stringify({ v: 1, userId: 2, savedAt: "2026-03-20T00:00:00Z", baseDraftId: null, baseVersion: null, form: { typeId: 1, description: "x", labor: [] } }));
+  expect(loadLocal(2)?.form).toMatchObject({ description: "x", causes: [], actions: [], outcome: "", endTimeText: "" });
+});

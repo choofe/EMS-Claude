@@ -8,7 +8,8 @@ from app.db.session import get_db
 from app.schemas.admin import (MAX_OFFSET, CountOut, MobileSet, NoGroupAlertOut, Page, PasswordReset, PersonCreate,
                                PersonnelCodeSet, ProfileCreate, UserCreate, UserGroupsSet, UserOut, UsernameSet,
                                UserUpdate)
-from app.services import personnel_admin, user_admin
+from app.schemas.personnel_import import SameNameCheckOut
+from app.services import personnel_admin, personnel_same_names, user_admin
 
 router = APIRouter(prefix="/users", tags=["users"])
 _view = Depends(require_capability(C.USERS_VIEW))
@@ -18,12 +19,12 @@ _manage = require_capability(C.USERS_MANAGE)
 @router.get("", response_model=Page[UserOut])
 async def list_users(
     q: str | None = Query(None, max_length=64), role_code: str | None = Query(None, max_length=32),
-    is_active: bool | None = None, group_id: int | None = None,
+    is_active: bool | None = None, group_id: int | None = None, has_login: bool | None = None,
     limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0, le=MAX_OFFSET),
     viewer: Principal = _view, db: AsyncSession = Depends(get_db),
 ) -> dict:
     items, total = await user_admin.list_users(db, q=q, role_code=role_code, is_active=is_active,
-                                               group_id=group_id, limit=limit, offset=offset,
+                                               group_id=group_id, has_login=has_login, limit=limit, offset=offset,
                                                include_mobile=user_admin.can_see_mobile(viewer))
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
@@ -43,6 +44,13 @@ async def no_group_alert(response: Response, actor: Principal = Depends(_manage)
 @router.post("/no-group-alert/dismiss", response_model=NoGroupAlertOut)
 async def dismiss_no_group_alert(actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> dict:
     return await personnel_admin.dismiss_no_group_alert(db, actor=actor)
+
+
+@router.get("/same-name", response_model=SameNameCheckOut)
+async def same_name(response: Response, first_name: str = Query(min_length=1, max_length=64), last_name: str = Query(min_length=1, max_length=64),
+                    actor: Principal = Depends(_manage), db: AsyncSession = Depends(get_db)) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    return await personnel_same_names.same_name_check(db, first_name, last_name, include_mobile=user_admin.can_see_mobile(actor))
 
 
 @router.post("/people", response_model=UserOut, status_code=201)

@@ -1,7 +1,7 @@
 """Equipment (spec section 6). equipment_code is immutable and canonical (UPPER-case, case-insensitively
 unique). Moving equipment to another group is a Management action that is audited with old/new group — that
 audit row IS the "moved on this date" record; reports keep their own frozen reports.group_id."""
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +10,7 @@ from app.core.normalize import canonical_equipment_code, clean_text
 from app.core.permissions import Capability, Principal, Scope
 from app.core.scoping import apply_equipment_scope
 from app.models.equipment import Equipment
+from app.models.failure_episode import FailureEpisode
 from app.models.group import Group
 from app.services.audit import add_audit
 from app.services.queries import LIKE_ESCAPE, contains_pattern, lock_group
@@ -17,14 +18,19 @@ from app.services.queries import LIKE_ESCAPE, contains_pattern, lock_group
 _UNSET = object()
 
 
-def _view(e: Equipment, g: Group) -> dict:
+# Whether a stop is open NOW, whatever its frozen group: the same rule as the equipment failure state, which already tells
+# everyone who may see the equipment that it is stopped (never which stop, or why).
+_STOPPED = exists().where(FailureEpisode.equipment_id == Equipment.id, FailureEpisode.ended_at.is_(None))
+
+
+def _view(e: Equipment, g: Group, stopped: bool) -> dict:
     return {"id": e.id, "equipment_code": e.equipment_code, "group_id": e.group_id, "group_code": g.code,
-            "group_name": g.name, "description": e.description, "is_active": e.is_active,
+            "group_name": g.name, "description": e.description, "is_active": e.is_active, "is_stopped": bool(stopped),
             "created_at": e.created_at, "updated_at": e.updated_at}
 
 
 async def _view_by_id(db: AsyncSession, equipment_id: int) -> dict:
-    row = (await db.execute(select(Equipment, Group).join(Group, Group.id == Equipment.group_id)
+    row = (await db.execute(select(Equipment, Group, _STOPPED).join(Group, Group.id == Equipment.group_id)
                             .where(Equipment.id == equipment_id))).first()
     if row is None:
         raise DomainError("equipment_not_found", 404)
@@ -41,7 +47,7 @@ def _scoped(principal: Principal, stmt):
 
 async def list_equipment(
     db: AsyncSession, principal: Principal, *, q: str | None, group_id: int | None, is_active: bool | None,
-    limit: int, offset: int,
+    limit: int, offset: int, stopped: bool | None = None,
 ) -> tuple[list[dict], int]:
     stmt = _scoped(principal, select(Equipment, Group).join(Group, Group.id == Equipment.group_id))
     if q and q.strip():
@@ -50,13 +56,15 @@ async def list_equipment(
         stmt = stmt.where(Equipment.group_id == group_id)
     if is_active is not None and principal.scope(Capability.EQUIPMENT_VIEW) is Scope.ALL:
         stmt = stmt.where(Equipment.is_active.is_(is_active))
+    if stopped is not None:
+        stmt = stmt.where(_STOPPED if stopped else ~_STOPPED)
     total = (await db.execute(select(func.count()).select_from(stmt.with_only_columns(Equipment.id).subquery()))).scalar_one()
-    rows = (await db.execute(stmt.order_by(Equipment.equipment_code).limit(limit).offset(offset))).all()
-    return [_view(e, g) for e, g in rows], total
+    rows = (await db.execute(stmt.add_columns(_STOPPED).order_by(Equipment.equipment_code).limit(limit).offset(offset))).all()
+    return [_view(*row) for row in rows], total
 
 
 async def get_equipment(db: AsyncSession, principal: Principal, equipment_id: int) -> dict:
-    row = (await db.execute(_scoped(principal, select(Equipment, Group).join(Group, Group.id == Equipment.group_id))
+    row = (await db.execute(_scoped(principal, select(Equipment, Group, _STOPPED).join(Group, Group.id == Equipment.group_id))
                             .where(Equipment.id == equipment_id))).first()
     if row is None:
         raise DomainError("equipment_not_found", 404)  # identical for "missing" and "not yours"

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
+import { Button, Chip, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import HistoryIcon from "@mui/icons-material/HistoryOutlined";
 import { Link as RouterLink } from "react-router-dom";
@@ -21,6 +21,7 @@ export function EquipmentPage() {
   const [q, setQ] = useState("");
   const [groupId, setGroupId] = useState<number | "">("");
   const [active, setActive] = useState<"" | "true" | "false">("");
+  const [stopped, setStopped] = useState<"" | "true" | "false">("");
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState(25);
   const [dlg, setDlg] = useState<Dlg>(null);
@@ -28,8 +29,8 @@ export function EquipmentPage() {
 
   const groups = useLoad(() => groupsApi.list({ limit: 100, offset: 0 }), []);
   const list = useLoad(
-    () => equipmentApi.list({ limit: rows, offset: page * rows, q: q.trim() || undefined, group_id: groupId === "" ? undefined : groupId, is_active: active === "" ? undefined : active === "true" }),
-    [page, rows, q, groupId, active]);
+    () => equipmentApi.list({ limit: rows, offset: page * rows, q: q.trim() || undefined, group_id: groupId === "" ? undefined : groupId, is_active: active === "" ? undefined : active === "true", stopped: stopped === "" ? undefined : stopped === "true" }),
+    [page, rows, q, groupId, active, stopped]);
   const open = (d: Dlg, e?: Equipment) => { setForm({ code: e?.equipment_code ?? "", group: e?.group_id ?? "", description: e?.description ?? "" }); setDlg(d); };
   const close = () => setDlg(null);
   const groupOptions = groups.data?.items ?? [];
@@ -49,6 +50,12 @@ export function EquipmentPage() {
       <Stack direction={{ xs: "column", sm: "row" }} gap={1.5} sx={{ mb: 2 }}>
         <TextField size="small" label="جستجوی کد" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} slotProps={{ htmlInput: { dir: "ltr" } }} sx={{ minWidth: 180 }} />
         {selectGroup(groupId, (v) => { setGroupId(v); setPage(0); }, true)}
+        <FormControl size="small" fullWidth>
+          <InputLabel id="stop-lbl">وضعیت کار</InputLabel>
+          <Select labelId="stop-lbl" label="وضعیت کار" value={stopped} onChange={(e) => { setStopped(e.target.value as "" | "true" | "false"); setPage(0); }}>
+            <MenuItem value="">همه</MenuItem><MenuItem value="true">متوقف</MenuItem><MenuItem value="false">در حال کار</MenuItem>
+          </Select>
+        </FormControl>
         {canViewAdmin(user) && (
           <FormControl size="small" fullWidth>
             <InputLabel id="act-lbl">وضعیت</InputLabel>
@@ -66,10 +73,12 @@ export function EquipmentPage() {
             <TableBody>
               {list.data.items.map((e) => (
                 <TableRow key={e.id} hover>
-                  <TableCell><Ltr>{e.equipment_code}</Ltr></TableCell><TableCell>{e.group_name} (<Ltr>{e.group_code}</Ltr>)</TableCell>
-                  <TableCell>{e.description ?? "—"}</TableCell><TableCell><StatusChip active={e.is_active} /></TableCell>
+                  <TableCell><RouterLink to={`/equipment/${e.id}`}><Ltr>{e.equipment_code}</Ltr></RouterLink></TableCell><TableCell>{e.group_name} (<Ltr>{e.group_code}</Ltr>)</TableCell>
+                  <TableCell>{e.description ?? "—"}</TableCell><TableCell>
+                    <Stack direction="row" gap={0.5} flexWrap="wrap"><StatusChip active={e.is_active} />{e.is_stopped && <Chip size="small" color="error" label="متوقف" />}</Stack>
+                  </TableCell>
                   <TableCell align="right">
-                    <Tooltip title="تاریخچه گزارش‌ها"><IconButton component={RouterLink} to={`/reports?equipment_id=${e.id}&equipment=${encodeURIComponent(e.equipment_code)}`} aria-label={`تاریخچه ${e.equipment_code}`}><HistoryIcon fontSize="small" /></IconButton></Tooltip>
+                    <Tooltip title="صفحه و تاریخچه تجهیز"><IconButton component={RouterLink} to={`/equipment/${e.id}`} aria-label={`تاریخچه ${e.equipment_code}`}><HistoryIcon fontSize="small" /></IconButton></Tooltip>
                     {manage && (<>
                       <Tooltip title="ویرایش توضیحات"><IconButton aria-label={`ویرایش ${e.equipment_code}`} onClick={() => open({ kind: "edit", item: e }, e)}><EditIcon fontSize="small" /></IconButton></Tooltip>
                       <Tooltip title="انتقال به گروه دیگر"><IconButton aria-label={`انتقال ${e.equipment_code}`} onClick={() => open({ kind: "move", item: e }, e)}><MoveIcon fontSize="small" /></IconButton></Tooltip>

@@ -25,7 +25,7 @@ async def test_every_model_has_a_table(db):
     conn = await db.connection()
     tables = await conn.run_sync(lambda sc: set(inspect(sc).get_table_names()))
     assert set(Base.metadata.tables) <= tables
-    assert len(Base.metadata.tables) == 18  # 11 (Phase 2) + refresh_tokens, login_attempts (Phase 3) + equipment_import_batches (Phase 5) + report_drafts (Phase 6) + favorite_people, user_report_preferences (Phase 6d) + personnel_import_batches (Pd)
+    assert len(Base.metadata.tables) == 25  # 11 (Phase 2) + refresh_tokens, login_attempts (Phase 3) + equipment_import_batches (Phase 5) + report_drafts (Phase 6) + favorite_people, user_report_preferences (Phase 6d) + personnel_import_batches (Pd) + failure_episodes (Rb) + failure_types, restore_actions, episode_tags (redesign-lists) + units, parts (redesign-parts-lists) + report_parts (redesign-parts-lines)
 
 
 async def test_seed_roles(db):
@@ -42,6 +42,11 @@ async def test_seed_report_types_and_failure_flags(db):
         "MAJOR_FAILURE_REPAIR": True,
         "PERIODIC_SERVICE": False,
         "INSPECTION_VISIT": False,
+        # the four built-in kinds seeded by redesign Ra (e7c3a9d5b184)
+        "FAILURE": True,
+        "MONITORING": False,
+        "MATERIAL_REQUEST": False,
+        "TOPIC": False,
     }
 
 

@@ -5,16 +5,19 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import FilterIcon from "@mui/icons-material/FilterListOutlined";
-import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { groupsApi, reportTypesApi, reportsApi } from "../../api/resources";
 import type { ReportListItem, ReportListQuery } from "../../api/types";
 import { useAuth } from "../../auth/AuthProvider";
 import { Empty, ErrorAlert, Loading, Ltr, PageHeader } from "../../components/common";
 import { canReport } from "../../lib/access";
-import { formatJalaliDateTime } from "../../lib/dates";
+import { formatEventTime, formatJalaliDateTime } from "../../lib/dates";
 import { jalaliToDate, parseJalaliDateText } from "../../lib/jalali";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { FollowupChip } from "./FollowupChip";
+import { TypeChip } from "./TypeChip";
+import { NoGroupBanner } from "../users/NoGroupBanner";
 
 /** At most two lines of the summary; the full text is on the detail page. */
 const Clamp = ({ children }: { children: ReactNode }) => (
@@ -26,13 +29,14 @@ const mins = (v: number | null) => (v === null ? "—" : formatMinutes(v));
 /** Cell renderers by column key. The column list itself comes from the server registry (GET /reports/columns). */
 const CELLS: Record<string, (r: ReportListItem) => ReactNode> = {
   report_number: (r) => <Button component={RouterLink} to={`/reports/${r.id}`} size="small" sx={{ minWidth: 0 }}><Ltr>{r.report_number}</Ltr></Button>,
-  event_datetime: (r) => formatJalaliDateTime(r.event_datetime),
-  created_at: (r) => formatJalaliDateTime(r.created_at),
-  report_type: (r) => r.report_type.name_fa,
+  event_datetime: (r) => formatEventTime(r.event_datetime, r.time_unknown),
+  created_at: (r) => (r.created_at ? formatJalaliDateTime(r.created_at) : "—"),
+  report_type: (r) => <TypeChip type={r.report_type} />,
   group: (r) => r.group.name,
   equipment: (r) => (r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />),
   creator: (r) => r.creator.full_name,
   description_summary: (r) => <Clamp>{r.description_summary}</Clamp>,
+  followup: (r) => (r.followup ? <FollowupChip followup={r.followup} /> : "—"),
   my_minutes: (r) => mins(r.my_minutes),
   total_minutes: (r) => mins(r.total_minutes),
   people_count: (r) => (r.people_count === null ? "—" : formatJalaliDigits(r.people_count)),
@@ -63,8 +67,8 @@ export function useDebounced<T>(value: T, ms = 350): T {
   return v;
 }
 
-/** Render filtered reports as desktop columns or phone cards, with cursor pagination and optional equipment history from the URL. */
-export function ReportsListPage() {
+/** Render filtered reports as desktop columns or phone cards, with cursor pagination and, with `equipmentId`, as the history section of the equipment page. */
+export function ReportsListPage({ equipmentId }: { equipmentId?: number } = {}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -72,11 +76,8 @@ export function ReportsListPage() {
   const phone = !desktop;
   const [filtersOpen, setFiltersOpen] = useState<boolean | null>(null); // null = default: open on desktop, closed on a phone
   const showFilters = filtersOpen ?? desktop;
-  const [params, setParams] = useSearchParams();
-  const equipmentId = Number(params.get("equipment_id")) || undefined;
-  const equipmentLabel = params.get("equipment") ?? "";
 
-  const [f, setF] = useState({ type: "" as number | "", group: "" as number | "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false });
+  const [f, setF] = useState({ type: "" as number | "", group: "" as number | "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false, pending: false });
   const [sort, setSort] = useState<{ by: "event_datetime" | "created_at"; order: "asc" | "desc" }>({ by: "event_datetime", order: "desc" });
   const text = useDebounced({ code: f.code, number: f.number, q: f.q, from: f.from, to: f.to });
   const from = dayBound(text.from, false);
@@ -85,7 +86,7 @@ export function ReportsListPage() {
   const query: ReportListQuery = {
     report_type_id: f.type === "" ? undefined : f.type, group_id: f.group === "" ? undefined : f.group, equipment_id: equipmentId,
     equipment_code: text.code.trim() || undefined, report_number: text.number.trim() || undefined, q: text.q.trim() || undefined,
-    date_from: from || undefined, date_to: to || undefined, mine: f.mine || undefined, general_only: f.general || undefined,
+    date_from: from || undefined, date_to: to || undefined, mine: f.mine || undefined, general_only: f.general || undefined, followup_pending: f.pending || undefined,
     sort_by: sort.by, order: sort.order,
   };
   const key = JSON.stringify(query);
@@ -135,8 +136,8 @@ export function ReportsListPage() {
   const visible = (columns.data ?? []).filter((c) => c.default_visible && CELLS[c.key]);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((o) => ({ ...o, [k]: v }));
   const dateError = (v: string | null) => (v === null ? "تاریخ شمسی معتبر نیست (مثل ۱۴۰۵/۰۷/۲۵)" : undefined);
-  const activeFilters = [f.type !== "", f.group !== "", f.code.trim(), f.number.trim(), f.q.trim(), f.from.trim(), f.to.trim(), f.mine, f.general].filter(Boolean).length;
-  const clearFilters = () => setF({ type: "", group: "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false });
+  const activeFilters = [f.type !== "", f.group !== "", f.code.trim(), f.number.trim(), f.q.trim(), f.from.trim(), f.to.trim(), f.mine, f.general, f.pending].filter(Boolean).length;
+  const clearFilters = () => setF({ type: "", group: "", code: "", number: "", q: "", from: "", to: "", mine: false, general: false, pending: false });
   const sortBy = (k: string) => {
     if (k !== "event_datetime" && k !== "created_at") return;
     setSort((o) => ({ by: k, order: o.by === k && o.order === "desc" ? "asc" : "desc" }));
@@ -144,9 +145,11 @@ export function ReportsListPage() {
 
   return (
     <>
-      <PageHeader title="گزارش‌ها" actions={canReport(user) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate("/reports/new")}>ثبت گزارش</Button>} />
-      {equipmentId && (
-        <Chip sx={{ mb: 1.5 }} color="primary" label={`تاریخچه تجهیز ${equipmentLabel || equipmentId}`} onDelete={() => setParams({}, { replace: true })} />
+      {equipmentId ? <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>گزارش‌ها</Typography> : (
+        <>
+          <PageHeader title="گزارش‌ها" actions={canReport(user) && <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate("/reports/new")}>ثبت گزارش</Button>} />
+          <NoGroupBanner />
+        </>
       )}
       <Stack direction="row" gap={1} alignItems="center" sx={{ mb: 1.5 }}>
         <Badge color="primary" badgeContent={activeFilters} invisible={activeFilters === 0}>
@@ -166,7 +169,7 @@ export function ReportsListPage() {
           </Select>
         </FormControl>
         <TextField size="small" label="شماره گزارش" value={f.number} onChange={(e) => set("number", e.target.value)} slotProps={{ htmlInput: { dir: "ltr" } }} />
-        <TextField size="small" label="کد تجهیز" value={f.code} onChange={(e) => set("code", e.target.value)} slotProps={{ htmlInput: { dir: "ltr" } }} />
+        {!equipmentId && <TextField size="small" label="کد تجهیز" value={f.code} onChange={(e) => set("code", e.target.value)} slotProps={{ htmlInput: { dir: "ltr" } }} />}
         <TextField size="small" label="جستجو در شرح" value={f.q} onChange={(e) => set("q", e.target.value)} />
         <FormControl size="small" sx={{ minWidth: 160 }}>
           <InputLabel id="rt-type">نوع گزارش</InputLabel>
@@ -185,7 +188,8 @@ export function ReportsListPage() {
         <TextField size="small" label="از تاریخ (شمسی)" value={f.from} error={from === null} helperText={dateError(from)} onChange={(e) => set("from", e.target.value)} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
         <TextField size="small" label="تا تاریخ (شمسی)" value={f.to} error={to === null} helperText={dateError(to)} onChange={(e) => set("to", e.target.value)} slotProps={{ htmlInput: { dir: "ltr", inputMode: "numeric" } }} />
         <FormControlLabel control={<Checkbox checked={f.mine} onChange={(e) => set("mine", e.target.checked)} />} label="مشارکت من" />
-        <FormControlLabel control={<Checkbox checked={f.general} onChange={(e) => set("general", e.target.checked)} />} label="فقط عمومی" />
+        <FormControlLabel control={<Checkbox checked={f.pending} onChange={(e) => set("pending", e.target.checked)} />} label="فقط پیگیری‌نشده" />
+        {!equipmentId && <FormControlLabel control={<Checkbox checked={f.general} onChange={(e) => set("general", e.target.checked)} />} label="فقط عمومی" />}
       </Stack>
       )}
       {other && <Alert severity="info" sx={{ mb: 1.5 }}>ممکن است گزارش‌هایی از گروه قبلی وجود داشته باشد.</Alert>}
@@ -200,8 +204,9 @@ export function ReportsListPage() {
                     <Typography fontWeight={700}><Ltr>{r.report_number}</Ltr></Typography>
                     {r.equipment ? <Ltr>{r.equipment.code}</Ltr> : <GeneralChip />}
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">{r.report_type.name_fa} · {r.group.name} · {formatJalaliDateTime(r.event_datetime)}</Typography>
+                  <Typography variant="body2" color="text.secondary"><TypeChip type={r.report_type} /> {r.group.name} · {formatEventTime(r.event_datetime, r.time_unknown)}</Typography>
                   <Typography variant="body2" sx={{ mt: 0.5 }}><Clamp>{r.description_summary}</Clamp></Typography>
+                  {r.followup && <Box sx={{ my: 0.5 }}><FollowupChip followup={r.followup} /></Box>}
                   <Typography variant="caption" color="text.secondary">{r.creator.full_name}{r.my_minutes !== null ? ` · زمان من: ${mins(r.my_minutes)}` : ""}</Typography>
                 </CardContent>
               </CardActionArea>

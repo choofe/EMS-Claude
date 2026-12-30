@@ -41,6 +41,7 @@ class UserOut(BaseModel):
     is_active: bool
     must_change_password: bool
     group_ids: list[int]
+    needs_group: bool  # active person with no group who is not organisation-wide (MANAGEMENT/AUDITOR)
     created_at: datetime
     updated_at: datetime
 
@@ -149,6 +150,7 @@ class EquipmentOut(BaseModel):
     group_name: str
     description: str | None
     is_active: bool
+    is_stopped: bool = False  # a failure episode is open now
     created_at: datetime
     updated_at: datetime
 
@@ -176,6 +178,9 @@ class ReportTypeOut(BaseModel):
     labor_mode: Mode
     equipment_mode: Mode
     help_fa: str | None
+    is_system: bool = False  # built-in kind: cannot be deactivated or deleted; only help_fa is editable
+    kind: str | None = None
+    followup_mode: Mode = "NONE"
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -196,6 +201,26 @@ class ReportTypeUpdate(Request):
     labor_mode: Mode | None = None
     equipment_mode: Mode | None = None
     help_fa: str | None = Field(default=None, max_length=300)  # explicit null clears it
+
+
+# ---- failure-type / restore-action lists (redesign-lists)
+class ListItemOut(BaseModel):
+    id: int
+    group_id: int | None  # null = usable in every group
+    name: str
+    is_active: bool
+    usage_count: int | None = None  # managers only
+    created_at: datetime
+    updated_at: datetime
+
+
+class ListItemCreate(Request):
+    name: str = Field(min_length=1, max_length=100)  # the real limit (50 after trimming) is enforced by the service
+    group_id: int | None = None
+
+
+class ListItemRename(Request):
+    name: str = Field(min_length=1, max_length=100)
 
 
 # ---- settings

@@ -102,6 +102,12 @@ class SameNameMatch(BaseModel):
     mobile: str | None = None         # only for holders of personnel.mobile.view
 
 
+class SameNameCheckOut(BaseModel):
+    """Answer of `GET /users/same-name` (the «new person» form): never blocks, only informs."""
+    matches_total: int
+    matches: list[SameNameMatch]      # at most 5, ascending personnel code (people without a code last)
+
+
 class SameNameRow(BaseModel):
     row: int
     first_name: str
