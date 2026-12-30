@@ -5,6 +5,7 @@
  *  - refresh is SINGLE-FLIGHT inside the tab (one shared promise) and across tabs (Web Locks): the server treats a
  *    second use of the same refresh token as theft and ends the session.
  */
+import { checkSession, claimRenewed, sessionChange } from "../lib/tabSession";
 import type { TokenResponse } from "./types";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -70,10 +71,14 @@ async function rawFetch(path: string, init: RequestInit, timeoutMs: number = REQ
   }
 }
 
+const sessionChanged = () => new ApiError(0, "session_changed");
+
 async function doRefresh(): Promise<TokenResponse> {
+  if (checkSession()) throw sessionChanged(); // do not rotate another account's cookie
   const res = await rawFetch("/auth/refresh", { method: "POST", headers: CSRF_HEADERS });
   if (!res.ok) throw await toApiError(res);
   const body = (await res.json()) as TokenResponse;
+  if (!claimRenewed(body.user.id)) throw sessionChanged();
   accessToken = body.access_token;
   return body;
 }
@@ -127,8 +132,10 @@ async function isWrongPassword(res: Response): Promise<boolean> {
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, form, blob = false, query, auth = true, csrf = false } = opts;
-  const send = () =>
-    rawFetch(withQuery(path, query), {
+  const send = () => {
+    // every call made with this tab's identity (token or cookie); sign-in itself is neither
+    if ((auth || csrf) && checkSession()) throw sessionChanged();
+    return rawFetch(withQuery(path, query), {
       method,
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
@@ -137,6 +144,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       },
       body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
     }, form || blob ? TRANSFER_TIMEOUT_MS : REQUEST_TIMEOUT_MS, opts.signal);
+  };
 
   let res = await send();
   // A 401 `invalid_credentials` on an authenticated call (change-password with a wrong CURRENT password) is a verdict
@@ -147,6 +155,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
       await refreshSession();
     } catch {
       accessToken = null;
+      if (sessionChange()) throw sessionChanged();
       onSessionExpired?.();
       throw await toApiError(res);
     }

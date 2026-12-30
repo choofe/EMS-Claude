@@ -4,6 +4,8 @@ import { clearAllFor, purgeOtherUsers } from "../lib/localDraft";
 import { clearNoGroupBannerFlags } from "../pages/users/NoGroupBanner";
 import { refreshSession, setAccessToken, setSessionHandlers } from "../api/http";
 import type { AuthUser, TokenResponse } from "../api/types";
+import { announceOwner, bindTab, checkSession, releaseTab, sessionChange, watchSession } from "../lib/tabSession";
+import { SessionChanged } from "./SessionChanged";
 
 type Status = "loading" | "authenticated" | "anonymous";
 
@@ -25,10 +27,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [changed, setChanged] = useState(sessionChange);
+
   const userRef = useRef<AuthUser | null>(null);
   userRef.current = user;
 
   const accept = useCallback((res: TokenResponse) => {
+    announceOwner(res.user.id); // first: from here the other tabs can write nothing
+    bindTab(res.user.id);
     purgeOtherUsers(res.user.id); // a different person signing in on this device must never find the previous user's unsaved report
     setAccessToken(res.access_token);
     setUser(res.user);
@@ -37,9 +43,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   }, []);
 
+  useEffect(() => watchSession((kind) => { setAccessToken(null); setChanged(kind); }), []);
+
   useEffect(() => {
     setSessionHandlers({
       expired: () => {
+        releaseTab();
         setUser(null);
         setStatus("anonymous");
         setNotice("نشست شما پایان یافت. دوباره وارد شوید.");
@@ -57,6 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Explicit sign-out discards the author's report draft on the server and on this device (Supervisor's rule, 2026-10-24).
     // Best effort with ONE deadline for the whole clean-up (listing AND deleting): when it passes, in-flight requests are
     // cancelled and sign-out goes on. It must never keep someone from signing out. (A mere session EXPIRY keeps the local copy.)
+    if (checkSession()) return; // this tab's account is already gone: do not sign the new one out
+    releaseTab();
+    announceOwner(0); // before the clean-up, so no other tab saves a new draft meanwhile
     clearNoGroupBannerFlags();
     const uid = userRef.current?.id;
     const deadline = new AbortController();
@@ -91,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(() => ({ status, user, notice, login, logout, changePassword }), [status, user, notice, login, logout, changePassword]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{changed ? <SessionChanged kind={changed} /> : children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

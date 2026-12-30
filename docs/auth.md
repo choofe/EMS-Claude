@@ -132,3 +132,17 @@ change it at next login and all their sessions are ended. See `docs/frontend.md`
 
 **Rollback (7c review, A-02).** `alembic downgrade d6b2a8c4e013 -> c5a1f7d3e902` drops `users.token_version`, and upgrading again restarts every version at 0, so an access token of version 0 that was refused before the rollback would be accepted again while it is still unexpired under the same `JWT_SECRET_KEY`. Procedure for a rollback or a downgrade/upgrade cycle: stop the application; downgrade; deploy the old code if needed; before 7c traffic resumes EITHER wait at least `ACCESS_TOKEN_EXPIRE_MINUTES` + `JWT_LEEWAY_SECONDS` after the last 7c instance stopped, OR change `JWT_SECRET_KEY` (all access tokens die; refresh tokens are unaffected). Refresh tokens live in the database and are not affected by the rollback.
 
+## Another account in the same browser
+
+The refresh cookie is shared by all tabs, so a tab left open by one person could act as the next one after its next
+token renewal. The web app (`lib/tabSession.ts`) keeps only the signed-in user id in `localStorage`
+(`ems.sessionUser`, `0` after sign-out):
+
+- it is compared on `storage`, focus and visibility events and before every authenticated or cookie request;
+- a renewed token of another user is discarded and the failed request is not repeated;
+- a tab that no longer matches is replaced by a message with one button back to the start page. It sends no request
+  (drafts included) and writes no local report copy.
+
+This is a client-side rule for shared devices, not an authorization control. Until another person signs in, anyone at
+an open tab still acts as its owner.
+
