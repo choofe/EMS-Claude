@@ -67,8 +67,12 @@ describe("report text", () => {
   });
 
   it("the help shows the four situations", async () => {
-    render(<FailureHelp />);
+    render(<FailureHelp stopped={false} />);
     await userEvent.click(screen.getByRole("button", { name: "راهنمای وضعیت تجهیز" }));
     expect(screen.getAllByRole("row")).toHaveLength(5);
+    await userEvent.click(screen.getByRole("button", { name: "راهنمای بیشتر (گرافیکی)" }));
+    expect(screen.getByText(/شروع توقف جدید»/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "تجهیز متوقف بود" }));
+    expect(screen.getByText(/ادامه کار روی خرابی موجود»/)).toBeInTheDocument();
   });
 });

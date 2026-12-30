@@ -115,7 +115,7 @@ describe("failure form page", () => {
     const m = routes({ "POST /reports": () => json(201, { id: 1, report_number: "05-ELV-001", created_at: ts }) });
     renderApp("/reports/new");
     await startFailure();
-    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "شروع توقف جدید" }));
     expect(await screen.findByRole("group", { name: "ردیف 1" })).toBeInTheDocument(); // opening with work: end and labor
     await userEvent.click(screen.getByRole("checkbox", { name: "فقط اعلام توقف" }));
     expect(screen.queryByRole("group", { name: "پایان کار" })).not.toBeInTheDocument();
@@ -136,12 +136,12 @@ describe("failure form page", () => {
     routes();
     renderApp("/reports/new");
     await startFailure();
-    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "شروع توقف جدید" }));
     expect(screen.queryByText(/انتخاب را برگردانید/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "همان‌جا رفع شد" }));
+    await userEvent.click(screen.getByRole("radio", { name: "رفع خرابی در همین گزارش" }));
     expect(screen.getByText(/اگر تجهیز هنوز متوقف است/)).toBeInTheDocument();
     expect(await screen.findByRole("group", { name: "ردیف 1" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(screen.getByRole("radio", { name: "شروع توقف جدید" }));
     expect(screen.getByRole("group", { name: "ردیف 1" })).toBeInTheDocument(); // rows on screen are never hidden silently
   });
 
@@ -166,13 +166,13 @@ describe("failure form page", () => {
     });
     renderApp("/reports/new");
     await startFailure();
-    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "شروع توقف جدید" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "فقط اعلام توقف" }));
     await userEvent.click(await screen.findByRole("button", { name: "+ خرابی قطعه" }));
     await userEvent.type(screen.getByLabelText("شرح گزارش"), "توقف");
     await submit();
     expect(await screen.findByText(/وضعیت توقف این تجهیز تغییر کرده است/)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "رفع خرابی شد" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" })).not.toBeChecked();
     expect(screen.getByText(/عامل و اقدام انتخاب‌شده پاک شد/)).toBeInTheDocument();
     expect(screen.getByText(/متوقف است\./)).toBeInTheDocument();
     await submit();
@@ -185,7 +185,7 @@ describe("failure form page", () => {
       { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts,
         payload: { report_type_id: 1, equipment_id: 9, description: "ادامه", failure_outcome: "RESTORED", expected_episode_id: 70, restore_actions: [{ item_id: 1, other_text: null }] } }] });
     renderApp("/reports/new");
-    await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی شد" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" }));
     const actions = await screen.findByRole("group", { name: "اقدام رفع خرابی" });
     expect(await within(actions).findByRole("button", { name: "+ تعویض قطعه" })).toBeInTheDocument(); // offered again, not selected
   });
@@ -198,7 +198,7 @@ describe("failure form page", () => {
     });
     renderApp("/reports/new");
     await startFailure();
-    await userEvent.click(await screen.findByRole("radio", { name: /هنوز متوقف است/ }));
+    await userEvent.click(await screen.findByRole("radio", { name: /ادامه کار روی خرابی موجود/ }));
     await userEvent.type(screen.getByLabelText("شرح گزارش"), "کار");
     await userEvent.clear(screen.getByLabelText("تاریخ رویداد (شمسی)"));
     await userEvent.type(screen.getByLabelText("تاریخ رویداد (شمسی)"), "1404/12/27");
@@ -216,7 +216,7 @@ describe("failure form page", () => {
     routes({}, { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts,
       payload: { report_type_id: 1, equipment_id: 9, description: "ادامه", failure_outcome: "RESTORED", expected_episode_id: 70 } }] });
     renderApp("/reports/new");
-    expect(await screen.findByRole("radio", { name: "همان‌جا رفع شد" })).not.toBeChecked();
+    expect(await screen.findByRole("radio", { name: "رفع خرابی در همین گزارش" })).not.toBeChecked();
     expect(screen.getByText(/وضعیت توقف این تجهیز تغییر کرده است/)).toBeInTheDocument();
   });
 });
@@ -247,7 +247,7 @@ describe("around a running stop", () => {
     expect(screen.getByText(/کار اول/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("شرح گزارش"), "دیدم");
     await userEvent.click(screen.getByRole("button", { name: "تغییر به گزارش خرابی" }));
-    expect(await screen.findByRole("radio", { name: "رفع خرابی شد" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" })).toBeInTheDocument();
     expect(screen.getByLabelText("شرح گزارش")).toHaveValue("دیدم");
     expect(screen.queryByRole("button", { name: "تغییر به گزارش خرابی" })).not.toBeInTheDocument();
   });
@@ -267,7 +267,7 @@ describe("around a running stop", () => {
   it("opened from a stop, a blank form is a failure report for that equipment", async () => {
     routes(stopped);
     renderApp("/reports/new?stopped_equipment=9");
-    expect(await screen.findByRole("radio", { name: "رفع خرابی شد" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" })).toBeInTheDocument();
     expect(screen.queryByText(/گزارش نیمه‌تمام/)).not.toBeInTheDocument();
   });
 
@@ -307,7 +307,7 @@ describe("around a running stop", () => {
     renderApp("/reports/new?stopped_equipment=9");
     expect(await screen.findByText(/گزارش توقف باز نشد/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "دورانداختن پیش‌نویس" }));
-    expect(await screen.findByRole("radio", { name: "رفع خرابی شد" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" })).toBeInTheDocument();
     expect(screen.getByLabelText("شرح گزارش")).toHaveValue("");
   });
 
@@ -370,7 +370,7 @@ describe("around a running stop", () => {
     routes();
     renderApp("/reports/new");
     await startFailure();
-    await userEvent.click(await screen.findByRole("radio", { name: "همان‌جا رفع شد" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی در همین گزارش" }));
     const set = async (label: string, value: string) => { await userEvent.clear(screen.getByLabelText(label)); await userEvent.type(screen.getByLabelText(label), value); };
     await set("تاریخ رویداد (شمسی)", "1404/12/27");
     await set("ساعت رویداد", "12:00");
@@ -379,6 +379,6 @@ describe("around a running stop", () => {
     await set("ساعت پایان کار", "12:19");
     expect(screen.getByText(/مناسب‌تر است/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "تغییر به پایش" }));
-    expect(screen.queryByRole("radio", { name: "همان‌جا رفع شد" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "رفع خرابی در همین گزارش" })).not.toBeInTheDocument();
   });
 });

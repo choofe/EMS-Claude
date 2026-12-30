@@ -17,8 +17,8 @@ export function useFailureState(equipmentId: number | null) {
 }
 
 const LABELS = {
-  open: { STOPPED: "کار انجام شد، تجهیز هنوز متوقف است", RESTORED: "رفع خرابی شد" },
-  running: { STOPPED: "تجهیز متوقف است", RESTORED: "همان‌جا رفع شد" },
+  open: { STOPPED: "ادامه کار روی خرابی موجود", RESTORED: "رفع خرابی و راه‌اندازی تجهیز" },
+  running: { STOPPED: "شروع توقف جدید", RESTORED: "رفع خرابی در همین گزارش" },
 };
 
 export function FailureSection(p: {
@@ -41,7 +41,7 @@ export function FailureSection(p: {
       <FormControl error={!!p.errors.outcome}>
         <Stack direction="row" alignItems="center" gap={0.5}>
           <FormLabel id="failure-outcome">وضعیت تجهیز بعد از این کار</FormLabel>
-          <FailureHelp />
+          <FailureHelp stopped={!!open} />
         </Stack>
         <RadioGroup aria-labelledby="failure-outcome" value={p.outcome}
           onChange={(e) => { setChanged(p.outcome !== ""); p.onOutcome(e.target.value as FailureOutcome); }}>
@@ -52,7 +52,7 @@ export function FailureSection(p: {
       </FormControl>
       {changed && (
         <Alert severity="info">
-          {p.outcome === "RESTORED" ? "«رفع شد» را انتخاب کردید. اگر تجهیز هنوز متوقف است، انتخاب را برگردانید." : "«متوقف» را انتخاب کردید. اگر تجهیز کار می‌کند، انتخاب را برگردانید."}
+          {p.outcome === "RESTORED" ? "گزینهٔ «رفع خرابی» را انتخاب کردید. اگر تجهیز هنوز متوقف است، انتخاب را برگردانید." : "تجهیز متوقف ثبت می‌شود. اگر کار می‌کند، انتخاب را برگردانید."}
         </Alert>
       )}
       {p.role === "OPEN" && (

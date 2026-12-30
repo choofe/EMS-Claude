@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Alert, Button, Chip, FormControlLabel, MenuItem, IconButton, Paper, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
+import { Alert, Chip, FormControlLabel, MenuItem, IconButton, Paper, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip } from "@mui/material";
 import EditIcon from "@mui/icons-material/EditOutlined";
 import PowerIcon from "@mui/icons-material/PowerSettingsNewOutlined";
-import AddIcon from "@mui/icons-material/Add";
 import { reportTypesApi } from "../api/resources";
 import type { Mode, ReportType } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
@@ -13,7 +12,7 @@ import { useLoad } from "../lib/useLoad";
 const MODE_LABELS: Record<Mode, string> = { REQUIRED: "الزامی", OPTIONAL: "اختیاری (با درخواست کاربر)", NONE: "ندارد" };
 const MODE_HELP = "الزامی: همیشه نمایش داده می‌شود و باید پر شود · اختیاری: پشت یک دکمه است و کاربر در صورت نیاز اضافه می‌کند · ندارد: اصلاً قابل افزودن نیست.";
 
-type Dlg = null | { kind: "create" } | { kind: "edit"; item: ReportType } | { kind: "toggle"; item: ReportType };
+type Dlg = null | { kind: "edit"; item: ReportType } | { kind: "toggle"; item: ReportType };
 
 export function ReportTypesPage() {
   const { user } = useAuth();
@@ -27,7 +26,7 @@ export function ReportTypesPage() {
 
   return (
     <>
-      <PageHeader title="انواع گزارش" actions={manage && <Button variant="contained" startIcon={<AddIcon />} onClick={() => open({ kind: "create" })}>نوع جدید</Button>} />
+      <PageHeader title="انواع گزارش" />
       <ErrorAlert error={error} />
       {loading && !data ? <Loading /> : data && data.length === 0 ? <Empty /> : data && (
         <TableContainer component={Paper} variant="outlined">
@@ -53,22 +52,6 @@ export function ReportTypesPage() {
           </Table>
         </TableContainer>
       )}
-
-      <FormDialog open={dlg?.kind === "create"} title="نوع گزارش جدید" onClose={close}
-        onSubmit={async () => { await reportTypesApi.create({ code: form.code, name_fa: form.name, is_failure: form.failure, labor_mode: form.labor, equipment_mode: form.equipment, help_fa: form.help.trim() || null }); reload(); }}>
-        <TextField label="کد (انگلیسی، مثلاً MINOR_FAILURE)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} helperText="پس از ساخت قابل تغییر نیست." slotProps={{ htmlInput: { dir: "ltr" } }} />
-        <TextField label="عنوان فارسی" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <FormControlLabel control={<Switch checked={form.failure} onChange={(e) => setForm({ ...form, failure: e.target.checked })} />} label="این نوع، «خرابی» محسوب می‌شود (در آمار خرابی‌ها)" />
-        <TextField select label="ساعت کار افراد" value={form.labor} onChange={(e) => setForm({ ...form, labor: e.target.value as Mode })} helperText={MODE_HELP}>
-          {(Object.keys(MODE_LABELS) as Mode[]).map((k) => <MenuItem key={k} value={k}>{MODE_LABELS[k]}</MenuItem>)}
-        </TextField>
-        <TextField select label="تجهیز" value={form.equipment} onChange={(e) => setForm({ ...form, equipment: e.target.value as Mode })}
-          helperText={`${MODE_HELP} هر نوعی که تجهیزش «الزامی» نباشد «گزارش عمومی» است (گروه همچنان الزامی است).`}>
-          {(Object.keys(MODE_LABELS) as Mode[]).map((k) => <MenuItem key={k} value={k}>{MODE_LABELS[k]}</MenuItem>)}
-        </TextField>
-        <TextField label="راهنمای کوتاه برای کاربر (اختیاری)" value={form.help} onChange={(e) => setForm({ ...form, help: e.target.value })} multiline minRows={2}
-          helperText="در فرم ثبت گزارش، پشت علامت «؟» کنار این نوع نمایش داده می‌شود (حداکثر ۳۰۰ نویسه)." slotProps={{ htmlInput: { maxLength: 300 } }} />
-      </FormDialog>
 
       <FormDialog open={dlg?.kind === "edit"} title={`ویرایش ${form.code}`} onClose={close}
         onSubmit={async () => {
