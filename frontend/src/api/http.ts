@@ -5,7 +5,7 @@
  *  - refresh is SINGLE-FLIGHT inside the tab (one shared promise) and across tabs (Web Locks): the server treats a
  *    second use of the same refresh token as theft and ends the session.
  */
-import { announceOwner, checkSession, claimRenewed, cookieOwner, sessionChange, signingOut, storageWorks } from "../lib/tabSession";
+import { announceOwner, checkSession, claimRenewed, cookieOwner, markChanged, sessionChange, signingOut, storageWorks } from "../lib/tabSession";
 import type { TokenResponse } from "./types";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -75,6 +75,14 @@ const sessionChanged = () => new ApiError(0, "session_changed");
 
 const webLocks = () => (typeof navigator !== "undefined" ? navigator.locks : undefined);
 
+/** rawFetch's deadline ends with the headers; a body that stalls must not keep the other tabs waiting on the lock. */
+function withDeadline<T>(work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ApiError(0, "network_error")), REQUEST_TIMEOUT_MS);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 /** Every call that sets or clears the refresh cookie. */
 const COOKIE_PATHS = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/change-password"];
 
@@ -92,7 +100,13 @@ function cookieExchange(path: string, send: () => Promise<Response>): Promise<Re
     if (!res.ok) return res;
     if (path === "/auth/logout") announceOwner(0);
     else if (!signingOut()) {
-      const userId = ((await res.clone().json()) as TokenResponse).user.id;
+      let userId: number;
+      try {
+        userId = ((await withDeadline(res.clone().json())) as TokenResponse).user.id;
+      } catch (error) {
+        announceOwner(0); // the cookie has changed but its owner is unknown
+        throw error;
+      }
       const now = cookieOwner();
       if (path !== "/auth/login" && !webLocks() && now !== before && now !== userId) {
         announceOwner(0);
@@ -100,7 +114,10 @@ function cookieExchange(path: string, send: () => Promise<Response>): Promise<Re
         checkSession();
         throw sessionChanged();
       }
-      announceOwner(userId);
+      if (!announceOwner(userId)) {
+        markChanged("no_storage");
+        throw new ApiError(0, "storage_unavailable");
+      }
     }
     return res;
   };

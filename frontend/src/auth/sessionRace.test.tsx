@@ -97,6 +97,22 @@ describe("late answers", () => {
   });
 });
 
+describe("a sign-in answer whose body never ends", () => {
+  it("is given up at the request deadline, so the next cookie call gets the lock", async () => {
+    webLocks();
+    vi.useFakeTimers();
+    const m = mockFetch({ "POST /auth/login": () => new Response(new ReadableStream(), { status: 200 }), "POST /auth/logout": () => json(204) });
+    const first = code(authApi.login("sara", "pw"));
+    const second = code(authApi.logout());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(m.count("POST /auth/logout")).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await first).toBe("network_error");
+    expect(await second).toBe("sent");
+    vi.useRealTimers();
+  });
+});
+
 describe("storage that cannot be used", () => {
   const app = { "POST /auth/refresh": () => json(200, tokenBody(ali)), "GET /dashboard/summary": () => json(200, summary) };
 
@@ -108,6 +124,22 @@ describe("storage that cannot be used", () => {
     expect(m.calls.length).toBe(0);
     expect(await code(authApi.login("sara", "pw"))).toBe("storage_unavailable");
     expect(m.calls.length).toBe(0);
+  });
+
+  it("can be written but not read: no session is opened", async () => {
+    const m = mockFetch({});
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+    expect(await code(authApi.login("sara", "pw"))).toBe("storage_unavailable");
+    expect(m.calls.length).toBe(0);
+  });
+
+  it("fails while a sign-in is under way: the sign-in is not reported as done", async () => {
+    mockFetch({ "POST /auth/login": () => {
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+      return json(200, tokenBody(sara));
+    } });
+    expect(await code(authApi.login("sara", "pw"))).toBe("storage_unavailable");
+    expect(sessionChange()).toBe("no_storage");
   });
 
   it("cannot be read any more: the tab stops instead of carrying on unchecked", async () => {

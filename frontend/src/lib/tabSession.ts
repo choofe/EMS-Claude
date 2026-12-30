@@ -25,15 +25,21 @@ export function cookieOwner(): number | null | "unavailable" {
 export function storageWorks(): boolean {
   try {
     localStorage.setItem(`${KEY}.probe`, "1");
+    const readBack = localStorage.getItem(`${KEY}.probe`);
     localStorage.removeItem(`${KEY}.probe`);
-    return true;
+    return readBack === "1";
   } catch {
     return false;
   }
 }
 
-export function announceOwner(userId: number) {
-  try { localStorage.setItem(KEY, String(userId)); } catch { if (tabUser !== null) markChanged("no_storage"); }
+export function announceOwner(userId: number): boolean {
+  try {
+    localStorage.setItem(KEY, String(userId));
+    return true;
+  } catch {
+    return false; // the caller decides: a new session is refused, a sign-out still goes to the server
+  }
 }
 
 export const bindTab = (userId: number) => { tabUser = userId; };
@@ -47,7 +53,7 @@ export function beginSignOut() {
   announceOwner(0);
 }
 
-function markChanged(kind: SessionChange) {
+export function markChanged(kind: SessionChange) {
   if (changed) return;
   changed = kind;
   listeners.forEach((l) => l(kind));
