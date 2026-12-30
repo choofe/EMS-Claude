@@ -7,7 +7,6 @@ import DashboardIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import PeopleIcon from "@mui/icons-material/PeopleAltOutlined";
 import GroupsIcon from "@mui/icons-material/WorkspacesOutlined";
 import BuildIcon from "@mui/icons-material/PrecisionManufacturingOutlined";
-import LabelIcon from "@mui/icons-material/LabelOutlined";
 import TagListIcon from "@mui/icons-material/ChecklistOutlined";
 import SettingsIcon from "@mui/icons-material/SettingsOutlined";
 import ExpandLess from "@mui/icons-material/ExpandLess";
@@ -50,7 +49,6 @@ export function AppShell() {
     { to: "/groups", label: "گروه‌ها", icon: <GroupsIcon /> },
     { to: "/equipment", label: "تجهیزات", icon: <BuildIcon /> },
     ...(isManagement(user) ? [{ group: true as const, to: "#import", label: "ورود گروهی", icon: <ImportIcon /> }] : []),
-    ...(canViewAdmin(user) ? [{ to: "/report-types", label: "انواع گزارش", icon: <LabelIcon /> }] : []), // users pick a type (with its guide) in the entry form
     ...(canViewLists(user) ? [{ to: "/lists", label: "فهرست‌ها", icon: <TagListIcon /> }] : []),
     ...(isManagement(user) ? [{ to: "/settings", label: "تنظیمات", icon: <SettingsIcon /> }] : []),
   ];

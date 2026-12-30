@@ -93,7 +93,7 @@ async def test_a_work_session_is_a_source_until_the_stop_closes(api, db, world, 
 async def test_what_is_never_a_source(api, db, world, kinds):
     notice = await open_stop(api, world, kinds)
     monitoring = await api.post("/reports", "ali", json={
-        "equipment_id": world.e1.id, "report_type_id": kinds["MONITORING"].id, "event_datetime": ago(1),
+        "equipment_id": world.e1.id, "report_type_id": kinds["MONITORING"].id, "event_datetime": ago(72),
         "description": "پایش", "participants": [{"user_id": world.ali.id, "minutes": 5}]})
     assert monitoring.status_code == 201, monitoring.text
     for source in (notice, monitoring.json()):

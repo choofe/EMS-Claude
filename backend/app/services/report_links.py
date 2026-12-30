@@ -16,6 +16,7 @@ from app.models.failure_episode import FailureEpisode
 from app.services import report_parts
 
 REQUEST_KIND = "MATERIAL_REQUEST"
+SERVER_DATED_KINDS = (REQUEST_KIND, "TOPIC")  # the client's times are ignored; a colleague sees the day only
 
 
 def _may_file_in(principal: Principal, group_id: int) -> bool:

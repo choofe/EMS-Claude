@@ -168,6 +168,7 @@ export interface ReportCreateBody {
   participants: { user_id: number; minutes: number }[];
   draft_id?: number;
   client_request_id?: string;
+  confirm_stopped?: boolean;
 }
 export interface ReportCreated {
   attached_request?: { id: number; report_number: string } | null;

@@ -78,7 +78,7 @@ def _item(principal: Principal, r: Report, rows: list[ReportParticipant]) -> dic
     mine = next((p.minutes for p in rows if p.user_id == principal.user_id), None)
     full = can_see_all_labor(principal, r.group_id, r.created_by)
     restricted = not full
-    day_only = restricted and r.report_type.kind == report_links.REQUEST_KIND
+    day_only = restricted and r.report_type.kind in report_links.SERVER_DATED_KINDS
     return {
         "id": r.id, "report_number": r.report_number,
         "event_datetime": report_time.day_mark(r.event_datetime) if day_only else r.event_datetime,

@@ -282,3 +282,9 @@ Read only, nothing stored or copied; every figure is derived from the episode an
   would be saved without the request. If it happened, flag them again:
   `UPDATE reports SET followup_requested = true WHERE NOT followup_requested AND report_type_id IN
   (SELECT id FROM report_types WHERE followup_mode = 'REQUIRED');`
+
+## Monitoring and stops (2026-12-30)
+
+`TOPIC` is server-dated like a material request (client times ignored; a colleague sees the day only). The report-types page is MANAGEMENT only in the web app.
+
+A timed `MONITORING` overlapping any stop of the report's group is `409 monitoring_in_stop` (touching allowed). A date-only one on or after the start day of an open stop is `409 monitoring_confirm_stopped` until sent with `confirm_stopped: true`. Monitoring labor is never stop labor; statistics keep it apart from maintenance wrench time.

@@ -146,10 +146,10 @@ describe("the report-types page is for management/auditor only", () => {
     expect(screen.queryByRole("link", { name: "انواع گزارش" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "انواع گزارش" })).not.toBeInTheDocument();
   });
-  it("MANAGEMENT keeps it", async () => {
+  it("MANAGEMENT reaches it by address, without a menu entry", async () => {
     mockFetch({ ...(app(makeUser()) as object), "GET /report-types": () => json(200, []), "GET /dashboard/summary": () => json(200, { active_users: 0, inactive_users: 0, active_equipment: 0, inactive_equipment: 0, active_groups: 0, groups: [] }) } as never);
     renderApp("/report-types");
     expect(await screen.findByRole("heading", { name: "انواع گزارش" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "انواع گزارش" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "انواع گزارش" })).not.toBeInTheDocument();
   });
 });

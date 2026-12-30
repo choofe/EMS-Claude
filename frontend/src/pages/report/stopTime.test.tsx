@@ -73,7 +73,7 @@ describe("stop start", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /خرابی/ }));
     await userEvent.click(await screen.findByRole("combobox", { name: /^تجهیز/ }));
     await userEvent.click(await screen.findByRole("option", { name: /ELV-001/ }));
-    await userEvent.click(await screen.findByRole("radio", { name: "تجهیز متوقف است" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "شروع توقف جدید" }));
     expect(screen.getByRole("radio", { name: "هم‌زمان با شروع این کار" })).not.toBeChecked();
     expect(screen.getByRole("radio", { name: "پیش از شروع این کار" })).not.toBeChecked();
     await userEvent.click(screen.getByRole("radio", { name: "پیش از شروع این کار" }));

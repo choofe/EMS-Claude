@@ -75,6 +75,8 @@ export function emptyState(now: Date = new Date()): FormState {
 export const isFailure = (t: ReportType | undefined) => t?.kind === "FAILURE";
 export const isMonitoring = (t: ReportType | undefined) => t?.kind === "MONITORING";
 export const isRequest = (t: ReportType | undefined) => t?.kind === "MATERIAL_REQUEST";
+/** Dated by the server: the form asks for no time. */
+export const isServerDated = (t: ReportType | undefined) => isRequest(t) || t?.kind === "TOPIC";
 
 /** Whether this report takes part lines: a material request needs one, monitoring and a stop notice take none. */
 export function partsMode(t: ReportType | undefined, s: FormState): Mode {
@@ -145,7 +147,7 @@ export function laborMode(t: ReportType | undefined, s?: FormState): Mode {
   if (s && needsSession(t, s)) return "REQUIRED";
   return t?.labor_mode ?? "REQUIRED";
 }
-export const sessionVisible = (t: ReportType | undefined, s: FormState) => !!t && t.labor_mode !== "NONE" && !isNotice(t, s);
+export const sessionVisible = (t: ReportType | undefined, s: FormState) => !!t && t.labor_mode !== "NONE" && !isNotice(t, s) && !isServerDated(t);
 export const timeUnknown = (t: ReportType | undefined, s: FormState) => isMonitoring(t) && s.timeUnknown;
 export const equipmentMode = (t: ReportType | undefined): Mode => t?.equipment_mode ?? "REQUIRED";
 
@@ -239,7 +241,7 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
   }
 
   // a material request is dated by the server: its date boxes are not on screen
-  const when = isRequest(t) ? now : startOf(t, s);
+  const when = isServerDated(t) ? now : startOf(t, s);
   const latest = now.getTime() + cfg.future_tolerance_minutes * 60_000;
   if (timeUnknown(t, s)) {
     if (!when) issues.push({ field: "datetime", message: "تاریخ را درست وارد کنید (مثلاً ۱۴۰۵/۰۷/۲۵)." });
@@ -323,7 +325,7 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
  * `draftId` links the submission to a draft when non-null; `clientRequestId` supplies the optional idempotency key.
  */
 export function buildCreateBody(s: FormState, t: ReportType, draftId: number | null, clientRequestId?: string): ReportCreateBody {
-  const when = isRequest(t) ? new Date() : startOf(t, s);
+  const when = isServerDated(t) ? new Date() : startOf(t, s);
   if (!when || s.typeId === "") throw new Error("invalid form");
   const body: ReportCreateBody = {
     report_type_id: s.typeId,

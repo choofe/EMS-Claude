@@ -13,7 +13,7 @@ from sqlalchemy.sql.functions import GenericFunction
 from app.core.jalali import BUSINESS_TZ, to_business_time
 from app.core.permissions import Capability as C, Principal, Scope
 from app.models import Report, ReportType
-from app.services.report_links import REQUEST_KIND
+from app.services.report_links import SERVER_DATED_KINDS
 from app.services.report_timing import DATE_ONLY_HOUR
 
 
@@ -47,7 +47,7 @@ def listed_event_time(principal: Principal):
     scope = principal.scope(C.LABOR_VIEW)
     if scope is Scope.ALL:
         return Report.event_datetime
-    hidden = [Report.report_type_id.in_(select(ReportType.id).where(ReportType.kind == REQUEST_KIND))]
+    hidden = [Report.report_type_id.in_(select(ReportType.id).where(ReportType.kind.in_(SERVER_DATED_KINDS)))]
     # The same rows `report_views.can_see_all_labor` refuses.
     if scope is Scope.GROUPS:
         hidden.append(Report.group_id.not_in(sorted(principal.group_ids)))

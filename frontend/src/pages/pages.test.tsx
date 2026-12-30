@@ -182,27 +182,15 @@ describe("report types page", () => {
     expect(await screen.findByText(/دیگر قابل تغییر نیست/)).toBeInTheDocument();
   });
 
-  it("creates a type with the three-mode settings and a guide, and edits them sending only what changed", async () => {
+  it("offers no new type, and edits send only what changed", async () => {
     const m = mockFetch({
       ...session(),
       "GET /report-types": () => json(200, [rtype()]),
-      "POST /report-types": () => json(201, rtype({ id: 6, code: "SPARE_REQUEST", name_fa: "درخواست قطعه", is_failure: false, labor_mode: "OPTIONAL", equipment_mode: "NONE", help_fa: "برای درخواست قطعه" })),
       "PATCH /report-types/5": () => json(200, rtype({ labor_mode: "NONE" })),
     });
     renderApp("/report-types");
     expect(await screen.findAllByText("الزامی", { selector: "td" })).toHaveLength(2); // labor + equipment columns
-    await userEvent.click(await screen.findByRole("button", { name: "نوع جدید" }));
-    await userEvent.type(await screen.findByLabelText(/کد \(انگلیسی/), "SPARE_REQUEST");
-    await userEvent.type(screen.getByLabelText("عنوان فارسی"), "درخواست قطعه");
-    await userEvent.click(screen.getByRole("combobox", { name: "ساعت کار افراد" }));
-    await userEvent.click(await screen.findByRole("option", { name: "اختیاری (با درخواست کاربر)" }));
-    await userEvent.click(screen.getByRole("combobox", { name: "تجهیز" }));
-    await userEvent.click(await screen.findByRole("option", { name: "ندارد" }));
-    await userEvent.type(screen.getByLabelText(/راهنمای کوتاه/), "برای درخواست قطعه");
-    await userEvent.click(screen.getByRole("button", { name: "ذخیره" }));
-    await waitFor(() => expect(m.count("POST /report-types")).toBe(1));
-    expect(m.calls.find((c) => c.method === "POST" && c.path === "/report-types")!.body)
-      .toEqual({ code: "SPARE_REQUEST", name_fa: "درخواست قطعه", is_failure: false, labor_mode: "OPTIONAL", equipment_mode: "NONE", help_fa: "برای درخواست قطعه" });
+    expect(screen.queryByRole("button", { name: "نوع جدید" })).not.toBeInTheDocument();
 
     await userEvent.click(await screen.findByRole("button", { name: "ویرایش MINOR_FAILURE" }));
     await userEvent.click(await screen.findByRole("combobox", { name: "ساعت کار افراد" }));
