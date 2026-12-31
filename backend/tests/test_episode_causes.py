@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select, update
 
 import app.models as m
+from app.core.security import utcnow
 from tests.test_episode_corrections import closed_episode, correct, get, kinds, open_episode  # noqa: F401
 from tests.test_failure_episodes import fb
 
@@ -121,3 +122,39 @@ async def test_only_a_restore_may_change_causes(api, db, world, kinds):
     r = await api.post("/reports", "ali", json=restore(world, kinds, ep, one(kinds["cause2"]), one(kinds["cause"]), "STOPPED"))
     assert r.status_code == 422 and r.json()["detail"]["code"] == "failure_tags_not_allowed"
     assert await causes_of(db, ep) == [kinds["cause"].id]
+
+
+async def test_restore_that_sends_the_unchanged_causes_is_filed_without_a_cause_audit(api, db, world, kinds):
+    ep = await open_episode(api, world, kinds)
+    r = await api.post("/reports", "ali", json=restore(world, kinds, ep, one(kinds["cause"]), one(kinds["cause"])))
+    assert r.status_code == 201, r.text
+    assert await causes_of(db, ep) == [kinds["cause"].id] and not await audits(db)
+
+
+@pytest.mark.parametrize("outcome", ["put", "restore"])
+async def test_more_than_three_causes_are_refused(api, db, world, kinds, outcome):
+    ep = await open_episode(api, world, kinds)
+    four = [{"other_text": f"c{i}"} for i in range(4)]
+    if outcome == "put":
+        r = await change(api, ep, "ali", four, one(kinds["cause"]))
+    else:
+        r = await api.post("/reports", "ali", json=restore(world, kinds, ep, four, one(kinds["cause"])))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "too_many_tags"
+    assert await causes_of(db, ep) == [kinds["cause"].id]
+
+
+async def test_option_group_is_the_one_whose_new_items_are_accepted(api, db, world, kinds):
+    ep = await open_episode(api, world, kinds)
+
+    async def options():
+        summary = await api.get(f"/failure-summary/episodes/{ep}", "boss")
+        state = await api.get(f"/reports/failure-state?equipment_id={world.e1.id}", "boss")
+        return summary.json()["cause_group_id"], (state.json()["open_episode"] or {}).get("cause_group_id")
+
+    assert await options() == (world.elv.id, world.elv.id)
+    await db.execute(update(m.Equipment).where(m.Equipment.id == world.e1.id).values(group_id=world.door.id))
+    await db.commit()
+    assert await options() == (None, None)  # moved while stopped: all-groups items only
+    await db.execute(update(m.FailureEpisode).where(m.FailureEpisode.id == ep).values(ended_at=utcnow()))
+    await db.commit()
+    assert (await options())[0] == world.elv.id  # closed: the stop's own group again

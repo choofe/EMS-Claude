@@ -30,6 +30,18 @@ def may_edit(principal: Principal, episode: FailureEpisode, equipment: Equipment
     return principal.group_allowed(C.FAILURE_CAUSES_EDIT_CLOSED, episode.group_id)
 
 
+def _scope(episode: FailureEpisode, equipment_group_id: int) -> set[int]:
+    """The groups a NEW list item must belong to. An open stop on moved equipment has two, so it takes all-groups items
+    only (as at creation); a closed one is its own group's history."""
+    return {episode.group_id} | ({equipment_group_id} if episode.ended_at is None else set())
+
+
+def option_group(episode: FailureEpisode, equipment_group_id: int) -> int | None:
+    """For the pickers: the one group whose own items may be newly chosen; None = all-groups items only."""
+    scope = _scope(episode, equipment_group_id)
+    return next(iter(scope)) if len(scope) == 1 else None
+
+
 async def plan_change(db: AsyncSession, episode: FailureEpisode, raw: list, expected: list, *,
                       equipment_group_id: int) -> Change | None:
     """Validates the new causes against the ones on the stop; None = the same causes. The caller holds both locks and
@@ -41,9 +53,7 @@ async def plan_change(db: AsyncSession, episode: FailureEpisode, raw: list, expe
         raise DomainError("failure_causes_changed", 409)
     if not raw:
         raise DomainError("failure_cause_required", 422)
-    # An open stop on moved equipment takes all-groups items only (as at creation); a closed one is its own group's history.
-    groups = {episode.group_id} | ({equipment_group_id} if episode.ended_at is None else set())
-    after = await episode_tags.resolve(db, episode_tags.CAUSE, raw, group_ids=groups,
+    after = await episode_tags.resolve(db, episode_tags.CAUSE, raw, group_ids=_scope(episode, equipment_group_id),
                                        keep_item_ids=frozenset(c.item_id for c in before if c.item_id is not None))
     return None if after == before else (before, after)
 

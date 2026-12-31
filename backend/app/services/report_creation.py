@@ -538,7 +538,8 @@ async def failure_state(db: AsyncSession, principal: Principal, equipment_id: in
     causes = (await episode_tags.read(db, [episode.id])).get((episode.id, episode_tags.CAUSE), [])
     return {"equipment_id": equipment.id,
             "open_episode": {"id": episode.id, "started_at": episode.started_at,
-                             "start_entered_at_restore": episode.start_entered_at_restore, "causes": causes}}
+                             "start_entered_at_restore": episode.start_entered_at_restore, "causes": causes,
+                             "cause_group_id": episode_causes.option_group(episode, equipment.group_id)}}
 
 
 async def equipment_quick_pick(db: AsyncSession, principal: Principal, limit: int) -> dict:

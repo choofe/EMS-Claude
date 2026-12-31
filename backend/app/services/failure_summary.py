@@ -140,6 +140,7 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
                 "started_at": ep.started_at, "ended_at": ep.ended_at, "is_open": ep.ended_at is None,
                 "start_entered_at_restore": ep.start_entered_at_restore, "stats_cutoff": cutoff,
                 "can_edit_causes": episode_causes.may_edit(principal, ep, e),
+                "cause_group_id": episode_causes.option_group(ep, e.group_id),
                 "causes": chips.get((ep.id, episode_tags.CAUSE), []), "actions": chips.get((ep.id, episode_tags.ACTION), []),
                 **_figures(ep, hours, now, cutoff)}
         if with_reports:

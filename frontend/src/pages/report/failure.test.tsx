@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, makeUser, mockFetch, renderApp, resetClientState, tokenBody } from "../../test/utils";
 import type { Draft, EntryConfig, ReportType } from "../../api/types";
-import { buildCreateBody, emptyState, fromDraftPayload, toDraftPayload, validate, type FormState } from "./reportForm";
+import { buildCreateBody, causeEdit, emptyState, fromDraftPayload, toDraftPayload, validate, type FormState } from "./reportForm";
 
 beforeEach(() => resetClientState());
 afterEach(() => resetClientState());
@@ -210,6 +210,31 @@ describe("failure form page", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" }));
     const causes = await screen.findByRole("group", { name: "عامل خرابی" });
     expect(within(causes).getByRole("button", { name: "عامل اصلی: خرابی قطعه" })).toBeInTheDocument();
+  });
+
+  it("a restore whose cause was changed and then put back sends no cause change", async () => {
+    const stop = { ...openStop, causes: [{ item_id: 5, name: "خرابی قطعه", text: null }] };
+    const payload = toDraftPayload(at({ outcome: "RESTORED", expectedEpisodeId: openStop.id, endTimeText: "11:00", labor: [worker],
+      actions: [{ itemId: 1, text: "" }], description: "رفع" }));
+    const m = routes({ "GET /reports/failure-state": () => json(200, { equipment_id: 9, open_episode: stop }),
+      "POST /reports": () => json(201, { id: 1, report_number: "05-ELV-001", created_at: ts }) },
+      { drafts: [{ id: 1, version: 1, created_at: ts, updated_at: ts, payload }] });
+    renderApp("/reports/new");
+    const causes = await screen.findByRole("group", { name: "عامل خرابی" });
+    await userEvent.type(within(causes).getByRole("textbox", { name: "سایر عامل خرابی" }), "رولر{Enter}");
+    fireEvent.keyUp(within(causes).getByRole("button", { name: "رولر" }), { key: "Delete" });
+    await waitFor(() => expect(within(causes).queryByRole("button", { name: "رولر" })).not.toBeInTheDocument());
+    await submit();
+    await waitFor(() => expect(created(m)).toHaveLength(1));
+    expect(created(m)[0].body).toMatchObject({ failure_outcome: "RESTORED", expected_episode_id: openStop.id });
+    expect(created(m)[0].body).not.toHaveProperty("failure_causes");
+    expect(created(m)[0].body).not.toHaveProperty("expected_failure_causes");
+  });
+
+  it("going back to what the stop had counts as untouched, order included", () => {
+    const seen = [{ itemId: 5, text: "" }, { itemId: null, text: "رولر" }];
+    expect(causeEdit([{ itemId: 5, text: "" }, { itemId: null, text: " رولر " }], seen)).toEqual({ causes: [], expectedCauses: null });
+    expect(causeEdit([...seen].reverse(), seen).expectedCauses).toBe(seen); // another main cause is a change
   });
 
   it("a failed re-read after a 409 leaves no old state to submit against", async () => {

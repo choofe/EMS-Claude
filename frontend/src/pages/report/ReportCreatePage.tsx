@@ -29,8 +29,7 @@ import { sourceOf, useSourcePrefill, useStopPrefill } from "./useStopPrefill";
 import {
   buildCreateBody, effectiveEquipment, emptyState, equipmentMode, equipmentVisible, fromDraftPayload, hiddenByTypeChange, isBlank,
   endOf, failureRole, isFailure, isNotice, isMonitoring, laborMode, laborVisible, needsGroup, sessionVisible, timeUnknown, participantContext, toDraftPayload, validate, withDefaultLabor,
-  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, isServerDated, partRows, partsMode, canAttach, isUntouched, namedRow, requestHasContent,
-} from "./reportForm";
+  type EquipmentOption, type FormState, type Issue, asksStop, earlierStopStart, EMPTY_STOP, isRequest, isServerDated, partRows, partsMode, canAttach, isUntouched, namedRow, requestHasContent, causeEdit } from "./reportForm";
 
 const SAVE_WAIT_MS = 8000; // how long a submit waits for an in-flight save before going ahead
 const LOCAL_WRITE_MS = 300; // the device-local working copy is written (almost) on every change
@@ -635,7 +634,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               })}
               noticeOnly={form.noticeOnly}
               onNoticeOnly={(noticeOnly) => setForm((f) => withDefaultLabor({ ...f, noticeOnly }, type, author, cfg.default_labor_minutes))}
-              expectedCauses={form.expectedCauses} onChangeCauses={(causes, seen) => patch({ causes, expectedCauses: seen })}
+              expectedCauses={form.expectedCauses} onChangeCauses={(causes, seen) => patch(causeEdit(causes, seen))}
               onCauses={(causes) => patch({ causes })} onActions={(actions) => patch({ actions })} />
           )}
 

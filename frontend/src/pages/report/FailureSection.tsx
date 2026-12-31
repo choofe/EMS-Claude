@@ -6,7 +6,7 @@ import { ErrorAlert, Loading } from "../../components/common";
 import { formatJalaliDateTime } from "../../lib/dates";
 import { useLoad } from "../../lib/useLoad";
 import { FailureHelp } from "./FailureHelp";
-import { chipsOf, TagPicker, withCurrent } from "./TagPicker";
+import { causeOptions, chipsOf, TagPicker } from "./TagPicker";
 import { needsAction, needsCause, type Chip, type FailureRole } from "./reportForm";
 
 /** The equipment's open stop as the server sees it now. `state` is null until it is known for THIS equipment. */
@@ -66,7 +66,7 @@ export function FailureSection(p: {
       {needsCause(p.role) && <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={causeItems} value={p.causes} onChange={p.onCauses} error={p.errors.causes} />}
       {p.role === "RESTORE" && open && (
         <div>
-          <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={withCurrent(causeItems, open.causes ?? [])} error={p.errors.causes}
+          <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={causeOptions(causeItems, open.cause_group_id, open.causes ?? [])} error={p.errors.causes}
             value={p.expectedCauses ? p.causes : chipsOf(open.causes ?? [])}
             onChange={(v) => p.onChangeCauses(v, p.expectedCauses ?? chipsOf(open.causes ?? []))} />
           <FormHelperText>عامل ثبت‌شدهٔ این توقف است؛ اگر درست نیست تغییرش دهید.</FormHelperText>

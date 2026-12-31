@@ -253,6 +253,7 @@ class OpenEpisodeOut(BaseModel):
     started_at: datetime
     start_entered_at_restore: bool
     causes: list[EpisodeCauseOut]
+    cause_group_id: int | None
 
 
 class FailureStateOut(BaseModel):

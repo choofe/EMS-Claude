@@ -7,15 +7,17 @@ import { MAX_CHIPS, MAX_CHIP_TEXT, type Chip } from "./reportForm";
 /** The chips a stop already has, as form values. */
 export const chipsOf = (chips: EpisodeChip[]): Chip[] => chips.map((c) => (c.item_id === null ? { itemId: null, text: c.text ?? "" } : { itemId: c.item_id, text: "" }));
 
-/** The list plus the items already on the stop: a deactivated one stays usable there, with its name. */
-export function withCurrent(items: TagItem[] | undefined, current: EpisodeChip[]): TagItem[] | undefined {
-  if (!items) return items;
+/** What the server accepts on a stop: all-groups items, those of `groupId`, and what is already there (a deactivated
+ * item stays usable there, with its name). */
+export function causeOptions(all: TagItem[] | undefined, groupId: number | null | undefined, current: EpisodeChip[]): TagItem[] | undefined {
+  if (!all) return all;
+  const items = all.filter((i) => i.group_id === null || i.group_id === groupId);
   const gone = current.flatMap((c) => (c.item_id === null || items.some((i) => i.id === c.item_id) ? [] : [{ id: c.item_id, group_id: null, name: c.name ?? "", is_active: false }]));
   return [...items, ...gone];
 }
 
 /** Up to three causes or restore actions, from the managed list or as short free text. The FIRST one is the main one. */
-export function TagPicker(p: { label: string; mainLabel: string; items: TagItem[] | undefined; value: Chip[]; onChange: (v: Chip[]) => void; error?: string }) {
+export function TagPicker(p: { label: string; mainLabel: string; items: TagItem[] | undefined; value: Chip[]; onChange: (v: Chip[]) => void; error?: string; disabled?: boolean }) {
   const [other, setOther] = useState("");
   const full = p.value.length >= MAX_CHIPS;
   const nameOf = (c: Chip) => (c.itemId === null ? c.text : p.items ? p.items.find((i) => i.id === c.itemId)?.name ?? "مورد نامعتبر" : "مورد انتخاب‌شده");
@@ -33,7 +35,7 @@ export function TagPicker(p: { label: string; mainLabel: string; items: TagItem[
         <>
           <Stack direction="row" flexWrap="wrap" gap={1}>
             {p.value.map((c, n) => (
-              <MuiChip key={c.itemId ?? `t-${c.text}`} color={n === 0 ? "primary" : "default"} variant={n === 0 ? "filled" : "outlined"}
+              <MuiChip key={c.itemId ?? `t-${c.text}`} disabled={p.disabled} color={n === 0 ? "primary" : "default"} variant={n === 0 ? "filled" : "outlined"}
                 label={n === 0 ? `${p.mainLabel}: ${nameOf(c)}` : nameOf(c)}
                 onClick={n === 0 ? undefined : () => p.onChange([c, ...p.value.filter((x) => x !== c)])}
                 onDelete={() => p.onChange(p.value.filter((x) => x !== c))} />
@@ -45,12 +47,12 @@ export function TagPicker(p: { label: string; mainLabel: string; items: TagItem[
       {!full && (
         <>
           <Stack direction="row" flexWrap="wrap" gap={1}>
-            {free.map((i) => <MuiChip key={i.id} variant="outlined" label={`+ ${i.name}`} onClick={() => p.onChange([...p.value, { itemId: i.id, text: "" }])} />)}
+            {free.map((i) => <MuiChip key={i.id} disabled={p.disabled} variant="outlined" label={`+ ${i.name}`} onClick={() => p.onChange([...p.value, { itemId: i.id, text: "" }])} />)}
           </Stack>
           <Stack direction="row" gap={1}>
-            <TextField size="small" label={`سایر ${p.label}`} value={other} onChange={(e) => setOther(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_CHIP_TEXT } }}
+            <TextField size="small" disabled={p.disabled} label={`سایر ${p.label}`} value={other} onChange={(e) => setOther(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_CHIP_TEXT } }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} />
-            <Button onClick={addOther} disabled={!text}>افزودن</Button>
+            <Button onClick={addOther} disabled={p.disabled || !text}>افزودن</Button>
           </Stack>
         </>
       )}

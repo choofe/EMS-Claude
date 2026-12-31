@@ -299,3 +299,5 @@ The one exception to «corrections are MANAGEMENT only». No migration.
 - **Items:** those already on the stop stay usable when deactivated. A new one must be active and in scope: the group of a closed stop; for an open stop also the equipment's current group (moved equipment takes all-groups items only).
 - **Audit:** `failure_episode.causes` (actor, before, after, `report_id` for a restore). The stop's `updated_at` moves, so an older correction form gets `409`.
 
+- **Pickers:** the episode summary and `failure-state` return `cause_group_id` (the group whose own items may be newly chosen; `null` = all-groups only, i.e. an open stop on moved equipment). Both cause pickers offer only what the server accepts.
+- **Form:** putting the choice back to what the stop had sends no cause change.

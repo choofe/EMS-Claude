@@ -98,6 +98,11 @@ export function failureRole(t: ReportType | undefined, s: FormState): FailureRol
   return restored ? "INSTANT" : "OPEN";
 }
 export const needsCause = (role: FailureRole | null) => role === "OPEN" || role === "INSTANT";
+const chipKey = (c: Chip) => (c.itemId === null ? `t:${c.text.trim().replace(/\s+/g, " ")}` : `i:${c.itemId}`);
+/** Same causes in the same order (the first is the main one). */
+export const sameChips = (a: Chip[], b: Chip[]) => a.length === b.length && a.every((c, i) => chipKey(c) === chipKey(b[i]));
+/** A restore form's cause choice against what the stop had: going back to it counts as untouched. */
+export const causeEdit = (value: Chip[], seen: Chip[]) => (sameChips(value, seen) ? { causes: [], expectedCauses: null } : { causes: value, expectedCauses: seen });
 /** A closing report that changed the causes of the stop. */
 export const changesCauses = (role: FailureRole | null, s: FormState) => role === "RESTORE" && !!s.expectedCauses;
 export const needsAction = (role: FailureRole | null) => role === "RESTORE" || role === "INSTANT";
