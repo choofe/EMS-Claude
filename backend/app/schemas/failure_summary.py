@@ -35,6 +35,7 @@ class EpisodeSummary(BaseModel):
     counted_downtime_minutes: int
     operating_day_minutes: int  # length of one operating day: the «day» of a displayed downtime
     causes: list[EpisodeChipOut]   # first = main
+    can_edit_causes: bool = False  # this viewer, now; the server checks again on the change
     actions: list[EpisodeChipOut]
     # The four fields below are `null` when they were NOT computed (the compact entries of `recent_closed`); never a false zero.
     reports: list[SummaryReport] | None = None   # only the reports the viewer may see, oldest first

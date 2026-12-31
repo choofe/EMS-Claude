@@ -35,3 +35,14 @@ class EpisodeOut(BaseModel):
     causes: list[EpisodeChipOut]
     actions: list[EpisodeChipOut]
     downtime_minutes: int | None  # operating hours; None while the episode is open
+
+
+class CausesChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    causes: list[TagIn] = Field(max_length=20)           # the WHOLE new list, first = main
+    expected_causes: list[TagIn] = Field(max_length=20)  # the list the author saw; a different one is 409
+
+
+class CausesOut(BaseModel):
+    causes: list[EpisodeChipOut]

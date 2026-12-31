@@ -54,6 +54,7 @@ class Capability(StrEnum):
     REPORT_DELETE = "report.delete"      # soft delete
     REPORT_LOCK = "report.lock"          # lock / unlock
     FAILURE_EPISODES_CORRECT = "failure_episodes.correct"  # read and correct a failure episode (times, chips); MANAGEMENT only
+    FAILURE_CAUSES_EDIT_CLOSED = "failure_causes.edit_closed"  # an OPEN stop follows report.create instead
     PERSONNEL_MOBILE_VIEW = "personnel.mobile.view"  # a person's mobile number (MANAGEMENT only; AUDITOR holds none, decided 2026-11-23)
 
 
@@ -85,6 +86,7 @@ _EXPERT = {
     C.REPORT_FOLLOWUP: S.GROUPS,
     C.FAILURE_TYPES_EDIT: S.GROUPS,  # decided 2026-12-25
     C.PARTS_EDIT: S.GROUPS,          # decided 2026-12-25
+    C.FAILURE_CAUSES_EDIT_CLOSED: S.GROUPS,  # decided 2026-12-31
 }
 
 _AUDITOR = {  # read / report / export organisation-wide, nothing that writes

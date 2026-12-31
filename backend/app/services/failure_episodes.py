@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError
 from app.models.failure_episode import FailureEpisode
 from app.models.report import Report
-from app.services import episode_tags
+from app.services import episode_causes, episode_tags
 from app.services.audit import add_audit
 
 OPEN, SESSION, RESTORE, INSTANT = "OPEN", "SESSION", "RESTORE", "INSTANT"
@@ -46,6 +46,7 @@ class FailurePlan:
     causes: tuple[episode_tags.Chip, ...] = ()   # chips written on the episode when this report OPENS it (OPEN, INSTANT)
     actions: tuple[episode_tags.Chip, ...] = ()  # chips written when this report CLOSES it (RESTORE, INSTANT)
     stop_started: datetime | None = None  # stop start earlier than the work (OPEN, INSTANT); None = with the work
+    cause_change: episode_causes.Change | None = None  # RESTORE only: the closing author changed the causes
 
 
 async def open_episode(db: AsyncSession, equipment_id: int, *, lock: bool) -> FailureEpisode | None:
@@ -58,7 +59,8 @@ async def open_episode(db: AsyncSession, equipment_id: int, *, lock: bool) -> Fa
 async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, outcome: str | None, expected_episode_id: int | None,
                        event: datetime, ended: datetime | None, participant_count: int,
                        causes: list, actions: list, notice_only: bool = False,
-                       stop_started: datetime | None = None) -> FailurePlan:
+                       stop_started: datetime | None = None, expected_causes: list | None = None,
+                       equipment_group_id: int | None = None) -> FailurePlan:
     if outcome is None:
         raise DomainError("failure_outcome_required", 422)
     episode = await open_episode(db, equipment_id, lock=True)
@@ -102,7 +104,15 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
             if ended < latest:
                 raise DomainError("end_before_attached_session", 422)  # no timestamp: it may come from a report the caller cannot read
     # Chips (redesign-lists): the cause belongs to the report that opens the episode, the action to the one that closes it;
-    # a work session (SESSION) carries neither, and a closing report does not re-ask the cause already on the episode.
+    # a work session (SESSION) carries neither. A closing report does not re-ask the cause, but may CHANGE it (kpi-cause-edit)
+    # by sending the new causes together with the ones it saw.
+    cause_change = None
+    if expected_causes is not None:
+        if role != RESTORE:
+            raise DomainError("failure_tags_not_allowed", 422, kind=episode_tags.CAUSE, episode_role=role)
+        cause_change = await episode_causes.plan_change(db, episode, causes, expected_causes,
+                                                        equipment_group_id=equipment_group_id or group_id)
+        causes = []
     for kind, raw, needed, missing in ((episode_tags.CAUSE, causes, role in (OPEN, INSTANT), "failure_cause_required"),
                                        (episode_tags.ACTION, actions, role in (RESTORE, INSTANT), "restore_action_required")):
         if raw and not needed:
@@ -118,7 +128,7 @@ async def plan_failure(db: AsyncSession, equipment_id: int, *, group_id: int, ou
             clash = clash.where(FailureEpisode.started_at < ended)
         if (await db.execute(clash.limit(1))).first():
             raise DomainError("episode_overlap", 422)
-    return FailurePlan(role, episode, chips_causes, chips_actions, stop_started)
+    return FailurePlan(role, episode, chips_causes, chips_actions, stop_started, cause_change)
 
 
 def apply_plan(db: AsyncSession, plan: FailurePlan, *, equipment_id: int, group_id: int, event: datetime,

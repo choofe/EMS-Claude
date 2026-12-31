@@ -228,7 +228,7 @@ async def test_failure_state_endpoint(api, db, world, kinds):
     assert empty.status_code == 200 and empty.json() == {"equipment_id": world.e1.id, "open_episode": None}
     first = await open_stop(api, world, kinds)
     state = (await api.get(f"/reports/failure-state?equipment_id={world.e1.id}", "exp")).json()
-    assert state["open_episode"]["id"] == first["episode_id"] and set(state["open_episode"]) == {"id", "started_at", "start_entered_at_restore"}
+    assert state["open_episode"]["id"] == first["episode_id"] and set(state["open_episode"]) == {"id", "started_at", "start_entered_at_restore", "causes"}
     assert (await api.get(f"/reports/failure-state?equipment_id={world.e1.id}", "omid")).status_code == 404  # not his group == missing
     assert (await api.get(f"/reports/failure-state?equipment_id={world.e1.id}", "aud")).status_code == 403  # AUDITOR cannot file
     assert (await api.get(f"/reports/failure-state?equipment_id={world.e1.id}")).status_code == 401
