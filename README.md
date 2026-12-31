@@ -3,7 +3,8 @@
 Equipment/maintenance activity reporting system (not a full CMMS).
 **Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`). Phase 7 is in progress on
 `phase7`: `7a`/`7b` (reports list and detail), the personnel phase, `7c` (authentication hardening) and the reports
-redesign are accepted. Next is Phase 8 (reporting and analytics); report editing (`7d`) and soft delete (`7e`) follow it.
+redesign are accepted. Phase 8 (reporting and analytics, branch `phase8`, design in `docs/phase8-design.md`) is in
+progress; report editing (`7d`) and soft delete (`7e`) follow it.
 
 Project documents (synced here at the end of every phase; the project files remain the source of truth):
 

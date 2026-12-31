@@ -1,6 +1,6 @@
 import { request } from "./http";
 import type {
-  ManagedTagItem, MergeCandidate, Part, SimilarPart, Unit, TagItem, FailureState, Candidate, EpisodeSummary, EpisodeRequest, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+  ManagedTagItem, MergeCandidate, Part, SimilarPart, Unit, TagItem, FailureState, TagIn, EpisodeChip, Candidate, EpisodeSummary, EpisodeRequest, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -193,5 +193,7 @@ export const failureSummaryApi = {
   stopped: () => request<StoppedItem[]>("/failure-summary/stopped", { query: { limit: STOPPED_LIMIT } }),
   episode: (id: number) => request<EpisodeSummary>(`/failure-summary/episodes/${id}`),
   requests: (id: number) => request<EpisodeRequest[]>(`/failure-summary/episodes/${id}/requests`),
+  changeCauses: (id: number, causes: TagIn[], expected: TagIn[]) =>
+    request<{ causes: EpisodeChip[] }>(`/failure-episodes/${id}/causes`, { method: "PUT", body: { causes, expected_causes: expected } }),
   equipment: (id: number) => request<EquipmentFailureState>(`/failure-summary/equipment/${id}`),
 };

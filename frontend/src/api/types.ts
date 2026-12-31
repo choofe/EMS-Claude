@@ -114,7 +114,7 @@ export type FailureOutcome = "STOPPED" | "RESTORED";
 /** One chip of a failure episode: exactly one of a list item and a free text. */
 // the server returns a stored draft with BOTH keys, the unused one null
 export type TagIn = { item_id: number; other_text?: null } | { item_id?: null; other_text: string };
-export interface FailureState { equipment_id: number; open_episode: { id: number; started_at: string; start_entered_at_restore: boolean } | null }
+export interface FailureState { equipment_id: number; open_episode: { id: number; started_at: string; start_entered_at_restore: boolean; causes?: EpisodeChip[] } | null }
 export interface TagItem { id: number; group_id: number | null; name: string; is_active: boolean }
 /** A list item as managers get it; `usage_count` (chips using it) is null for everyone else. */
 export interface ManagedTagItem extends TagItem { usage_count: number | null }
@@ -138,6 +138,7 @@ export interface DraftPayload {
   stop_time_text?: string | null;
   expected_episode_id?: number | null;
   failure_causes?: TagIn[];
+  expected_failure_causes?: TagIn[] | null;
   restore_actions?: TagIn[];
   equipment_id?: number | null;
   group_id?: number | null;
@@ -159,6 +160,7 @@ export interface ReportCreateBody {
   stop_started_at?: string;
   expected_episode_id?: number | null;
   failure_causes?: TagIn[];
+  expected_failure_causes?: TagIn[];
   restore_actions?: TagIn[];
   equipment_id?: number;
   group_id?: number;
@@ -450,6 +452,7 @@ export interface EpisodeSummary {
   downtime_so_far_minutes: number | null;
   operating_day_minutes: number;
   causes: EpisodeChip[];   // the first one is the main cause
+  can_edit_causes?: boolean;
   actions: EpisodeChip[];
   /** Null in the compact entries of `recent_closed`. */
   reports: SummaryReport[] | null;

@@ -66,6 +66,18 @@ describe("failure form logic", () => {
     expect(buildCreateBody(s, monitoring, null)).not.toHaveProperty("failure_outcome"); // hidden data is never sent
   });
 
+  it("a restore sends causes only when the author changed them; a draft keeps the change", () => {
+    const s = at({ outcome: "RESTORED", expectedEpisodeId: 70, endTimeText: "11:00", labor: [worker], actions: [{ itemId: 1, text: "" }],
+      causes: [{ itemId: 6, text: "" }], expectedCauses: [{ itemId: 5, text: "" }] });
+    const changed = { failure_causes: [{ item_id: 6 }], expected_failure_causes: [{ item_id: 5 }] };
+    expect(buildCreateBody(s, rtype(), null)).toMatchObject(changed);
+    expect(buildCreateBody({ ...s, expectedCauses: null }, rtype(), null)).not.toHaveProperty("failure_causes");
+    expect(buildCreateBody({ ...s, outcome: "STOPPED" }, rtype(), null)).not.toHaveProperty("expected_failure_causes");
+    expect(fields({ ...s, causes: [] })).toEqual(["causes"]);
+    const back = fromDraftPayload(toDraftPayload(s), { equipment: equip, names: {} });
+    expect(back).toMatchObject({ causes: s.causes, expectedCauses: s.expectedCauses });
+  });
+
   it("reads chips back from the server's shape, where the unused key is null", () => {
     expect(fromDraftPayload({ expected_episode_id: 70, restore_actions: [{ item_id: 1 }] }, { equipment: equip, names: {} }).actions).toEqual([]);
     const back = fromDraftPayload({ failure_outcome: "STOPPED", failure_causes: [{ item_id: null, other_text: "کابل" }, { item_id: 5, other_text: null }] } as never, { equipment: equip, names: {} });
@@ -188,6 +200,16 @@ describe("failure form page", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" }));
     const actions = await screen.findByRole("group", { name: "اقدام رفع خرابی" });
     expect(await within(actions).findByRole("button", { name: "+ تعویض قطعه" })).toBeInTheDocument(); // offered again, not selected
+  });
+
+  it("a restore shows the stop's cause and records a change with what was seen", async () => {
+    const stop = { ...openStop, causes: [{ item_id: 5, name: "خرابی قطعه", text: null }] };
+    routes({ "GET /reports/failure-state": () => json(200, { equipment_id: 9, open_episode: stop }) });
+    renderApp("/reports/new");
+    await startFailure();
+    await userEvent.click(await screen.findByRole("radio", { name: "رفع خرابی و راه‌اندازی تجهیز" }));
+    const causes = await screen.findByRole("group", { name: "عامل خرابی" });
+    expect(within(causes).getByRole("button", { name: "عامل اصلی: خرابی قطعه" })).toBeInTheDocument();
   });
 
   it("a failed re-read after a 409 leaves no old state to submit against", async () => {

@@ -1,8 +1,18 @@
 import { useState } from "react";
 import { Button, Chip as MuiChip, Stack, TextField, Typography } from "@mui/material";
-import type { TagItem } from "../../api/types";
+import type { EpisodeChip, TagItem } from "../../api/types";
 import { toPersianDigits } from "../../lib/dates";
 import { MAX_CHIPS, MAX_CHIP_TEXT, type Chip } from "./reportForm";
+
+/** The chips a stop already has, as form values. */
+export const chipsOf = (chips: EpisodeChip[]): Chip[] => chips.map((c) => (c.item_id === null ? { itemId: null, text: c.text ?? "" } : { itemId: c.item_id, text: "" }));
+
+/** The list plus the items already on the stop: a deactivated one stays usable there, with its name. */
+export function withCurrent(items: TagItem[] | undefined, current: EpisodeChip[]): TagItem[] | undefined {
+  if (!items) return items;
+  const gone = current.flatMap((c) => (c.item_id === null || items.some((i) => i.id === c.item_id) ? [] : [{ id: c.item_id, group_id: null, name: c.name ?? "", is_active: false }]));
+  return [...items, ...gone];
+}
 
 /** Up to three causes or restore actions, from the managed list or as short free text. The FIRST one is the main one. */
 export function TagPicker(p: { label: string; mainLabel: string; items: TagItem[] | undefined; value: Chip[]; onChange: (v: Chip[]) => void; error?: string }) {

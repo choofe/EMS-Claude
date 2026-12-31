@@ -272,7 +272,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
     if (openId === undefined || !form.outcome || form.expectedEpisodeId === openId) return;
     // labor already on screen stays on screen: entered rows are never hidden silently
     // the chips were chosen for another stop: they must not be recorded on this one
-    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f) || (f.noticeOnly && f.labor.length > 0), outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], stop: EMPTY_STOP }));
+    setForm((f) => ({ ...f, laborOpened: f.laborOpened || laborVisible(type, f) || (f.noticeOnly && f.labor.length > 0), outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], expectedCauses: null, actions: [], stop: EMPTY_STOP }));
     setNotice(`وضعیت توقف این تجهیز تغییر کرده است؛ وضعیت را دوباره انتخاب کنید.${form.causes.length + form.actions.length ? " عامل و اقدام انتخاب‌شده پاک شد." : ""}`);
   }, [openId, form.outcome, form.expectedEpisodeId]);
   const role = failureRole(type, form);
@@ -448,6 +448,10 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
         draftRef.current = null; halted.current = true; setSubmitGone(true);
       } else halted.current = false;
       if (e instanceof ApiError && ["part_unit_changed", "part_inactive", "part_not_found", "unit_inactive", "unit_not_found"].includes(e.code)) setPartsReload((n) => n + 1);
+      if (e instanceof ApiError && e.code === "failure_causes_changed") {
+        patch({ causes: [], expectedCauses: null }); // the picker shows the new causes again
+        failure.reload();
+      }
       if (e instanceof ApiError && e.code === "failure_state_changed") {
         failure.reload();
         if (isRequest(type) && form.expectedEpisodeId !== null) {
@@ -605,7 +609,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
 
           {source ? null : equipmentVisible(type, form) ? (
             <EquipmentPicker locked={prefill.asked !== null && form.equipment?.id === prefill.asked} value={form.equipment} quick={boot.quick} optional={equipmentMode(type) !== "REQUIRED"} error={issueOf("equipment")}
-              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], stop: EMPTY_STOP } : {}) })} />
+              onChange={(e) => patch({ equipment: e, groupId: e ? "" : form.groupId, ...(e?.id !== form.equipment?.id ? { outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], expectedCauses: null, actions: [], stop: EMPTY_STOP } : {}) })} />
           ) : equipmentMode(type) === "OPTIONAL" ? (
             <Box><Button variant="outlined" onClick={() => patch({ equipmentOpened: true })}>افزودن تجهیز - اختیاری</Button></Box>
           ) : null}
@@ -631,6 +635,7 @@ function ReportForm({ boot, onReload }: { boot: Boot; onReload: () => void }) {
               })}
               noticeOnly={form.noticeOnly}
               onNoticeOnly={(noticeOnly) => setForm((f) => withDefaultLabor({ ...f, noticeOnly }, type, author, cfg.default_labor_minutes))}
+              expectedCauses={form.expectedCauses} onChangeCauses={(causes, seen) => patch({ causes, expectedCauses: seen })}
               onCauses={(causes) => patch({ causes })} onActions={(actions) => patch({ actions })} />
           )}
 

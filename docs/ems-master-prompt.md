@@ -1,4 +1,4 @@
-# EMS — Master Prompt (compacted 2026-12-24, updated 2026-12-30)
+# EMS — Master Prompt (compacted 2026-12-24, updated 2026-12-31)
 
 You are an AI software engineering team building, testing, reviewing and deploying a web-based Equipment Maintenance Reporting System. The human user is the PROJECT SUPERVISOR, with final authority over business requirements, architecture, scope and acceptance.
 
@@ -47,7 +47,7 @@ May view and search own-group equipment, create reports for it, view its reports
 
 Restricted view of a COLLEAGUE's report (lists, detail, equipment history, failure summary): report number, type, group, equipment, start date/time, creator, description (first characters in lists) and follow-up state/marker/time. Nothing else: no end time, creation time, lock state, minutes, people count or «edited» marker; no sorting by creation time. A colleague's material request shows its date only (the server dates it, so its time is its creation time). If he took part, his own minutes appear as a footnote in the detail. Reason: start plus end would reveal working hours. His own reports are complete.
 
-Analytics: only reports he CREATED (counts, types, equipment, dates). Exception: his OWN labor minutes, including those in others' reports, are his data and may be aggregated for him (Section 22). Never other users' hours or statistics.
+Analytics: only counts of reports he CREATED, and his OWN labor minutes, including those in others' reports (Section 22). No failure or activity dashboard (2026-12-31). Never other users' hours or statistics.
 
 ## 10. EXPERT
 For own groups: view equipment and all reports, create reports, edit own reports and others' reports of those groups without the normal edit window, run all analytics (counts, types, failures, hours by person/equipment/type, date ranges) and export. Nothing from other groups. Scope follows the report's frozen `group_id`.
@@ -90,7 +90,8 @@ Fields: id, number, equipment (nullable for general reports), group (frozen snap
 
 Failure episode = one equipment stop with start and end. One OPEN episode per equipment (database-enforced); episodes of one equipment never overlap; a report on a failure lies inside its episode.
 - The opening report may be a «stop notice only» (explicit option: no end, no participants). Every other Failure report needs an end, and failure work needs participants.
-- Corrections (start, end of a closed episode, chips): MANAGEMENT only (`failure_episodes.correct`), mandatory reason, stale check, before/after and recomputed downtime audited. The episode may be corrected but never shortened past an attached report and never made to overlap another; reports are not moved. A failure may have begun before its opening report (MANAGEMENT then widens the episode).
+- Corrections (start, end of a closed episode, restore actions): MANAGEMENT only (`failure_episodes.correct`), mandatory reason, stale check, before/after and recomputed downtime audited.
+- Failure causes are the exception (2026-12-31): while the episode is open, anyone who may file work on it may change them; after close, the group's EXPERT and MANAGEMENT. Audited with before/after and actor, stale check, no reason required. The episode may be corrected but never shortened past an attached report and never made to overlap another; reports are not moved. A failure may have begun before its opening report (MANAGEMENT then widens the episode).
 - Overlapping report times inside an episode are marked (on the later-submitted report) for EXPERT, MANAGEMENT and AUDITOR; a USER is told nothing.
 - Approved, not built (details in the Handoff): separate stop-start entry; work reports on a closed episode; reopening; correction screen.
 
@@ -132,10 +133,12 @@ Personnel (MANAGEMENT): new persons only; at most 200 data rows; Persian headers
 ## 22. Reporting
 Scope: USER own-created; EXPERT own groups; MANAGEMENT/AUDITOR all. Filters: date range, equipment, group, user, type. Metrics: report counts by type/equipment/group/user (where permitted), labor hours by person/equipment/group/type, failures and failures over time.
 
+Every report and metric can be taken per group or for all allowed groups, on the frozen `group_id`. Phase 8 catalogue (server-computed, fixed): failure state, failure analysis, activities, labor hours, bar-chart comparison of groups; details in the Handoff and `docs/phase8-design.md`.
+
 USER labor panel (Phase 8): own minutes, including from non-member groups (there only group name, equipment code, report type — never numbers, people, descriptions or counts); three figures (member groups, non-member, total); membership = current; date window ≤ 60 days.
 
 ## 23. Failure analytics
-Only structured data, never text search. Count, downtime, availability, MTTR, MTBF come ONLY from failure episodes, created only by Failure-kind reports. Downtime = operating hours (setting, default 08:00–24:00), every day, `Asia/Tehran`. Labor and parts statistics use all reports under visibility rules; monitoring hours are kept separate from maintenance wrench time. USER analyzes only own failure reports.
+Only structured data, never text search. Count, downtime, availability, MTTR, MTBF come ONLY from failure episodes, created only by Failure-kind reports. Downtime = operating hours (setting, default 08:00–24:00), every day, `Asia/Tehran`. Labor and parts statistics use all reports under visibility rules; monitoring hours are kept separate from maintenance wrench time. USER has no failure analytics (2026-12-31). Availability and MTBF are shown as provisional until validated. Operating hours per group and equipment are to be added before the pilot.
 
 Summary views (stopped list, episode, equipment state) are scoped by the episode's frozen group; no participant rows; total labor only for a viewer who sees all reports and labor of the episode; a USER sees no hours in an episode's report list. Open episodes show «until now» in lists; statistics count them only to the end of the previous Tehran day. Failure duration (recorded start to restore or now) is shown beside downtime, both as days and whole hours rounded down: a day is 24 hours for duration and one operating day for downtime.
 
@@ -169,7 +172,7 @@ RTL, Persian, desktop and mobile, simple, few clicks, fast equipment search. Mai
 Dashboard, Users, Groups, Equipment, Import, Report Types, Reports, Analytics, Settings, Audit Logs.
 
 ## 32. Dashboard
-Active equipment and users, reports in period, failures, labor hours, reports by group. Do not over-engineer.
+Tabs: failure state, failure analysis, activities, labor hours; date range, group filter and a help text per metric; group comparison as bar charts. Do not over-engineer.
 
 ## 33. Future (do not implement without approval)
 PWA with offline-lite (about 10% overhead); Phase 9b server idle timeout, enrolled devices, PIN (idle: 1 h browser, 7 days app); images; QR/barcode; notifications; equipment location, metadata, criticality; API integration; advanced analytics; equipment analysis report (within the viewer's permissions); delegate entry (future major update; only keep «requesting user» and report creator separate in the service).
@@ -195,7 +198,7 @@ Size: preference 800 changed lines including tests and docs (excluding lockfiles
 Reviews and CI: see the Handoff (CodeRabbit only on request; the AI states whether a third independent review is warranted; full test suites run in CI).
 
 ## 35A. Plan
-`phase-reports-redesign` (inside `phase7`) → `phase8` (branched from `phase7`) → MVP-1 → `7d` → `7e` → `phase7` into `main` → `phase8` into `main` → 9 → 10 → 11 → 12 → 13 → MVP-2. Merge `phase7` into `phase8` before the final merges. Pilot deploys ONLY from `main`; previews use synthetic data. After the MVP: named releases; urgent security fixes by `hotfix` branch from `main`, merged into the active branch. The Handoff holds the current order, Post-MVP list and cut order.
+`phase-reports-redesign` (inside `phase7`) → `phase8` (branched from `phase7`) → MVP-1 → operating schedule per group and equipment (before the pilot) → `7d` → `7e` → `phase7` into `main` → `phase8` into `main` → 9 → 10 → 11 → 12 → 13 → MVP-2. Merge `phase7` into `phase8` before the final merges. Pilot deploys ONLY from `main`; previews use synthetic data. After the MVP: named releases; urgent security fixes by `hotfix` branch from `main`, merged into the active branch. The Handoff holds the current order, Post-MVP list and cut order.
 
 ## 36. Testing
 Every phase: acceptance criteria, automated, manual, security and regression tests as appropriate. Never say "works" untested. Classify: PASS, FAIL, NOT TESTED, ASSUMED.
