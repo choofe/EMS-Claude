@@ -42,6 +42,8 @@ const MESSAGES: Record<string, string> = {
   use_change_password_endpoint: "رمز خودتان را از بخش «تغییر رمز عبور» عوض کنید.",
   last_management: "دست‌کم یک مدیر فعال باید باقی بماند.",
   group_not_found: "گروه پیدا نشد.",
+  invalid_date_range: "تاریخ شروع بعد از تاریخ پایان است.",
+  date_range_too_long: "بازهٔ تاریخ بیش از حد بلند است (حداکثر حدود ده سال).",
   group_inactive: "این گروه غیرفعال است.",
   group_code_taken: "این کد گروه قبلاً ثبت شده است.",
   invalid_group_code: "کد گروه باید ۲ تا ۱۶ نویسه، با حرف انگلیسی شروع شود و فقط حروف و عدد داشته باشد.",

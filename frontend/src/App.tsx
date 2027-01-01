@@ -6,7 +6,7 @@ import { RequireAuth, RequireRole, RequireSession } from "./auth/guards";
 import { AppShell } from "./components/AppShell";
 import { landingPath } from "./lib/access";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
-import { DashboardPage } from "./pages/DashboardPage";
+import { DashboardPage } from "./pages/dashboard/DashboardPage";
 import { EquipmentDetailPage } from "./pages/EquipmentDetailPage";
 import { EquipmentPage } from "./pages/EquipmentPage";
 import { GroupsPage } from "./pages/GroupsPage";
@@ -44,7 +44,7 @@ export function AppRoutes() {
       <Route path="/change-password" element={<RequireSession><ChangePasswordPage /></RequireSession>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<Home />} />
-        <Route path="/dashboard" element={<RequireRole check="admin-view"><DashboardPage /></RequireRole>} />
+        <Route path="/dashboard" element={<RequireRole check="dashboard"><DashboardPage /></RequireRole>} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/reports/:id" element={<ReportDetailPage />} />
         <Route path="/stopped" element={<StoppedEquipmentPage />} />
