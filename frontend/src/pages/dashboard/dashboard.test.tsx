@@ -86,6 +86,16 @@ describe("failure state tab", () => {
   });
 });
 
+describe("without the catalog", () => {
+  it("shows the error and no unmarked figures", async () => {
+    const m = mockFetch({ ...routes(), "GET /kpi/catalog": () => json(403, { detail: "forbidden" }) });
+    renderApp("/dashboard?tab=state");
+    expect(await screen.findByText("شما اجازهٔ انجام این کار را ندارید.")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "دسترس‌پذیری" })).not.toBeInTheDocument();
+    expect(m.count("GET /kpi/failures/state")).toBe(0);
+  });
+});
+
 describe("failure analysis tab", () => {
   it("names causes, marks same-named ones with their owner, links, and asks for ten equipment", async () => {
     const m = mockFetch(routes());
@@ -133,6 +143,7 @@ describe("display helpers", () => {
     expect(hoursText(45)).toBe("۴۵ دقیقه");
     expect(percentText(0.9999)).toBe("۹۹٫۹٪");
     expect(percentText(1)).toBe("۱۰۰٪");
+    expect(percentText(1, true)).toBe("۹۹٫۹٪"); // downtime lost in the server's rounding
     expect(apiDay("۱۴۰۵/۱۰/۱۲")).toBe("2027-01-02");
     expect(apiDay("1405/07/31")).toBeNull();
     expect(defaultRange(new Date("2027-01-02T09:00:00Z"))).toEqual({ from: "1405/05/01", to: "1405/10/12" });

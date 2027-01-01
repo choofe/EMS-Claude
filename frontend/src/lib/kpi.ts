@@ -12,8 +12,12 @@ export function hoursText(minutes: number | null): string {
   return `${faNumber(Math.round(minutes / 6) / 10)} ساعت`;
 }
 
-/** Rounded DOWN to one decimal, so that 100% is shown only when there was no downtime at all. */
-export const percentText = (ratio: number | null) => (ratio === null ? DASH : `${faNumber(Math.floor(ratio * 1000 + 1e-6) / 10)}٪`);
+/**
+ * Rounded DOWN to one decimal. The server rounds a ratio to four places, so a tiny downtime can arrive as 1: `capped`
+ * says there was one, and 100% is then not shown.
+ */
+export const percentText = (ratio: number | null, capped = false) =>
+  ratio === null ? DASH : `${faNumber(Math.min(Math.floor(ratio * 1000 + 1e-6), capped ? 999 : 1000) / 10)}٪`;
 
 /** Jalali bucket key of the server («1405», «1405-09», «1405-09-01»). */
 export const bucketLabel = (key: string) => toPersianDigits(key.replace(/-/g, "/"));

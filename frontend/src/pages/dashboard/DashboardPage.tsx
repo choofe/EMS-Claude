@@ -69,7 +69,8 @@ function Failures({ tab, filters, onChange }: { tab: "state" | "analysis"; filte
       </Stack>
       <ErrorAlert error={catalog.error ?? groups.error} />
       {reversed && <Alert severity="error">تاریخ شروع بعد از تاریخ پایان است.</Alert>}
-      {range && (
+      {/* not without the catalog: the help texts and the «آزمایشی» marks come from it */}
+      {range && catalog.data && (
         <Box>
           {tab === "state" ? <FailureStateTab range={range} catalog={byKey} /> : <FailureAnalysisTab range={range} catalog={byKey} groups={own} />}
         </Box>

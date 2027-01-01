@@ -34,7 +34,7 @@ export function FailureStateTab({ range, catalog }: { range: KpiRange; catalog: 
             {open.oldest && <><br />قدیمی‌ترین: <RouterLink to={`/episodes/${open.oldest.episode_id}`}><Ltr>{open.oldest.equipment.code}</Ltr></RouterLink>
               {` · ${durationText(open.oldest.age_minutes, 1440)} از شروع · ${hoursText(open.oldest.downtime_minutes)} کاری`}</>}
           </>} />
-        <Figure metric={catalog.availability} title="دسترس‌پذیری" value={percentText(rel.availability)} sample={relSample} />
+        <Figure metric={catalog.availability} title="دسترس‌پذیری" value={percentText(rel.availability, rel.downtime_minutes > 0)} sample={relSample} />
         <Figure metric={catalog.mtbf} title="فاصلهٔ بین خرابی‌ها (MTBF)" value={hoursText(rel.mtbf_minutes)} sample={relSample} />
       </Box>
 
@@ -49,7 +49,7 @@ export function FailureStateTab({ range, catalog }: { range: KpiRange; catalog: 
 
       <Section title="دسترس‌پذیری و MTBF ماهانه" metric={catalog.availability && { ...catalog.availability, title_fa: "دسترس‌پذیری و MTBF ماهانه" }}>
         <SimpleTable label="دسترس‌پذیری و MTBF ماهانه" head={["ماه", "دسترس‌پذیری", "MTBF", "توقف کاری", "خرابی"]}
-          rows={rel.monthly.map((m) => ({ key: m.key, cells: [bucketLabel(m.key), percentText(m.availability), hoursText(m.mtbf_minutes),
+          rows={rel.monthly.map((m) => ({ key: m.key, cells: [bucketLabel(m.key), percentText(m.availability, m.downtime_minutes > 0), hoursText(m.mtbf_minutes),
             m.operating_minutes ? hoursText(m.downtime_minutes) : "—", faNumber(m.failures)] }))} />
         <Typography variant="caption" color="text.secondary">دو شاخص بالا فقط تجهیزات فعال و تا پایان دیروز را در بر می‌گیرند.</Typography>
       </Section>
