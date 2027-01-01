@@ -54,6 +54,8 @@ export interface FormState {
   expectedEpisodeId: number | null; // the open episode the author saw when choosing the outcome
   noticeOnly: boolean; // FAILURE, opening a stop: only announce it (no end, no labor)
   causes: Chip[]; // the first one is the main cause
+  // RESTORE only: the causes the stop had when the author first changed them; null = untouched, nothing is sent
+  expectedCauses?: Chip[] | null; // absent in a local copy from before this field
   actions: Chip[];
   needsFollowup: boolean; // the author's choice, sent only for a type with followup_mode OPTIONAL
 }
@@ -68,7 +70,7 @@ export function emptyState(now: Date = new Date()): FormState {
   return {
     equipment: null, groupId: "", typeId: "", ...textsFromDate(now), description: "", labor: [],
     laborOpened: false, equipmentOpened: false, authorRemoved: false,
-    stop: EMPTY_STOP, endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], actions: [], needsFollowup: false,
+    stop: EMPTY_STOP, endDateText: "", endTimeText: "", timeUnknown: false, outcome: "", expectedEpisodeId: null, noticeOnly: false, causes: [], expectedCauses: null, actions: [], needsFollowup: false,
   };
 }
 
@@ -96,6 +98,13 @@ export function failureRole(t: ReportType | undefined, s: FormState): FailureRol
   return restored ? "INSTANT" : "OPEN";
 }
 export const needsCause = (role: FailureRole | null) => role === "OPEN" || role === "INSTANT";
+const chipKey = (c: Chip) => (c.itemId === null ? `t:${c.text.trim().replace(/\s+/g, " ")}` : `i:${c.itemId}`);
+/** Same causes in the same order (the first is the main one). */
+export const sameChips = (a: Chip[], b: Chip[]) => a.length === b.length && a.every((c, i) => chipKey(c) === chipKey(b[i]));
+/** A restore form's cause choice against what the stop had: going back to it counts as untouched. */
+export const causeEdit = (value: Chip[], seen: Chip[]) => (sameChips(value, seen) ? { causes: [], expectedCauses: null } : { causes: value, expectedCauses: seen });
+/** A closing report that changed the causes of the stop. */
+export const changesCauses = (role: FailureRole | null, s: FormState) => role === "RESTORE" && !!s.expectedCauses;
 export const needsAction = (role: FailureRole | null) => role === "RESTORE" || role === "INSTANT";
 /** The report that only announces a stop. The flag counts only while the report would open an episode. */
 export const isNotice = (t: ReportType | undefined, s: FormState) => s.noticeOnly && failureRole(t, s) === "OPEN";
@@ -194,7 +203,7 @@ const sentEnd = (t: ReportType | undefined, s: FormState): Date | null => {
   return end === "invalid" ? null : end;
 };
 
-const toTag = (c: Chip): TagIn => (c.itemId !== null ? { item_id: c.itemId } : { other_text: c.text });
+export const toTag = (c: Chip): TagIn => (c.itemId !== null ? { item_id: c.itemId } : { other_text: c.text });
 const fromTag = (x: TagIn): Chip => (x.item_id != null ? { itemId: x.item_id, text: "" } : { itemId: null, text: x.other_text ?? "" });
 
 export function authorRow(author: { id: number; full_name: string }, minutes: number): LaborRow {
@@ -273,7 +282,7 @@ export function validate(s: FormState, t: ReportType | undefined, cfg: EntryConf
     else if (s.expectedEpisodeId !== null && episodeStartedAt && when && when.getTime() < new Date(episodeStartedAt).getTime()) {
       issues.push({ field: "datetime", message: "شروع این کار نمی‌تواند پیش از شروع توقف باشد؛ اصلاح زمان توقف با مدیر است." });
     }
-    if (needsCause(role) && s.causes.length === 0) issues.push({ field: "causes", message: "عامل خرابی را انتخاب کنید." });
+    if ((needsCause(role) || changesCauses(role, s)) && s.causes.length === 0) issues.push({ field: "causes", message: "عامل خرابی را انتخاب کنید." });
     if (needsAction(role) && s.actions.length === 0) issues.push({ field: "actions", message: "اقدام رفع خرابی را انتخاب کنید." });
   }
 
@@ -349,6 +358,10 @@ export function buildCreateBody(s: FormState, t: ReportType, draftId: number | n
     const earlier = asksStop(t, s) ? earlierStopStart(s) : null;
     if (earlier) body.stop_started_at = earlier.toISOString();
     if (needsCause(role)) body.failure_causes = s.causes.map(toTag);
+    if (changesCauses(role, s)) {
+      body.failure_causes = s.causes.map(toTag);
+      body.expected_failure_causes = s.expectedCauses!.map(toTag);
+    }
     if (needsAction(role)) body.restore_actions = s.actions.map(toTag);
   }
   // a request made from a stop keeps naming that stop, also from a restored draft: `409` if it is no longer the open one
@@ -397,6 +410,7 @@ export function toDraftPayload(s: FormState, maxDescription = Number.POSITIVE_IN
     stop_date_text: stopOf(s).dateText.slice(0, 16),
     stop_time_text: stopOf(s).timeText.slice(0, 8),
     failure_causes: s.causes.map(toTag),
+    expected_failure_causes: s.expectedCauses?.map(toTag) ?? null,
     restore_actions: s.actions.map(toTag),
     needs_followup: !!s.needsFollowup, // a local copy from before this field has none
     part_lines: toDraftLines(partRows(s)),
@@ -456,6 +470,7 @@ export function fromDraftPayload(p: DraftPayload, resolve: { equipment: Equipmen
     },
     // without an outcome there is no way to tell which stop the chips were chosen for: they are dropped
     causes: p.failure_outcome ? (p.failure_causes ?? []).map(fromTag) : [],
+    expectedCauses: p.failure_outcome && p.expected_failure_causes ? p.expected_failure_causes.map(fromTag) : null,
     actions: p.failure_outcome ? (p.restore_actions ?? []).map(fromTag) : [],
   };
 }

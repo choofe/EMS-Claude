@@ -71,6 +71,8 @@ class ReportCreate(_Request):
     # INSTANT); the first of each is the main one; the service enforces the 1..3 count (the cap here only bounds the payload).
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
+    # RESTORE only: sent with `failure_causes` to CHANGE the causes of the stop; the list the form showed.
+    expected_failure_causes: list[TagIn] | None = Field(default=None, max_length=20)
     needs_followup: bool = False  # only types with followup_mode OPTIONAL take a choice; REQUIRED ones always ask
     # Idempotency key: the form makes one per submission attempt chain; the same key never creates a second report.
     confirm_stopped: bool = False  # date-only MONITORING on a stopped equipment: filed knowingly
@@ -156,6 +158,7 @@ class DraftPayload(_Request):
     stop_time_text: str | None = Field(default=None, max_length=8)
     failure_causes: list[TagIn] = Field(default_factory=list, max_length=20)
     restore_actions: list[TagIn] = Field(default_factory=list, max_length=20)
+    expected_failure_causes: list[TagIn] | None = Field(default=None, max_length=20)
     needs_followup: bool = False
     source_report_id: int | None = None
     attached_request: DraftAttachedRequest | None = None  # not filed yet: it goes with the report this draft becomes
@@ -239,10 +242,18 @@ class EntryConfigOut(BaseModel):
     groups: list[EntryGroupOut]
 
 
+class EpisodeCauseOut(BaseModel):
+    item_id: int | None
+    name: str | None
+    text: str | None
+
+
 class OpenEpisodeOut(BaseModel):
     id: int
     started_at: datetime
     start_entered_at_restore: bool
+    causes: list[EpisodeCauseOut]
+    cause_group_id: int | None
 
 
 class FailureStateOut(BaseModel):

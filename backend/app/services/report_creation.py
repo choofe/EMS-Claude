@@ -43,7 +43,7 @@ from app.models.user import User
 from app.models.user_group import UserGroup
 from app.models.report_participant import MAX_PARTICIPANT_MINUTES
 from app.schemas.reports import MAX_DESCRIPTION_LENGTH, MAX_PARTICIPANTS, ReportCreate
-from app.services import failure_episodes, report_attached, report_parts, report_links
+from app.services import episode_causes, episode_tags, failure_episodes, report_attached, report_parts, report_links
 from app.services.audit import add_audit
 from app.services.report_timing import resolve_timing
 from app.services import monitoring_stops
@@ -367,7 +367,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
     stray_episode = body.expected_episode_id is not None and not (is_request and equipment is not None)
     if not is_failure_kind and (body.failure_outcome is not None or stray_episode
                                 or body.failure_causes or body.restore_actions or body.stop_notice_only
-                                or body.stop_started_at is not None):
+                                or body.stop_started_at is not None or body.expected_failure_causes is not None):
         raise DomainError("failure_outcome_not_allowed", 422)
 
     if rtype.followup_mode == "NONE" and body.needs_followup:
@@ -423,6 +423,7 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
                                                    participant_count=len(body.participants),
                                                    causes=body.failure_causes, actions=body.restore_actions,
                                                    notice_only=body.stop_notice_only,
+                                                   expected_causes=body.expected_failure_causes,
                                                    stop_started=body.stop_started_at.astimezone(timezone.utc) if body.stop_started_at else None)
     # A material request on a stopped equipment joins the running stop, whatever its event times are. Its FOR SHARE lock on
     # the equipment keeps the stop from being closed (FOR UPDATE) before this report commits.
@@ -476,6 +477,8 @@ async def _create(db: AsyncSession, principal: Principal, body: ReportCreate) ->
         db.add(ReportPart(report_id=report.id, **line))
     if plan is not None:
         failure_episodes.audit_plan(db, plan, episode, actor_id=principal.user_id, report_id=report.id)
+        if plan.cause_change:
+            await episode_causes.write_change(db, episode, plan.cause_change, actor_id=principal.user_id, report_id=report.id)
     request = None
     if attached is not None:
         # The stop the base report is on; a topic (on none) follows the running one, like any request on stopped equipment.
@@ -529,9 +532,14 @@ async def failure_state(db: AsyncSession, principal: Principal, equipment_id: in
     # always belongs to the group the caller was checked against (CodeRabbit, PR #35).
     equipment, _ = await _equipment_for_report(db, principal, equipment_id, lock=True)
     episode = await failure_episodes.open_episode(db, equipment.id, lock=False)
+    if episode is None:
+        return {"equipment_id": equipment.id, "open_episode": None}
+    # The causes: the restore form shows them and may change them (kpi-cause-edit).
+    causes = (await episode_tags.read(db, [episode.id])).get((episode.id, episode_tags.CAUSE), [])
     return {"equipment_id": equipment.id,
-            "open_episode": None if episode is None else {"id": episode.id, "started_at": episode.started_at,
-                                                          "start_entered_at_restore": episode.start_entered_at_restore}}
+            "open_episode": {"id": episode.id, "started_at": episode.started_at,
+                             "start_entered_at_restore": episode.start_entered_at_restore, "causes": causes,
+                             "cause_group_id": episode_causes.option_group(episode, equipment.group_id)}}
 
 
 async def equipment_quick_pick(db: AsyncSession, principal: Principal, limit: int) -> dict:

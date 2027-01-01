@@ -10,6 +10,7 @@ import { formatEventTime, formatJalaliDateTime, toPersianDigits } from "../../li
 import { downtimeText, failureText, ROLE_LABEL } from "../../lib/episodes";
 import { formatMinutes } from "../../lib/labor";
 import { useLoad } from "../../lib/useLoad";
+import { CauseDialog } from "./CauseDialog";
 import { EpisodeChips } from "./EpisodeChips";
 import { OverlapMark } from "./OverlapMark";
 import { ReportDescriptionDialog } from "./ReportDescriptionDialog";
@@ -28,10 +29,11 @@ export function EpisodeDetailPage() {
   const id = Number(useParams().id);
   const { user } = useAuth();
   const valid = Number.isInteger(id) && id > 0;
-  const { data, error, loading } = useLoad(() => (valid ? failureSummaryApi.episode(id) : Promise.reject(new Error("bad id"))), [id]);
+  const { data, error, loading, reload } = useLoad(() => (valid ? failureSummaryApi.episode(id) : Promise.reject(new Error("bad id"))), [id]);
   const [openReport, setOpenReport] = useState<number | null>(null);
   const [showRequests, setShowRequests] = useState(false);
-  useEffect(() => { setOpenReport(null); setShowRequests(false); }, [id]);   // a selection belongs to the episode that supplied it
+  const [editCauses, setEditCauses] = useState(false);
+  useEffect(() => { setOpenReport(null); setShowRequests(false); setEditCauses(false); }, [id]);   // a selection belongs to the episode that supplied it
   const e = data && data.id === id && !error ? data : null;   // `useLoad` keeps the last data after a failed reload: never show it as current
   const back = <Button component={RouterLink} to="/stopped">تجهیزات متوقف</Button>;
   if (!valid) return <><PageHeader title="توقف" actions={back} /><Alert severity="error">توقف پیدا نشد یا اجازهٔ دیدن آن را ندارید.</Alert></>;
@@ -53,7 +55,10 @@ export function EpisodeDetailPage() {
         <Field label="پایان توقف">{e.ended_at ? formatJalaliDateTime(e.ended_at) : "—"}</Field>
         <Field label="مدت خرابی">{failureText(e)}</Field>
         <Field label="توقف در ساعت کاری">{downtimeText(e)}</Field>
-        <Field label="عامل"><EpisodeChips chips={e.causes} /></Field>
+        <Field label="عامل">
+          <EpisodeChips chips={e.causes} />
+          {e.can_edit_causes && <Button size="small" onClick={() => setEditCauses(true)}>تغییر عامل</Button>}
+        </Field>
         <Field label="اقدام رفع"><EpisodeChips chips={e.actions} /></Field>
         {e.person_minutes_total !== null && <Field label="جمع ساعت کار">{formatMinutes(e.person_minutes_total)}</Field>}
         {e.is_open && canReport(user) && (
@@ -89,6 +94,7 @@ export function EpisodeDetailPage() {
           </Table>
         )}
       </Paper>
+      {editCauses && <CauseDialog episode={e} onClose={() => setEditCauses(false)} onDone={() => { setEditCauses(false); reload(); }} />}
       {showRequests && <EpisodeRequestsDialog episodeId={e.id} onClose={() => setShowRequests(false)} />}
       {openReport !== null && <ReportDescriptionDialog reportId={openReport} onClose={() => setOpenReport(null)} />}
     </>

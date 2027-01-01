@@ -306,3 +306,68 @@ it("the equipment card offers the same button only when the viewer may file", as
   rerender(<MemoryRouter><EquipmentFailureCard equipmentId={5} /></MemoryRouter>);
   expect(screen.queryByRole("link", { name: "افزودن گزارش فعالیت/رفع" })).not.toBeInTheDocument();
 });
+
+describe("cause editing on a stop", () => {
+  const list = [{ id: 1, name: "خرابی قطعه", group_id: null, is_active: true }, { id: 2, name: "نشتی", group_id: null, is_active: true }];
+  const page = (extra: Parameters<typeof mockFetch>[0], o: Partial<EpisodeSummary> = { can_edit_causes: true }) => mockFetch({
+    ...routes("EXPERT"), "GET /failure-summary/episodes/9": () => json(200, episode({ causes: [{ item_id: 1, name: "خرابی قطعه", text: null }], ...o })),
+    "GET /failure-types": () => json(200, list), ...extra,
+  });
+  const change = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "تغییر عامل" }));
+    const dlg = await screen.findByRole("dialog");
+    await userEvent.click(await within(dlg).findByRole("button", { name: "+ نشتی" }));
+    return dlg;
+  };
+
+  it("offers the change only when the server allows it", async () => {
+    page({}, { can_edit_causes: false });
+    renderApp("/episodes/9");
+    expect(await screen.findByText("خرابی قطعه")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "تغییر عامل" })).not.toBeInTheDocument();
+  });
+
+  it("sends the new causes with the ones seen, then reloads", async () => {
+    const m = page({ "PUT /failure-episodes/9/causes": () => json(200, { causes: [] }) });
+    renderApp("/episodes/9");
+    const dlg = await change();
+    await userEvent.click(within(dlg).getByRole("button", { name: "ذخیره" }));
+    await waitFor(() => expect(m.count("GET /failure-summary/episodes/9")).toBe(2));
+    expect(m.calls.find((c) => c.method === "PUT")?.body).toEqual({ causes: [{ item_id: 1 }, { item_id: 2 }], expected_causes: [{ item_id: 1 }] });
+  });
+
+  it("a stale view is told and can read the stop again", async () => {
+    const m = page({ "PUT /failure-episodes/9/causes": () => json(409, { detail: "failure_causes_changed" }) });
+    renderApp("/episodes/9");
+    const dlg = await change();
+    await userEvent.click(within(dlg).getByRole("button", { name: "ذخیره" }));
+    expect(await within(dlg).findByText(/هم‌زمان تغییر کرده است/)).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "ذخیره" })).toBeDisabled();
+    await userEvent.click(within(dlg).getByRole("button", { name: "دریافت دوباره" }));
+    await waitFor(() => expect(m.count("GET /failure-summary/episodes/9")).toBe(2));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("a network failure keeps the choice for another try, and the picker is locked while saving", async () => {
+    let fail: (e: Error) => void = () => {};
+    page({ "PUT /failure-episodes/9/causes": () => new Promise<Response>((_, reject) => { fail = reject; }) });
+    renderApp("/episodes/9");
+    const dlg = await change();
+    await userEvent.click(within(dlg).getByRole("button", { name: "ذخیره" }));
+    expect(within(dlg).getByRole("textbox", { name: "سایر عامل خرابی" })).toBeDisabled();
+    fail(new TypeError("offline"));
+    await waitFor(() => expect(within(dlg).getByRole("button", { name: "ذخیره" })).toBeEnabled());
+    expect(within(dlg).getByRole("textbox", { name: "سایر عامل خرابی" })).toBeEnabled();
+    expect(within(dlg).queryByRole("button", { name: "دریافت دوباره" })).not.toBeInTheDocument();
+  });
+
+  it("offers only the items the stop accepts after an equipment move", async () => {
+    page({ "GET /failure-types": () => json(200, [...list, { id: 3, name: "مورد گروه", group_id: 4, is_active: true }]) },
+      { can_edit_causes: true, cause_group_id: null });
+    renderApp("/episodes/9");
+    await userEvent.click(await screen.findByRole("button", { name: "تغییر عامل" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(await within(dlg).findByRole("button", { name: "+ نشتی" })).toBeInTheDocument();
+    expect(within(dlg).queryByRole("button", { name: "+ مورد گروه" })).not.toBeInTheDocument();
+  });
+});

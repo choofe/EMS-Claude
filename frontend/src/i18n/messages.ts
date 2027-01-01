@@ -94,6 +94,7 @@ const MESSAGES: Record<string, string> = {
   end_in_future: "پایان کار نمی‌تواند در آینده باشد.",
   time_unknown_not_allowed: "این نوع گزارش بدون ساعت ثبت نمی‌شود.",
   time_unknown_with_end: "گزارش بدون ساعت، زمان پایان ندارد.",
+  failure_causes_changed: "عامل خرابی این توقف هم‌زمان تغییر کرده است؛ مقدار تازه را بررسی کنید.",
   failure_outcome_required: "وضعیت تجهیز بعد از این کار را انتخاب کنید.",
   failure_outcome_not_allowed: "این نوع گزارش وضعیت توقف ندارد.",
   followup_not_allowed: "این نوع گزارش پیگیری ندارد.",

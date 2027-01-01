@@ -1,19 +1,21 @@
-# EMS — Handoff (updated 2026-12-31, after PR #65 `redesign-session-switch`; REPLACES all earlier versions)
+# EMS — Handoff (updated 2026-12-31, after the Phase 8 design was approved; REPLACES all earlier versions)
 
 Public copy: private notes, the open security register and demo-deployment notes are left out.
 
 Equipment Maintenance Reporting System. The Master Prompt (kept next to this file) is the governing document; this Handoff is the newer authority for progress, status and later decisions. Git is the source of truth for code. Repo: https://github.com/choofe/EMS-Claude (public). You are the AI software team; Amin is the Supervisor with final authority. Build histories and review triage were removed on purpose (Amin keeps the older Handoffs; technical records are in `docs/`).
 
 ## 1. Status (verify with `git ls-remote` before relying on it)
-- `phase-reports-redesign` = `00bf342` (merge of PR #65, head `516c964`; tag `redesign-session-switch-accepted`). `phase7` = `ac4af58`, `main` = `e4d94e6` (Phase 6, tag `phase6-accepted`; the tag itself points to `e4c109a`) (`phase7`, `main` not re-verified on 2026-12-31).
+- **Phase 8 design APPROVED by Amin (2026-12-31)** in a design-only chat (no code, no PR; Amin approved writing the Handoff and Master Prompt there as an exception). Rules: Section 3 «Phase 8». Full design: `docs/phase8-design.md` (also `EMS_Phase8_Design` in Project knowledge until Phase 8 ends), source https://claude.ai/artifact/EJP896RLcgHj6sPyubtH6K . `phase8` still does not exist.
+- **The reports redesign is merged into `phase7` and closed by Amin (2026-12-31):** PR #67, merge commit `6bc3aae` (tree equals `abb1663`), annotated tag `reports-redesign-accepted`. Branches: `phase7` = `6bc3aae`, `phase-reports-redesign` = `abb1663` (`00bf342` plus a docs-only sync commit), `main` = `e4d94e6` (Phase 6, tag `phase6-accepted`, which itself points to `e4c109a`); verified with `git ls-remote` on 2026-12-31. `phase8` is not created yet.
+- CI of `6bc3aae`: SQLite 889, PostgreSQL 164, frontend 531 (229 + 302), build OK. Manual test: NOT TESTED.
 - **PR #65 `redesign-session-switch` ACCEPTED, merged and tagged on 2026-12-31.** Amin authorised closing it if Claude judged the remaining review items not severe, and deferred them at Claude's discretion. Amin's manual test on his system: not reported (NOT TESTED).
 - `deploy-dry-run` = `f90853d` (PR #66, verified 2026-12-30): holds PR #65 only up to `8cff8ab`, NOT the accepted state.
 - **PR #64 `redesign-kinds-refine` ACCEPTED by Amin on 2026-12-30, merged and tagged** (see Section 3).
 - **PR #63 `redesign-time-input` ACCEPTED by Amin on 2026-12-29, merged and tagged.** It holds short time typing and, added after his test, the requests of a stop (see Section 3). Earlier the same day: `redesign-request-links` (PR #60) and `-compose` (PR #61). Browser checks of #53–#63: NOT TESTED by Claude.
-- Phases 0–6 are in `main`. In `phase7`: `7a`, `7b`, the personnel phase (`Pa`–`Pm`), `7c`. Not in `main` yet.
+- Phases 0–6 are in `main`. In `phase7`: `7a`, `7b`, the personnel phase (`Pa`–`Pm`), `7c`, the reports redesign. Not in `main` yet.
 - Accepted in `phase-reports-redesign`: `Ra`, `Rb`, `redesign-lists`, `-downtime`, `-corrections`, `-failure-summary`, `-visibility`, `-failure-screens`, `-form`, `-form-context`, `-notice`, `-equipment-page`, `-followup`, `-ci`, `-stop-time`, `-report-extras`, `-lists-page`, `-expert-lists`, `-parts-lists`, `-parts-lines`, `-parts-episode`, `-parts-page`, `-blank-draft`, `-parts-form`, `-request-link`, `-request-atomic`, `-request-links`, `-request-compose`, `-time-input`, `-kinds-refine`, `-session-switch` (tags `redesign-…-accepted`).
-- Migration head: `f5b8d3c1a927` (on `phase7`: `d6b2a8c4e013`; on `main`: `d0b8c4f1a539`). Run `alembic upgrade head` after pulling.
-- Tests: CI of `516c964` (PR #65): SQLite 889, PostgreSQL 164, frontend 531 (229 + 302), build OK. CodeRabbit reviewed up to `51d5932` (skipped `516c964`). Three rounds of an independent blind review; `516c964` had a fourth look with the three deferred items below. Claude ran two-tab scenarios in real Chromium (PASS; not committed, not in CI). Other browsers and real devices: NOT TESTED.
+- Migration head: `f5b8d3c1a927` (on `phase7`; on `main`: `d0b8c4f1a539`). Run `alembic upgrade head` after pulling.
+- PR #65 review record: CI of `516c964` passed; CodeRabbit reviewed up to `51d5932` (skipped `516c964`). Three rounds of an independent blind review; `516c964` had a fourth look with the three deferred items of Section 5. Claude ran two-tab scenarios in real Chromium (PASS; not committed, not in CI). Other browsers and real devices: NOT TESTED.
 - Stack: FastAPI, async SQLAlchemy 2, Alembic, PostgreSQL 16 (tests also on SQLite), Argon2id, PyJWT; React 18, TypeScript, Vite, MUI (RTL, Vazirmatn), vitest.
 - Docs in repo: `auth.md`, `management-api.md`, `frontend.md`, `equipment-import.md`, `report-creation.md`, `report-views.md`, `personnel.md`.
 
@@ -31,7 +33,7 @@ Equipment Maintenance Reporting System. The Master Prompt (kept next to this fil
 - Closing routine: triage review → re-read head sha → Amin's explicit acceptance → pinned merge commit → annotated tag, verify → update Handoff (and Master Prompt only if needed) → remind to revoke token.
 - **Handoff rule (Amin, restated 2026-12-27; mandatory):** do NOT write or update the Handoff until Amin says to start closing. It is updated ONCE, after he has accepted the PR and it is merged and tagged, and it must state that acceptance. No interim or repeated Handoff versions. Decisions made during a chat are kept in memory until then. One exception, approved by Amin on 2026-12-27: this version records a design-only chat that had no PR.
 - **UI review (Amin, 2026-12-29):** build all the code first; then Amin checks the UI against one general checklist and reports corrections together or in a few rounds. Testing an incomplete UI is confusing for him, so do not ask him for piecemeal browser checks.
-- Phase end: sync `docs/` (public copy WITHOUT Section 9) and `README.md`.
+- Phase end: sync `docs/` and `README.md`. The public copy leaves out Section 9, the open-items table of the security register and the demo-deployment notes (done so since PR #67; the repository is public).
 - Amin states major points and leaves UX details to phase end; priority is a suitable MVP quickly, not perfection. Accepted work is not reopened for polish.
 - Dev: laptop with `WSL` and Docker; random `401`/lockout failures → check the clock. Sandbox: install PostgreSQL by `apt-get`, role `ems_user`/`ems_password`, database `ems_test`; a command stops after 300 s; variables do not persist between calls, so export `TEST_DATABASE_URL` in the SAME call, or the PostgreSQL tests are skipped and look green.
 - Vocabulary: «اپیزود خرابی» = one failure episode (UI: «توقف»).
@@ -68,7 +70,7 @@ Equipment Maintenance Reporting System. The Master Prompt (kept next to this fil
 - Opening report: either «فقط اعلام توقف» (no end, no people) or a work report (end and ≥ 1 participant). All other failure reports need both.
 - Chips: causes and restore actions from managed lists (failure types per group or all; actions global), ≤ 3 each, item or «سایر» text ≤ 50; first = main and counts in statistics; rename follows everywhere. Only demo items exist.
 - Lock order of creation: equipment → report type → group → draft → episode → chip items → sequence. Corrections: equipment → episode → items, never the draft.
-- Corrections (`API` only, MANAGEMENT): times and chips with reason, stale check, both boundaries checked, attached reports must stay inside, no reopen, audited with downtime.
+- Corrections (`API` only, MANAGEMENT): times and chips with reason, stale check, both boundaries checked, attached reports must stay inside, no reopen, audited with downtime. Causes get a wider editing rule in Phase 8 (approved, not built).
 - Downtime: operating hours 08:00–24:00 every day (16 h; settings; a stored setting row overrides the default; changing them recomputes history). Short-failure hint `FAILURE_ADVISORY_MINUTES` = 20 (advice only). Open episodes show «تا اکنون» in lists; statistics count them only to the end of the previous Tehran day.
 - Failure summary and screens: stopped list, episode page, equipment page (`/equipment/:id`, stopped chip and filter, last 5 closed stops, visibility-scoped counts). No participant rows; total person-minutes only for a viewer who sees all reports and labor. Overlap mark: on the later-submitted report, EXPERT/MANAGEMENT/AUDITOR only; a USER gets nothing.
 - Form: opened from an episode, the equipment is locked. A stopped equipment shows the running stop.
@@ -137,7 +139,27 @@ Equipment Maintenance Reporting System. The Master Prompt (kept next to this fil
 - Help: the text table plus «راهنمای بیشتر (گرافیکی)» (`FailureGuide.tsx`, no images; this replaces the infographic asset).
 - Report types: no menu entry, no «نوع جدید» button; the page is MANAGEMENT only in the web app, reached from a card on the settings page. The API is unchanged (MANAGEMENT could still create a type). Existing types are never deleted. Any future type is system-defined with its own rules; no `PM` type now.
 
+### Phase 8 (design approved 2026-12-31, NOT built)
+- **Scope:** analytics dashboard, work-hour panel, failure-cause editing, per-group separation, synthetic demo data. NOT in it: `PM` report, `CM/PM` ratio, export (Phase 9), operating-schedule fix, attendance percentage.
+- **Every report is separable by group** (frozen `group_id` of report and stop): all allowed groups or one. A helper's hours count for the group that owns the report. Vital to Amin.
+- **Access:** `USER` no failure/activity dashboard, only own hour panel (window ≤ 60 days; member, non-member, total; non-member group as group, equipment code, type) and counts of own reports; `EXPERT` own groups, separate or combined (a person's hours only from those groups, say so on screen); `MANAGEMENT` all; `AUDITOR` all, read-only. Enforced in queries.
+- **Failure state:** failures over time (stops, by start); mean and median stop-to-restore (operating hours, closed stops, by end); open stops and oldest age; availability and `MTBF`, both labelled «آزمایشی»: total operating time = active equipment in scope × operating hours in the window; availability = (total − downtime) / total; `MTBF` = (total − downtime) / failures. Open stops count to the end of the previous day, and the window of these two ends there too.
+- **Work session** = a failure report linked to a stop with an end and ≥ 1 participant (not «فقط اعلام توقف», not `REQUEST`).
+- **Failure analysis:** top 5/10 equipment by stops; main cause frequency; average sessions per CLOSED stop; share of closed stops with exactly one session; top 3/5 stops by sessions (link to the stop page).
+- **Activities:** report counts by kind (failure, monitoring, topic, material request, other = old types) and total; repair sessions; top 3/5 equipment by requested part LINES (not requests; «سایر» counted; no-equipment requests excluded).
+- **Hours:** total, group, person; split failure, monitoring, other; monitoring never merged into repair hours. Note on screen that periodic service is not included.
+- **Group comparison:** bar charts, one per metric (report count, failures per equipment, availability, mean downtime, hours); default the 3 groups with most reports, option all. `MANAGEMENT`, `AUDITOR`, and `EXPERT` with ≥ 2 groups (own only).
+- **Time:** Jalali day/month boundaries in `Asia/Tehran`; counts and hours daily, monthly, yearly; averages monthly only. Every metric has a help button (definition, formula, date basis); zero denominator shows a dash; sample size beside averages.
+- **Cause editing** (exception to «corrections are MANAGEMENT only»): while the stop is open, anyone who may file work on it; after close, the group's `EXPERT` and `MANAGEMENT`; before/after and actor audited; no reason required; `409` if changed meanwhile; the restore form shows the current causes and allows changing them. Stop times stay MANAGEMENT only; actions unchanged.
+- **Technical:** light `kpi` package (one function per metric, one registry for title, unit, formula, access), computed on read, no generic engine, no new chart library, no migration expected. `/dashboard` tabs: failure state, failure analysis, activities, hours. Demo data by a repeatable script written by Claude that follows the application rules and never runs on real data (not by another AI).
+- **Sub-phases** (from `phase8`; one per chat; lines are estimates with tests): 1 `kpi-cause-edit` 400–600 (also adds `docs/phase8-design.md`, syncs `docs/`); 2 `kpi-failures` (backend) 700–800; 3 `kpi-activity-labor` (backend) 700–800; 4 `kpi-failure-screens` 600–800; 5 `kpi-activity-screens` (with group comparison and `USER` panel) 800–1100, split if above 1,000; 6 `kpi-demo-data` 300–400. Total about 3,500–4,500.
+- **Acceptance:** each metric tested on hand-computed data (SQLite and PostgreSQL); negative tests for cross-group and colleague-hour leaks with mutation tests; group figures (counts, hours) add up to the total; Jalali month edge, night stop, open stop, zero denominator; cause change visible in statistics and audit; Amin's manual UI check once at the end.
+- **Known limits:** one global operating schedule; equipment added mid-window or moved between groups slightly distorts the denominator; the recorded cause may be a symptom; comparing groups is not a direct productivity measure.
+
 ### Approved, NOT built
+- **Operating schedule per group and equipment (after `MVP-1`, BEFORE the pilot; Amin):** group option 16 h, 24 h or a manual number; equipment inherits it, exceptions set in equipment management (e.g. diesel generators, about 5 h a day). To design: which hours a manual number means, and keeping history (Claude recommends copying the schedule onto each stop when it opens; this needs a migration).
+- **`PM` report (on hold, to decide later; replaces «no `PM` type now» as the recorded design):** equipment; status done, partly, not done; ≤ 3 reasons unless done; participants with individual time; optional description; several equipment in one report only for work of one day; user enters planned and execution dates (default equal), 2 or more days early or late needs a reason (need not certain). Reason: little benefit, `CM/PM` obtainable from the CMMS and EMS.
+- **Attendance share (idea, after `MVP`):** HR `CSV`/Excel of presence hours matched by personnel code. Claude confirmed it is feasible (about 600–900 lines, estimate); built only if management asks. Claude recommends the name «سهم ساعت ثبت‌شده از ساعت حضور», not «درصد فعالیت», daily rows, and MANAGEMENT/AUDITOR only.
 - **Wheel pickers (not critical, Amin 2026-12-29; not scheduled):** hour and minute wheels on mobile, also usable with the mouse wheel on desktop; typing stays. Amin's candidates: `@ncdai/react-wheel-picker` (he likes it), `react-mobile-picker`, `embla-carousel-react`; Claude may choose another. Checked 2026-12-29 (`npm` only, not tried): `@ncdai/react-wheel-picker` 1.2.4, peer React 16.8–19, about 35 KB unpacked, listens to `wheel` events. Estimate 200–300 lines (Claude), above Amin's 200-line limit for adding it to a phase. Claude's view: Phase 11.
 - **Jalali date with wheels (idea, same status):** three wheels (year, month, day; month length from `jalali.ts`) as an easier step before the full date popup. Feasible in Claude's view; decide with the time wheel.
 - **Request file in the company format (design recorded 2026-12-29; build when Amin asks; Post-MVP or post-pilot; format to come from Amin):** an `EXPERT` or `MANAGEMENT` generating it gets an editable panel of the lines of the linked requests (change quantity, add or delete rows). A repeated LISTED part is summed, the row coloured with a small warning mark that on click says who asked how much. Every row shows the requester's name. (The file design differs from the copy text: it is editable and warns on summed rows.)
@@ -166,12 +188,13 @@ Delegate entry: future Major update; only keep «requesting user» and `created_
 
 ## 4. Plan
 - Milestones: `MVP-1` = end of Phase 8, preview with synthetic data for management (target about mid-January 2027, Claude's estimate). `MVP-2` = pilot after Phase 12, real data, 7–10 days, about 45 people, 7 groups, tag `mvp-accepted`; pilot only from `main`.
-- Order: `phase-reports-redesign` merged back into `phase7` → `phase8` (branched from `phase7`) → MVP-1 → `7d` → `7e` → `phase7` into `main` (tag `phase7-accepted`) → `phase8` into `main` → 9 → 10 → 11 (pilot blockers only) → 12 → short 13 → MVP-2. Merge `phase7` into `phase8` before the final merges. After MVP: named releases; security hotfixes from `main`.
-- Phase 8: fixed KPI catalogue computed on the server per role scope, USER labor panel, simple charts, small-data labels. Needs a design chat with management's raw KPI list. Claude's candidate KPIs: failure count, downtime, availability, MTTR, approximate MTBF, person-hours and visits (reports with labor) per failure, share of «start entered at restore», open failures and oldest age, parts consumption, unfollowed requests; a «most frequent failures» list opening the episode page.
+- Order: `phase-reports-redesign` merged back into `phase7` (done) → `phase8` (branched from `phase7`) → MVP-1 → `7d` → `7e` → `phase7` into `main` (tag `phase7-accepted`) → `phase8` into `main` → 9 → 10 → 11 (pilot blockers only) → 12 → short 13 → MVP-2. Merge `phase7` into `phase8` before the final merges. After MVP: named releases; security hotfixes from `main`.
+- Phase 8: design approved, see Section 3 «Phase 8». There is no management KPI list; the catalogue is Amin's and Claude's. The volume is larger than first thought, so `MVP-1` in mid-January is tight (Claude's view).
+- Before the pilot, after `MVP-1`: the operating-schedule fix (Section 3).
 - Phase 9: CSV/Excel with the same scope. Phase 10: focused independent review before any real data. Phase 12: deployment, smoke tests.
 - Cut order if short of time (first cut first): advanced colour coding, USER labor panel, consumable parts, charts. No security item is ever cut.
 
-**Next action (NEW chat):** merge `phase-reports-redesign` (`00bf342`) back into `phase7` with a merge commit (sync `docs/` and `README.md` as at a phase end; verify Git first; a fresh token is needed). Then the Phase 8 design chat; it needs management's raw KPI list.
+**Next action (NEW chat):** create `phase8` from `phase7` (verify Git first) and build `kpi-cause-edit`. Pushing needs a fresh token. In that sub-phase add `docs/phase8-design.md` (the repository copy becomes the reference) and sync `docs/ems-handoff.md` and `docs/ems-master-prompt.md`.
 
 ## 5. Open questions and security register
 
@@ -187,7 +210,8 @@ Rule: no known security item moves to Post-MVP without Amin's recorded permissio
 The open items of the register are kept in the private project copy, not in this public one.
 
 ## 6. Reminders
-- Amin: deactivate old report types before deployment; fill the real lists (parts and units too); bring the KPI list; the request-file format; preview data is synthetic only.
+- Amin: deactivate old report types before deployment; fill the real lists (parts and units too); the request-file format; preview data is synthetic only.
+- Amin: keep the Phase 8 design file in Project knowledge until Phase 8 ends; ask management whether they want the attendance share.
 - On a serious deployment: set default-admin variables, sign in at once, change the password, remove the variables; emergency reset uses a new id each time.
 - Old merged `reports-redesign-*` branches are still on GitHub (tags keep the history).
 - At fine-tune time: the 6c «افزودن همه» button (absent on purpose).
@@ -218,4 +242,3 @@ The open items of the register are kept in the private project copy, not in this
 - Priority system, manual lock, audit-log viewer and edit history, custom report builder (MANAGEMENT), equipment analysis report, daily consolidated group report, group-specific restore lists, printable supply request, dark mode, photos, PWA and Phase 9b (idle timeout, enrolled devices, PIN), periodic service as built-in kind, operating hours per equipment.
 - Overlapping stop episodes (EXPERT/MANAGEMENT; downtime counted once) and an «open defect» entity for failures that do not stop equipment: Amin would like both for the pilot if possible. Merging two episodes; merging list items.
 - Bulk equipment description update; single-equipment hard delete; person merge / unreferenced delete; person position; mobile-view grants; updating persons from Excel; Jalali date popup; personal teams; delegation; messaging project; several deployments feeding a management dashboard (idea only).
-

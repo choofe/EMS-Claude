@@ -6,7 +6,7 @@ import { ErrorAlert, Loading } from "../../components/common";
 import { formatJalaliDateTime } from "../../lib/dates";
 import { useLoad } from "../../lib/useLoad";
 import { FailureHelp } from "./FailureHelp";
-import { TagPicker } from "./TagPicker";
+import { causeOptions, chipsOf, TagPicker } from "./TagPicker";
 import { needsAction, needsCause, type Chip, type FailureRole } from "./reportForm";
 
 /** The equipment's open stop as the server sees it now. `state` is null until it is known for THIS equipment. */
@@ -24,7 +24,8 @@ const LABELS = {
 export function FailureSection(p: {
   ctrl: ReturnType<typeof useFailureState>; outcome: FailureOutcome | ""; role: FailureRole | null; groupId: number;
   causes: Chip[]; actions: Chip[]; noticeOnly: boolean; onNoticeOnly: (v: boolean) => void; errors: { outcome?: string; causes?: string; actions?: string };
-  onOutcome: (o: FailureOutcome) => void; onCauses: (v: Chip[]) => void; onActions: (v: Chip[]) => void;
+  expectedCauses?: Chip[] | null;
+  onOutcome: (o: FailureOutcome) => void; onCauses: (v: Chip[]) => void; onChangeCauses: (v: Chip[], seen: Chip[]) => void; onActions: (v: Chip[]) => void;
 }) {
   const { state, error, loading, reload } = p.ctrl;
   const lists = useLoad(() => Promise.all([reportsApi.failureTypes(p.groupId), reportsApi.restoreActions(p.groupId)]), [p.groupId]);
@@ -63,6 +64,14 @@ export function FailureSection(p: {
       )}
       {lists.error !== null && lists.error !== undefined && <Stack gap={1}><ErrorAlert error={lists.error} /><Button onClick={lists.reload}>دریافت دوبارهٔ فهرست‌ها</Button></Stack>}
       {needsCause(p.role) && <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={causeItems} value={p.causes} onChange={p.onCauses} error={p.errors.causes} />}
+      {p.role === "RESTORE" && open && (
+        <div>
+          <TagPicker label="عامل خرابی" mainLabel="عامل اصلی" items={causeOptions(causeItems, open.cause_group_id, open.causes ?? [])} error={p.errors.causes}
+            value={p.expectedCauses ? p.causes : chipsOf(open.causes ?? [])}
+            onChange={(v) => p.onChangeCauses(v, p.expectedCauses ?? chipsOf(open.causes ?? []))} />
+          <FormHelperText>عامل ثبت‌شدهٔ این توقف است؛ اگر درست نیست تغییرش دهید.</FormHelperText>
+        </div>
+      )}
       {needsAction(p.role) && <TagPicker label="اقدام رفع خرابی" mainLabel="اقدام اصلی" items={actionItems} value={p.actions} onChange={p.onActions} error={p.errors.actions} />}
     </Stack>
   );

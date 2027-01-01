@@ -29,7 +29,7 @@ from app.core.scoping import apply_equipment_scope
 from app.core.security import utcnow
 from app.models import Equipment, Group, Report
 from app.models.failure_episode import FailureEpisode
-from app.services import episode_tags, report_parts
+from app.services import episode_causes, episode_tags, report_parts
 from app.services.downtime import downtime_minutes
 from app.services.failure_episodes import REQUEST
 from app.services.report_views import _item, _loaded, _participants, _visible, can_see_all_labor
@@ -139,6 +139,8 @@ async def _build(db: AsyncSession, principal: Principal, episodes: list[FailureE
                 "group": {"id": g.id, "code": g.code, "name": g.name},
                 "started_at": ep.started_at, "ended_at": ep.ended_at, "is_open": ep.ended_at is None,
                 "start_entered_at_restore": ep.start_entered_at_restore, "stats_cutoff": cutoff,
+                "can_edit_causes": episode_causes.may_edit(principal, ep, e),
+                "cause_group_id": episode_causes.option_group(ep, e.group_id),
                 "causes": chips.get((ep.id, episode_tags.CAUSE), []), "actions": chips.get((ep.id, episode_tags.ACTION), []),
                 **_figures(ep, hours, now, cutoff)}
         if with_reports:
