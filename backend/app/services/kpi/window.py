@@ -1,4 +1,5 @@
 """The chosen date range and its Jalali buckets. Days are `Asia/Tehran` calendar days; instants are UTC, [start, end)."""
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -54,3 +55,8 @@ def buckets(date_from: date, date_to: date, period: str) -> list[Bucket]:
             out.append(Bucket(key, day_start(day), following))
         day += timedelta(days=1)
     return out
+
+
+def bucket_key(moment: datetime, spans: list[Bucket]) -> str:
+    """The bucket of an instant that lies inside the range the buckets cover."""
+    return spans[bisect_right(spans, moment, key=lambda b: b.start) - 1].key
