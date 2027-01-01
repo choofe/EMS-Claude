@@ -13,7 +13,7 @@ A group outside the scope answers `404 group_not_found`, like a missing one.
 
 **Dates:** `date_from` and `date_to` are Gregorian `Asia/Tehran` days, both inside the range (at most 3660 days).
 Bucket keys are Jalali (`1405`, `1405-09`, `1405-09-01`); empty buckets are included. Durations are whole operating
-minutes. `null` = no figure (zero denominator or empty sample).
+minutes, except `open_stops.oldest.age_minutes`: elapsed clock time, non-operating hours included. `null` = no figure (zero denominator or empty sample).
 
 **Choices that the design left open:**
 
