@@ -1,8 +1,8 @@
 import { Box, Card, CardContent, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
-import { dashboardApi } from "../api/resources";
-import { ErrorAlert, Loading, Ltr, PageHeader } from "../components/common";
-import { useLoad } from "../lib/useLoad";
-import { toPersianDigits } from "../lib/dates";
+import { dashboardApi } from "../../api/resources";
+import { ErrorAlert, Loading, Ltr } from "../../components/common";
+import { useLoad } from "../../lib/useLoad";
+import { toPersianDigits } from "../../lib/dates";
 
 const fa = (n: number) => toPersianDigits(String(n));
 
@@ -18,11 +18,10 @@ function Stat({ label, value, hint }: { label: string; value: number; hint?: str
   );
 }
 
-export function DashboardPage() {
+export function SummaryTab() {
   const { data, error, loading } = useLoad(() => dashboardApi.summary(), []);
   return (
     <>
-      <PageHeader title="داشبورد" />
       <ErrorAlert error={error} />
       {loading && !data && <Loading />}
       {data && (
@@ -48,9 +47,6 @@ export function DashboardPage() {
               </TableBody>
             </Table>
           </TableContainer>
-          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2 }}>
-            آمار گزارش‌ها (تعداد، خرابی‌ها، ساعت کار) پس از فعال‌شدن ثبت گزارش به این صفحه اضافه می‌شود.
-          </Typography>
         </>
       )}
     </>

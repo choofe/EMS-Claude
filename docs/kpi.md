@@ -54,7 +54,7 @@ person or group parameter, and is limited to 60 days (both ends included) for a 
 - The series of the own panel gives member and non-member minutes per bucket (numbers only); the non-member rows carry no
   date. Membership is the current one.
 - A repair session belongs to the frozen group of its REPORT here (so groups add up), while the failure analysis
-  counts all sessions of a visible stop; they differ only after an equipment moved during a stop.
+  counts all sessions of a visible stop; the counts also differ by date basis (activities: date of the report; analysis: all sessions of the stops in the range), and an equipment move during a stop changes the group attribution.
 - Per-group figures list every active group in scope (zeros included) and an inactive one only if it has reports.
 - `EXPERT` per-person hours cover the reports of own groups only: the screen must say so.
 

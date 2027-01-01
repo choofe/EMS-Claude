@@ -35,7 +35,7 @@ non-UTC timezone and share boundary fixtures with the backend (`tests/test_jalal
 users TYPE dates (Phase 6) — **not used**: typed Jalali dates are converted by `lib/jalali.ts`, which searches with the same `Intl` formatter that renders dates (so display and input can never disagree) and rejects non-existent days.
 
 ## Pages
-Login · forced/voluntary change-password · Reports list and detail (all roles, Phase 7b) · Dashboard (MANAGEMENT, AUDITOR, at `/dashboard`) · Users (MANAGEMENT writes, AUDITOR reads) ·
+Login · forced/voluntary change-password · Reports list and detail (all roles, Phase 7b) · Dashboard (at `/dashboard`: MANAGEMENT, AUDITOR, EXPERT; below) · Users (MANAGEMENT writes, AUDITOR reads) ·
 Groups · Equipment · Report types (everyone reads their scope; MANAGEMENT writes) · Settings (MANAGEMENT only).
 
 ## Equipment import page (Phase 5)
@@ -201,3 +201,11 @@ Management of the failure-type and restore-action lists, one tab each. MANAGEMEN
 - The failure help «؟» has a button «راهنمای بیشتر (گرافیکی)» (`FailureGuide.tsx`, no images), opened on the equipment's present state.
 - Failure choices are named «شروع توقف جدید», «رفع خرابی در همین گزارش», «ادامه کار روی خرابی موجود», «رفع خرابی و راه‌اندازی تجهیز».
 - The report-types page has no menu entry and no «نوع جدید» button; MANAGEMENT reaches it from a card on the settings page. The API is unchanged.
+
+## Dashboard (`/dashboard`, `kpi-failure-screens`)
+
+- Access (`lib/access.ts: canViewDashboard`, a convenience; the server enforces it): MANAGEMENT, AUDITOR, EXPERT. A USER has no menu entry and is sent away.
+- Tabs (`?tab=`): «نمای کلی» (the former counts of people and equipment; MANAGEMENT and AUDITOR only), «وضعیت خرابی», «تحلیل خرابی». Activities and hours tabs come with `kpi-activity-screens`.
+- Filters, kept across the failure tabs: Jalali from/to (default: first day of the month five months back, to today) and group (an EXPERT is offered own groups only). An unreadable or reversed range sends no request; figures are hidden while loading or after an error.
+- Help texts and the «آزمایشی» mark come from `GET /kpi/catalog`. A `null` figure is a dash. Operating time is shown in hours (an operating day is shorter than 24 h); the age of the oldest open stop is clock time. Percentages are rounded down.
+- Charts are plain CSS bars (`pages/dashboard/parts.tsx`), no chart library.

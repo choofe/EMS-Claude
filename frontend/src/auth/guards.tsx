@@ -2,7 +2,7 @@ import { CircularProgress, Box } from "@mui/material";
 import { Navigate, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useAuth } from "./AuthProvider";
-import { canReport, canViewAdmin, canViewLists, isManagement } from "../lib/access";
+import { canReport, canViewAdmin, canViewDashboard, canViewLists, isManagement } from "../lib/access";
 
 function Splash() {
   return (
@@ -31,8 +31,8 @@ export function RequireSession({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function RequireRole({ check, children }: { check: "admin-view" | "management" | "reporter" | "lists"; children: ReactNode }) {
+export function RequireRole({ check, children }: { check: "admin-view" | "management" | "reporter" | "lists" | "dashboard"; children: ReactNode }) {
   const { user } = useAuth();
-  const ok = check === "management" ? isManagement(user) : check === "reporter" ? canReport(user) : check === "lists" ? canViewLists(user) : canViewAdmin(user);
+  const ok = check === "management" ? isManagement(user) : check === "reporter" ? canReport(user) : check === "lists" ? canViewLists(user) : check === "dashboard" ? canViewDashboard(user) : canViewAdmin(user);
   return ok ? <>{children}</> : <Navigate to="/" replace />;
 }

@@ -18,7 +18,7 @@ import ReportIcon from "@mui/icons-material/EditNoteOutlined";
 import AccountIcon from "@mui/icons-material/AccountCircleOutlined";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
-import { canReport, canViewAdmin, canViewLists, isManagement } from "../lib/access";
+import { canReport, canViewAdmin, canViewDashboard, canViewLists, isManagement } from "../lib/access";
 import { loadLocal } from "../lib/localDraft";
 
 const DRAWER = 232;
@@ -41,7 +41,7 @@ export function AppShell() {
   const navigate = useNavigate();
 
   const items = [
-    ...(canViewAdmin(user) ? [{ to: "/dashboard", label: "داشبورد", icon: <DashboardIcon /> }] : []),
+    ...(canViewDashboard(user) ? [{ to: "/dashboard", label: "داشبورد", icon: <DashboardIcon /> }] : []),
     ...(canViewAdmin(user) ? [{ to: "/users", label: "کاربران", icon: <PeopleIcon /> }] : []),
     { to: "/reports", label: "گزارش‌ها", icon: <ListIcon /> },
     ...(canReport(user) ? [{ to: "/reports/new", label: "ثبت گزارش", icon: <ReportIcon /> }] : []),

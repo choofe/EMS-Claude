@@ -485,3 +485,24 @@ export interface Unit { id: number; name: string; is_active: boolean; usage_coun
 export interface Part { id: number; group_id: number | null; group_code: string | null; name: string; unit_id: number; unit_name: string; is_active: boolean }
 export interface SimilarPart { group_id: number | null; group_code: string | null; name: string; unit_name: string; is_active: boolean }
 export interface MergeCandidate extends Part { usage_count: number } // report lines that would move
+
+/** Phase 8 statistics (docs/kpi.md). `null` = no figure (zero denominator or empty sample): shown as a dash. */
+export interface KpiMetric { key: string; title_fa: string; unit: string; formula_fa: string; date_basis_fa: string; provisional: boolean }
+export type KpiPeriod = "day" | "month" | "year";
+export interface KpiEquipment { id: number; code: string }
+export interface KpiDurations { count: number; mean_minutes: number | null; median_minutes: number | null }
+export interface KpiReliability { equipment_count: number; operating_minutes: number; downtime_minutes: number; failures: number; availability: number | null; mtbf_minutes: number | null }
+export interface KpiFailureState {
+  failures: { total: number; series: { key: string; count: number }[] };
+  stop_to_restore: KpiDurations & { monthly: (KpiDurations & { key: string })[] };
+  open_stops: { count: number; oldest: { episode_id: number; equipment: KpiEquipment; started_at: string; age_minutes: number; downtime_minutes: number } | null };
+  reliability: KpiReliability & { until: string; monthly: (KpiReliability & { key: string })[] };
+}
+export interface KpiSessions { closed_stops: number; mean_sessions: number | null; single_session_stops: number; single_session_share: number | null }
+export interface KpiCause { kind: "ITEM" | "OTHER" | "NONE"; item_id: number | null; name: string | null; group_id: number | null; stops: number }
+export interface KpiFailureAnalysis {
+  top_equipment: { equipment: KpiEquipment; stops: number }[];
+  causes: KpiCause[];
+  sessions: KpiSessions & { monthly: (KpiSessions & { key: string })[] };
+  top_stops: { episode_id: number; equipment: KpiEquipment; started_at: string; ended_at: string | null; sessions: number }[];
+}
