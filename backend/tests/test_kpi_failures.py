@@ -127,11 +127,12 @@ async def test_who_may_open_the_failure_statistics(api, db, world, data):
     await db.commit()
     assert (await get(api, "state", "lonely"))["failures"]["total"] == 0  # no group: nothing, not everything
     assert (await get(api, "state", "aud"))["failures"]["total"] == 4
-    for path in (f"failures/state?{RANGE}", f"failures/analysis?{RANGE}", "catalog"):
+    for path in (f"failures/state?{RANGE}", f"failures/analysis?{RANGE}"):
         assert (await api.get(f"/kpi/{path}", "ali")).status_code == 403
         assert (await api.get(f"/kpi/{path}", None)).status_code == 401
+    assert (await api.get("/kpi/catalog", None)).status_code == 401
     catalog = (await api.get("/kpi/catalog", "exp")).json()
-    assert {c["key"] for c in catalog if c["provisional"]} == {"availability", "mtbf"} and len(catalog) == 10
+    assert {c["key"] for c in catalog if c["provisional"]} == {"availability", "mtbf"} and len(catalog) == 16
 
 
 async def test_bad_ranges_and_options_are_refused(api, world, data):

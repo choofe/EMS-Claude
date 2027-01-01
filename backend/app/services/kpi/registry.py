@@ -1,13 +1,15 @@
 """The metric list: title, unit, formula, date basis (shown behind each metric's help button) and access.
 
-The failure dashboard is for those whose analytics scope is wider than their own reports: EXPERT (own groups),
-MANAGEMENT and AUDITOR. A USER has `report.analytics` with scope OWN, which does NOT open it (2026-12-31)."""
+The dashboard (failures, activities, everyone's hours) is for those whose analytics scope is wider than their own
+reports: EXPERT (own groups), MANAGEMENT and AUDITOR. A USER has `report.analytics` with scope OWN, which opens only the
+two figures about himself (2026-12-31)."""
 from dataclasses import dataclass
 
 from app.core.errors import DomainError
 from app.core.permissions import Capability as C, Principal, Scope
 
-FAILURE_SCOPES = (Scope.GROUPS, Scope.ALL)
+DASHBOARD_SCOPES = (Scope.GROUPS, Scope.ALL)
+OWN_SCOPES = (Scope.OWN, *DASHBOARD_SCOPES)
 
 
 @dataclass(frozen=True)
@@ -18,7 +20,7 @@ class Metric:
     formula_fa: str
     date_basis_fa: str
     provisional: bool = False
-    scopes: tuple[Scope, ...] = FAILURE_SCOPES
+    scopes: tuple[Scope, ...] = DASHBOARD_SCOPES
 
 
 METRICS: tuple[Metric, ...] = (
@@ -38,6 +40,17 @@ METRICS: tuple[Metric, ...] = (
     Metric("single_session_share", "رفع در یک نشست", "ratio",
            "توقف‌های بسته با دقیقاً یک نشست ÷ توقف‌های بسته", "پایان توقف"),
     Metric("top_stops", "توقف‌های پرتعمیر", "count", "توقف‌های با بیشترین نشست کاری", "شروع توقف"),
+    Metric("report_counts", "تعداد گزارش‌ها", "count",
+           "گزارش‌های خرابی، پایش، موضوعی، درخواست متریال و سایر (انواع قدیمی)", "تاریخ گزارش"),
+    Metric("repair_sessions", "نشست‌های تعمیر", "count",
+           "گزارش‌های خرابی متصل به توقف، دارای پایان و دست‌کم یک نفر", "تاریخ گزارش"),
+    Metric("requested_parts", "تجهیزات پرمصرف در درخواست قطعه", "count",
+           "تعداد ردیف‌های قطعه در درخواست‌های متریالِ دارای تجهیز (نه تعداد درخواست)", "تاریخ درخواست"),
+    Metric("labor_hours", "ساعت کار", "minutes",
+           "جمع نفر-دقیقهٔ ثبت‌شده، به تفکیک خرابی، پایش و سایر؛ سرویس دوره‌ای در آن نیست", "تاریخ گزارش"),
+    Metric("my_hours", "ساعت کار من", "minutes",
+           "دقیقه‌های ثبت‌شدهٔ خودم، در گروه‌های عضو و غیرعضو؛ سرویس دوره‌ای در آن نیست", "تاریخ گزارش", scopes=OWN_SCOPES),
+    Metric("my_reports", "گزارش‌های ثبت‌شدهٔ من", "count", "گزارش‌هایی که خودم ثبت کرده‌ام", "تاریخ گزارش", scopes=OWN_SCOPES),
 )
 
 

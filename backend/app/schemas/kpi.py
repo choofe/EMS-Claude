@@ -122,3 +122,107 @@ class FailureAnalysis(BaseModel):
     causes: list[CauseCount]
     sessions: SessionSummary
     top_stops: list[TopStop]
+
+
+# ------------------------------------------------------------------------------------------ activities and work hours
+class KindCounts(BaseModel):
+    failure: int
+    monitoring: int
+    topic: int
+    material_request: int
+    other: int
+    total: int
+
+
+class KindCountsPoint(KindCounts):
+    key: str
+
+
+class GroupRef(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class GroupKindCounts(KindCounts):
+    group: GroupRef
+
+
+class ReportCounts(KindCounts):
+    series: list[KindCountsPoint]
+    by_group: list[GroupKindCounts]
+
+
+class GroupCount(BaseModel):
+    group: GroupRef
+    count: int
+
+
+class RepairSessions(CountSeries):
+    by_group: list[GroupCount]
+
+
+class RequestedParts(BaseModel):
+    equipment: EquipmentRef
+    lines: int
+
+
+class Activities(BaseModel):
+    reports: ReportCounts
+    repair_sessions: RepairSessions
+    requested_parts: list[RequestedParts]
+
+
+class Hours(BaseModel):
+    """Person-minutes."""
+    failure: int
+    monitoring: int
+    other: int
+    total: int
+
+
+class HoursPoint(Hours):
+    key: str
+
+
+class GroupHours(Hours):
+    group: GroupRef
+
+
+class PersonRef(BaseModel):
+    id: int
+    full_name: str
+
+
+class PersonHours(Hours):
+    user: PersonRef
+
+
+class LaborHours(Hours):
+    series: list[HoursPoint]
+    by_group: list[GroupHours]
+    people: list[PersonHours]
+
+
+class OtherGroupWork(BaseModel):
+    group_name: str
+    equipment_code: str | None
+    report_type: str
+    minutes: int
+
+
+class Membership(BaseModel):
+    member_minutes: int
+    non_member_minutes: int
+    total_minutes: int
+
+
+class MembershipPoint(Membership):
+    key: str
+
+
+class MyLabor(Membership):
+    by_kind: Hours
+    series: list[MembershipPoint]
+    non_member: list[OtherGroupWork]
+    my_reports: KindCounts
