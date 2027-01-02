@@ -4,7 +4,7 @@ Equipment/maintenance activity reporting system (not a full CMMS).
 **Status:** Phases 0-6 are accepted and merged into `main` (tag `phase6-accepted`). Phase 7 is in progress on
 `phase7`: `7a`/`7b` (reports list and detail), the personnel phase, `7c` (authentication hardening) and the reports
 redesign are accepted. Phase 8 (reporting and analytics, branch `phase8`, design in `docs/phase8-design.md`) is in
-progress; report editing (`7d`) and soft delete (`7e`) follow it.
+progress (dashboard built; synthetic demo data in `docs/demo-data.md`); report editing (`7d`) and soft delete (`7e`) follow it.
 
 Project documents (synced here at the end of every phase; the project files remain the source of truth):
 
@@ -16,6 +16,7 @@ Project documents (synced here at the end of every phase; the project files rema
 ```
 backend/   FastAPI + SQLAlchemy async + Alembic backend
 frontend/  React + TypeScript + Vite + MUI (RTL, Persian)
+backend/demo/  Synthetic demo data (`python -m demo`)
 scripts/   Development helper scripts
 docs/      Project documents (Master Prompt, Handoff) and technical docs per phase
 ```
@@ -50,6 +51,10 @@ the repository's Actions tab.
 ### Frontend (Phase 4b)
 
 See `docs/frontend.md` (`npm install`, `npm run dev`, `npm test`).
+
+### Demo data (Phase 8)
+
+`python -m demo` builds a separate `demo_database` with synthetic history: see `docs/demo-data.md`.
 
 ### Equipment import (Phase 5)
 
