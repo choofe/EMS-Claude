@@ -16,7 +16,7 @@ OWN_SCOPES = (Scope.OWN, *DASHBOARD_SCOPES)
 class Metric:
     key: str
     title_fa: str
-    unit: str  # count | minutes (operating minutes) | ratio (0..1)
+    unit: str  # count | minutes (operating minutes) | ratio (a quotient; a share is 0..1)
     formula_fa: str
     date_basis_fa: str
     provisional: bool = False
@@ -33,6 +33,8 @@ METRICS: tuple[Metric, ...] = (
            "بخش داخل بازه، تا پایان روز قبل", provisional=True),
     Metric("mtbf", "فاصلهٔ بین خرابی‌ها (MTBF)", "minutes", "(زمان کاری کل − توقف) ÷ تعداد خرابی تجهیزات فعال",
            "بخش داخل بازه، تا پایان روز قبل", provisional=True),
+    Metric("failures_per_equipment", "خرابی به ازای هر تجهیز", "ratio",
+           "خرابی تجهیزات فعال گروه ÷ تعداد تجهیزات فعال گروه", "شروع توقف، تا پایان روز قبل"),
     Metric("top_equipment", "تجهیزات پرخرابی", "count", "تجهیزات با بیشترین توقف", "شروع توقف"),
     Metric("causes", "فراوانی علت", "count", "فقط علت اصلی هر توقف", "شروع توقف"),
     Metric("sessions_per_stop", "میانگین نشست تا راه‌اندازی", "count",

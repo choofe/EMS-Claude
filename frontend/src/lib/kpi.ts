@@ -31,6 +31,15 @@ export function apiDay(text: string): string | null {
   return noon ? tehranDay.format(noon) : null;
 }
 
+/** Default of the own panel: the last 60 days, the longest window a technician may ask for. */
+export function recentRange(now: Date = new Date()): { from: string; to: string } {
+  const text = (at: Date) => {
+    const p = toJalaliParts(at);
+    return `${p.year}/${String(p.month).padStart(2, "0")}/${String(p.day).padStart(2, "0")}`;
+  };
+  return { from: text(new Date(now.getTime() - 59 * 86_400_000)), to: text(now) };
+}
+
 /** Default range: the first day of the Jalali month five months back, up to today. */
 export function defaultRange(now: Date = new Date()): { from: string; to: string } {
   const p = toJalaliParts(now);

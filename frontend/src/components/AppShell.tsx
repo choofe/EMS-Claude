@@ -41,7 +41,7 @@ export function AppShell() {
   const navigate = useNavigate();
 
   const items = [
-    ...(canViewDashboard(user) ? [{ to: "/dashboard", label: "داشبورد", icon: <DashboardIcon /> }] : []),
+    { to: "/dashboard", label: canViewDashboard(user) ? "داشبورد" : "ساعت کار من", icon: <DashboardIcon /> },
     ...(canViewAdmin(user) ? [{ to: "/users", label: "کاربران", icon: <PeopleIcon /> }] : []),
     { to: "/reports", label: "گزارش‌ها", icon: <ListIcon /> },
     ...(canReport(user) ? [{ to: "/reports/new", label: "ثبت گزارش", icon: <ReportIcon /> }] : []),

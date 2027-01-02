@@ -26,13 +26,33 @@ const analysis = {
   sessions: { closed_stops: 3, mean_sessions: 1.33, single_session_stops: 2, single_session_share: 0.6667, monthly: [] },
   top_stops: [{ episode_id: 9, equipment: { id: 5, code: "ELV-05" }, started_at: "2026-12-30T06:00:00Z", ended_at: null, sessions: 2 }],
 };
+const ref = (id: number, name: string) => ({ id, code: `G${id}`, name });
+const four = [ref(1, "آسانسور"), ref(2, "پله‌برقی"), ref(3, "درب"), ref(4, "برق")];
+const kinds = (total: number) => ({ failure: total, monitoring: 0, topic: 0, material_request: 0, other: 0, total });
+const activities = {
+  reports: { ...kinds(9), series: [{ key: "1405-09", ...kinds(9) }], by_group: four.map((g, i) => ({ group: g, ...kinds([3, 5, 1, 0][i]) })) },
+  repair_sessions: { total: 4, series: [{ key: "1405-09", count: 4 }], by_group: [] },
+  requested_parts: [{ equipment: { id: 5, code: "ELV-05" }, lines: 6 }],
+};
+const hours = { failure: 300, monitoring: 120, other: 0, total: 420 };
+const labor = { ...hours, series: [{ key: "1405-09", ...hours }], by_group: four.map((g) => ({ group: g, ...hours })), people: [{ user: { id: 2, full_name: "علی رضایی" }, ...hours }] };
+const membership = { member_minutes: 120, non_member_minutes: 60, total_minutes: 180 };
+const mine = {
+  ...membership, by_kind: { failure: 180, monitoring: 0, other: 0, total: 180 }, series: [{ key: "1405-09-01", ...membership }],
+  non_member: [{ group_name: "پله‌برقی", equipment_code: "ESC-01", report_type: "خرابی", minutes: 60 }], my_reports: kinds(2),
+};
+const byGroup = [{ group: four[0], equipment_count: 2, failures: 3, failures_per_equipment: 1.5, downtime_minutes: 60, availability: 0.9, closed_stops: 3, mean_restore_minutes: 280 }];
+const plain = () => makeUser({ id: 2, username: "ali", role_code: "USER", role_label_fa: "کاربر", group_ids: [1] });
 const group = (id: number, name: string) => ({ id, code: `G${id}`, name, description: null, is_active: true });
 const routes = (user = makeUser()) => ({
   "POST /auth/refresh": () => json(200, tokenBody(user)),
   "GET /dashboard/summary": () => json(200, { active_users: 5, inactive_users: 0, active_equipment: 4, inactive_equipment: 0, active_groups: 2, groups: [] }),
   "GET /groups": () => json(200, { items: [group(1, "آسانسور"), group(2, "پله‌برقی")], total: 2, limit: 100, offset: 0 }),
   "GET /kpi/catalog": () => json(200, catalog),
-  "GET /kpi/failures/state": () => json(200, state),
+  "GET /kpi/failures/state": () => json(200, { ...state, by_group: byGroup }),
+  "GET /kpi/activities": () => json(200, activities),
+  "GET /kpi/labor": () => json(200, labor),
+  "GET /kpi/labor/me": () => json(200, mine),
   "GET /kpi/failures/analysis": () => json(200, analysis),
 });
 const expert = () => makeUser({ id: 3, username: "exp", role_code: "EXPERT", role_label_fa: "کارشناس", group_ids: [1] });
@@ -123,17 +143,69 @@ describe("dashboard access", () => {
     expect(screen.queryByRole("option", { name: "پله‌برقی" })).not.toBeInTheDocument();
   });
 
-  it("USER is sent away and no statistics are requested", async () => {
-    const m = mockFetch({
-      ...routes(makeUser({ id: 2, username: "ali", role_code: "USER", role_label_fa: "کاربر", group_ids: [1] })),
-      "GET /reports": () => json(200, { items: [], next_cursor: null, other_group_reports_may_exist: false }),
-      "GET /reports/columns": () => json(200, []),
-      "GET /report-types": () => json(200, []),
-    });
-    renderApp("/dashboard?tab=state");
-    expect(await screen.findByRole("heading", { name: "گزارش‌ها" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "داشبورد" })).not.toBeInTheDocument();
-    expect(m.calls.some((c) => c.path.startsWith("/kpi"))).toBe(false);
+  it("USER: own panel only, last 60 days, and nothing about others is requested", async () => {
+    const m = mockFetch({ ...routes(plain()), "GET /kpi/catalog": () => json(200, [metric("my_hours", "ساعت کار من")]) });
+    renderApp("/dashboard?tab=hours");
+    expect(await figure("مجموع ساعت من")).toHaveTextContent("۳ ساعت");
+    expect(await figure("در گروه‌های غیرعضو")).toHaveTextContent("۱ ساعت");
+    expect(screen.getByRole("table", { name: "کار در گروه‌های غیرعضو" })).toHaveTextContent("ESC-01");
+    expect(screen.getByRole("link", { name: "ساعت کار من" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(m.calls.filter((c) => c.path.startsWith("/kpi")).map((c) => c.path).sort()).toEqual(["/kpi/catalog", "/kpi/labor/me"]);
+    expect(m.count("GET /groups")).toBe(0);
+    const q = m.calls.find((c) => c.path === "/kpi/labor/me")!.query;
+    expect((Date.parse(q.get("date_to")!) - Date.parse(q.get("date_from")!)) / 86_400_000).toBe(59);
+  });
+
+  it("USER: a range the server refuses shows the limit in days", async () => {
+    mockFetch({ ...routes(plain()), "GET /kpi/labor/me": () => json(422, { detail: { code: "date_range_too_long", max_days: 60 } }) });
+    renderApp("/dashboard");
+    expect(await screen.findByText("بازهٔ تاریخ حداکثر ۶۰ روز است.")).toBeInTheDocument();
+  });
+});
+
+describe("activities and hours tabs", () => {
+  it("shows counts by kind, sessions, requested parts and the group table", async () => {
+    const m = mockFetch(routes());
+    renderApp("/dashboard?tab=activities");
+    expect(await figure("مجموع گزارش‌ها")).toHaveTextContent("۹");
+    expect(await figure("نشست‌های تعمیر")).toHaveTextContent("۴");
+    expect(screen.getByRole("link", { name: "ELV-05" })).toHaveAttribute("href", "/equipment/5");
+    expect(screen.getByRole("table", { name: "گزارش‌ها به تفکیک گروه" })).toHaveTextContent("پله‌برقی");
+    await userEvent.click(screen.getByRole("button", { name: "۵" }));
+    await waitFor(() => expect(m.calls.filter((c) => c.path === "/kpi/activities").at(-1)!.query.get("top")).toBe("5"));
+  });
+
+  it("keeps monitoring hours apart and tells an EXPERT what a person's hours cover", async () => {
+    mockFetch(routes(expert()));
+    renderApp("/dashboard?tab=hours");
+    expect(await figure("ساعت پایش")).toHaveTextContent("۲ ساعت");
+    expect(await figure("ساعت خرابی")).toHaveTextContent("۵ ساعت");
+    expect(screen.getByRole("table", { name: "ساعت کار به تفکیک فرد" })).toHaveTextContent("علی رضایی");
+    expect(screen.getByRole("alert")).toHaveTextContent("فقط از گزارش‌های گروه‌های شماست");
+  });
+});
+
+describe("group comparison", () => {
+  it("orders groups by report count, shows three, then all, without a group filter", async () => {
+    const m = mockFetch(routes());
+    renderApp("/dashboard?tab=compare");
+    const table = await screen.findByRole("table", { name: "ساعت کار گروه‌ها به تفکیک" });
+    const names = () => within(table).getAllByRole("row").slice(1).map((r) => r.firstChild!.textContent);
+    expect(names()).toEqual(["پله‌برقی", "آسانسور", "درب"]);
+    expect(screen.queryByRole("combobox", { name: "گروه" })).not.toBeInTheDocument();
+    expect(screen.getByText("۱٫۵ (۳ از ۲)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "همهٔ گروه‌ها" }));
+    expect(names()).toEqual(["پله‌برقی", "آسانسور", "درب", "برق"]);
+    expect(m.calls.filter((c) => c.path.startsWith("/kpi")).every((c) => !c.query.has("group_id"))).toBe(true);
+  });
+
+  it("is not offered to an EXPERT of one group", async () => {
+    const m = mockFetch(routes(expert()));
+    renderApp("/dashboard?tab=compare");
+    await figure("تعداد خرابی");
+    expect(screen.queryByRole("tab", { name: "مقایسهٔ گروه‌ها" })).not.toBeInTheDocument();
+    expect(m.count("GET /kpi/labor")).toBe(0);
   });
 });
 

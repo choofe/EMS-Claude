@@ -204,8 +204,12 @@ Management of the failure-type and restore-action lists, one tab each. MANAGEMEN
 
 ## Dashboard (`/dashboard`, `kpi-failure-screens`)
 
-- Access (`lib/access.ts: canViewDashboard`, a convenience; the server enforces it): MANAGEMENT, AUDITOR, EXPERT. A USER has no menu entry and is sent away.
-- Tabs (`?tab=`): «نمای کلی» (the former counts of people and equipment; MANAGEMENT and AUDITOR only), «وضعیت خرابی», «تحلیل خرابی». Activities and hours tabs come with `kpi-activity-screens`.
+- Access (`lib/access.ts: canViewDashboard`, a convenience; the server enforces it): the statistics tabs are for MANAGEMENT, AUDITOR and EXPERT. A USER gets the menu entry «ساعت کار من» with his own panel only.
+- Tabs (`?tab=`): «نمای کلی» (the former counts of people and equipment; MANAGEMENT and AUDITOR only), «وضعیت خرابی», «تحلیل خرابی». «فعالیت‌ها», «ساعت کار», «مقایسهٔ گروه‌ها» (MANAGEMENT, AUDITOR, and an EXPERT of two or more groups).
 - Filters, kept across the failure tabs: Jalali from/to (default: first day of the month five months back, to today) and group (an EXPERT is offered own groups only). An unreadable or reversed range sends no request; figures are hidden while loading or after an error.
 - Help texts and the «آزمایشی» mark come from `GET /kpi/catalog`. A `null` figure is a dash. Operating time is shown in hours (an operating day is shorter than 24 h); the age of the oldest open stop is clock time. Percentages are rounded down.
 - Charts are plain CSS bars (`pages/dashboard/parts.tsx`), no chart library.
+- Activities: counts by kind and repair sessions (figures, by period, by group when no group is chosen); top 3/5 equipment by requested part lines.
+- Hours: failure, monitoring, other and total; by period, group and person. An EXPERT is told that a person's hours cover own groups only.
+- Comparison: no group filter. One bar chart per metric in one group order (most reports first); 3 groups by default or all.
+- Own panel (`MyPanel.tsx`, `GET /kpi/labor/me`): default the last 60 days (the server refuses more); member, non-member and total hours, hours by period, non-member work as group, equipment code and type, counts of own reports.

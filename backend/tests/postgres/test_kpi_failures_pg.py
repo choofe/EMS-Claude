@@ -27,6 +27,9 @@ async def test_failure_statistics_on_postgres(db, monkeypatch):
     assert (whole["stop_to_restore"]["mean_minutes"], whole["stop_to_restore"]["median_minutes"]) == (240, 270)
     assert (whole["reliability"]["availability"], whole["reliability"]["mtbf_minutes"]) == (0.9292, 6690)
 
+    assert {r["group"]["code"]: (r["equipment_count"], r["failures_per_equipment"], r["mean_restore_minutes"])
+            for r in whole["by_group"]} == {"KPIA": (2, 1.5, 280), "KPIB": (1, 1.0, 120)}
+
     own = await failures.failure_analysis(db, principal(expert, "EXPERT", elv), k.FROM, k.TO)
     assert (own["sessions"]["closed_stops"], own["sessions"]["mean_sessions"]) == (3, 1.33)
     assert [t["episode_id"] for t in own["top_stops"]] == [data.b.id, data.a.id]

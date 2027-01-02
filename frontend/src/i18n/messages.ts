@@ -43,7 +43,6 @@ const MESSAGES: Record<string, string> = {
   last_management: "دست‌کم یک مدیر فعال باید باقی بماند.",
   group_not_found: "گروه پیدا نشد.",
   invalid_date_range: "تاریخ شروع بعد از تاریخ پایان است.",
-  date_range_too_long: "بازهٔ تاریخ بیش از حد بلند است (حداکثر حدود ده سال).",
   group_inactive: "این گروه غیرفعال است.",
   group_code_taken: "این کد گروه قبلاً ثبت شده است.",
   invalid_group_code: "کد گروه باید ۲ تا ۱۶ نویسه، با حرف انگلیسی شروع شود و فقط حروف و عدد داشته باشد.",
@@ -189,6 +188,9 @@ function baseErrorMessage(err: unknown): string {
       const list = Array.isArray(d.errors) ? (d.errors as string[]) : [];
       return list.map((c) => PASSWORD_ERRORS[c] ?? c).join(" ") || "رمز عبور پذیرفته نشد.";
     }
+    case "date_range_too_long":
+      // the technician's own panel has a short window; the other ranges are bounded at about ten years
+      return Number(d.max_days) < 366 ? `بازهٔ تاریخ حداکثر ${toPersianDigits(String(d.max_days))} روز است.` : "بازهٔ تاریخ بیش از حد بلند است (حداکثر حدود ده سال).";
     case "too_many_rows":
       return `تعداد ردیف‌های فایل از حد مجاز (${toPersianDigits(String(d.max_rows))} ردیف) بیشتر است. فایل را به چند بخش تقسیم کنید.`;
     case "missing_columns": {

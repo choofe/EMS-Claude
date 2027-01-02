@@ -44,7 +44,7 @@ export function AppRoutes() {
       <Route path="/change-password" element={<RequireSession><ChangePasswordPage /></RequireSession>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={<Home />} />
-        <Route path="/dashboard" element={<RequireRole check="dashboard"><DashboardPage /></RequireRole>} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/reports/:id" element={<ReportDetailPage />} />
         <Route path="/stopped" element={<StoppedEquipmentPage />} />
