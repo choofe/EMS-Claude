@@ -27,3 +27,4 @@ dist/
 # TypeScript build artifacts (tsc -b composite mode)
 *.tsbuildinfo
 .tsbuild-node/
+directory.json
