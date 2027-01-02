@@ -74,7 +74,25 @@ class ReliabilitySummary(Reliability):
     monthly: list[ReliabilityPoint]
 
 
+class GroupRef(BaseModel):
+    id: int
+    code: str
+    name: str
+
+
+class GroupFailures(BaseModel):
+    group: GroupRef
+    equipment_count: int
+    failures: int
+    failures_per_equipment: float | None
+    downtime_minutes: int
+    availability: float | None
+    closed_stops: int
+    mean_restore_minutes: int | None
+
+
 class FailureState(BaseModel):
+    by_group: list[GroupFailures]
     failures: CountSeries
     stop_to_restore: StopToRestore
     open_stops: OpenStops
@@ -136,12 +154,6 @@ class KindCounts(BaseModel):
 
 class KindCountsPoint(KindCounts):
     key: str
-
-
-class GroupRef(BaseModel):
-    id: int
-    code: str
-    name: str
 
 
 class GroupKindCounts(KindCounts):

@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { Box, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
-import type { KpiMetric } from "../../api/types";
+import type { KpiMetric, KpiPeriod } from "../../api/types";
 import { HelpHint } from "../../components/HelpHint";
 
 export type Catalog = Record<string, KpiMetric>;
+
+export const PERIODS: [KpiPeriod, string][] = [["day", "روزانه"], ["month", "ماهانه"], ["year", "سالانه"]];
 
 /** Title of one metric with its help (definition, formula, date basis) and the «آزمایشی» mark, both from the server. */
 export function MetricTitle({ metric, title, component = "h2" }: { metric?: KpiMetric; title: string; component?: "h2" | "p" }) {
@@ -49,9 +51,9 @@ export function Figure({ metric, title, value, sample }: { metric?: KpiMetric; t
 export interface Bar { key: string; label: ReactNode; value: number; text: string }
 
 /** Horizontal bars in plain CSS (no chart library). The number is always written: the bar is only a visual aid. */
-export function BarList({ bars, empty }: { bars: Bar[]; empty: string }) {
+export function BarList({ bars, empty, full }: { bars: Bar[]; empty: string; full?: number }) {
   if (bars.length === 0) return <Typography color="text.secondary">{empty}</Typography>;
-  const max = Math.max(1, ...bars.map((b) => b.value));
+  const max = full ?? (Math.max(0, ...bars.map((b) => b.value)) || 1);
   return (
     <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, maxHeight: 360, overflowY: "auto" }}>
       {bars.map((b) => (

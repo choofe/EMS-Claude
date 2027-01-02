@@ -6,6 +6,7 @@ Rules and definitions: `phase8-design.md`. Everything is computed on read (`back
 
 - `GET /kpi/catalog`: title, unit, formula, date basis and «provisional» of each metric (for the help buttons).
 - `GET /kpi/failures/state?date_from&date_to&group_id&period=day|month|year`
+- `by_group` of the state answer (`kpi-activity-screens`, for the comparison chart): per group of the scope the active equipment, failures and failures per equipment, downtime, availability, closed stops and mean stop-to-restore, by the same rules as the totals.
 - `GET /kpi/failures/analysis?date_from&date_to&group_id&top=5|10&top_stop=3|5`
 
 **Access:** `EXPERT` own groups (all of them without `group_id`), `MANAGEMENT` and `AUDITOR` everything, `USER` `403`.
@@ -34,6 +35,8 @@ denominator). All stops of a range are loaded and summed in the service, which i
 **Mutation checks** (2027-01-01, `tests/test_kpi_failures.py`, each made a test fail): stop group filter, `EXPERT`
 foreign group, `EXPERT` default groups, `USER` scope, equipment group filter, inactive equipment, and for sessions the
 request, deleted, participant and end filters; end-of-previous-day cut; main cause only.
+
+Added with `by_group` (2027-01-02, each made a test fail): stop filter per group, group rows outside the scope, equipment scope.
 
 ## Activities and work hours (`kpi-activity-labor`)
 

@@ -49,6 +49,17 @@ async def test_groups_are_separate_and_add_up_to_the_total(api, world, data):
     assert door["open_stops"] == {"count": 0, "oldest": None}
 
 
+async def test_group_rows_match_the_single_group_figures(api, world, data):
+    rows = {r["group"]["id"]: r for r in (await get(api, "state"))["by_group"]}
+    elv, door = rows[world.elv.id], rows[world.door.id]
+    assert (elv["equipment_count"], elv["failures"], elv["failures_per_equipment"]) == (2, 3, 1.5)
+    assert (elv["availability"], elv["closed_stops"], elv["mean_restore_minutes"]) == (0.9, 3, 280)
+    assert (door["equipment_count"], door["failures"], door["failures_per_equipment"]) == (1, 1, 1.0)
+    assert (door["availability"], door["closed_stops"], door["mean_restore_minutes"]) == (0.9875, 1, 120)
+    own = (await get(api, "state", "exp"))["by_group"]  # the expert of one group: no row of another
+    assert [r["group"]["id"] for r in own] == [world.elv.id]
+
+
 async def test_daily_buckets_include_empty_days(api, world, data):
     series = (await get(api, "state", extra="&period=day"))["failures"]["series"]
     assert [p["count"] for p in series] == [0, 1, 1, 0, 1, 0, 0, 0, 1, 0]
@@ -132,7 +143,7 @@ async def test_who_may_open_the_failure_statistics(api, db, world, data):
         assert (await api.get(f"/kpi/{path}", None)).status_code == 401
     assert (await api.get("/kpi/catalog", None)).status_code == 401
     catalog = (await api.get("/kpi/catalog", "exp")).json()
-    assert {c["key"] for c in catalog if c["provisional"]} == {"availability", "mtbf"} and len(catalog) == 16
+    assert {c["key"] for c in catalog if c["provisional"]} == {"availability", "mtbf"} and len(catalog) == 17
 
 
 async def test_bad_ranges_and_options_are_refused(api, world, data):

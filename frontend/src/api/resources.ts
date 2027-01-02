@@ -1,6 +1,6 @@
 import { request } from "./http";
 import type {
-  ManagedTagItem, MergeCandidate, Part, SimilarPart, Unit, TagItem, FailureState, KpiFailureAnalysis, KpiFailureState, KpiMetric, KpiPeriod, TagIn, EpisodeChip, Candidate, EpisodeSummary, EpisodeRequest, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
+  ManagedTagItem, MergeCandidate, Part, SimilarPart, Unit, TagItem, FailureState, KpiActivities, KpiLabor, KpiMyLabor, KpiFailureAnalysis, KpiFailureState, KpiMetric, KpiPeriod, TagIn, EpisodeChip, Candidate, EpisodeSummary, EpisodeRequest, EquipmentFailureState, StoppedItem, Suggestions, Dashboard, Draft, DraftPayload, EntryConfig, Equipment, Mode, QuickPick, ReportCreateBody, ReportCreated, ReportColumn, ReportDetail, ReportListPage, ReportListQuery, Group, ImportBatch, ImportCommit, ImportPreview, NoGroupAlert, Page, PersonnelBatchPerson, PersonnelCancelPreview, PersonnelCancelResult, PersonnelCommit, PersonnelCorrection, PersonnelImportBatch, PersonnelPreview, ReportType, Role, SameNameCheck, Setting, TokenResponse, User } from "./types";
 
 export const authApi = {
   login: (username: string, password: string) =>
@@ -121,6 +121,9 @@ export const dashboardApi = { summary: () => request<Dashboard>("/dashboard/summ
 export type KpiRange = { date_from: string; date_to: string; group_id?: number };
 export const kpiApi = {
   catalog: () => request<KpiMetric[]>("/kpi/catalog"),
+  activities: (q: KpiRange & { period: KpiPeriod; top: number }) => request<KpiActivities>("/kpi/activities", { query: q }),
+  labor: (q: KpiRange & { period: KpiPeriod }) => request<KpiLabor>("/kpi/labor", { query: q }),
+  myLabor: (q: KpiRange & { period: KpiPeriod }) => request<KpiMyLabor>("/kpi/labor/me", { query: q }),
   failureState: (q: KpiRange & { period: KpiPeriod }) => request<KpiFailureState>("/kpi/failures/state", { query: q }),
   failureAnalysis: (q: KpiRange & { top: number; top_stop: number }) => request<KpiFailureAnalysis>("/kpi/failures/analysis", { query: q }),
 };

@@ -497,6 +497,29 @@ export interface KpiFailureState {
   stop_to_restore: KpiDurations & { monthly: (KpiDurations & { key: string })[] };
   open_stops: { count: number; oldest: { episode_id: number; equipment: KpiEquipment; started_at: string; age_minutes: number; downtime_minutes: number } | null };
   reliability: KpiReliability & { until: string; monthly: (KpiReliability & { key: string })[] };
+  by_group: KpiGroupFailures[];
+}
+export interface KpiGroup { id: number; code: string; name: string }
+export interface KpiGroupFailures { group: KpiGroup; equipment_count: number; failures: number; failures_per_equipment: number | null; downtime_minutes: number; availability: number | null; closed_stops: number; mean_restore_minutes: number | null }
+export interface KpiKindCounts { failure: number; monitoring: number; topic: number; material_request: number; other: number; total: number }
+export interface KpiActivities {
+  reports: KpiKindCounts & { series: (KpiKindCounts & { key: string })[]; by_group: (KpiKindCounts & { group: KpiGroup })[] };
+  repair_sessions: { total: number; series: { key: string; count: number }[]; by_group: { group: KpiGroup; count: number }[] };
+  requested_parts: { equipment: KpiEquipment; lines: number }[];
+}
+/** Person-minutes. */
+export interface KpiHours { failure: number; monitoring: number; other: number; total: number }
+export interface KpiLabor extends KpiHours {
+  series: (KpiHours & { key: string })[];
+  by_group: (KpiHours & { group: KpiGroup })[];
+  people: (KpiHours & { user: { id: number; full_name: string } })[];
+}
+export interface KpiMembership { member_minutes: number; non_member_minutes: number; total_minutes: number }
+export interface KpiMyLabor extends KpiMembership {
+  by_kind: KpiHours;
+  series: (KpiMembership & { key: string })[];
+  non_member: { group_name: string; equipment_code: string | null; report_type: string; minutes: number }[];
+  my_reports: KpiKindCounts;
 }
 export interface KpiSessions { closed_stops: number; mean_sessions: number | null; single_session_stops: number; single_session_share: number | null }
 export interface KpiCause { kind: "ITEM" | "OTHER" | "NONE"; item_id: number | null; name: string | null; group_id: number | null; stops: number }

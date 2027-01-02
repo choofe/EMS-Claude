@@ -22,6 +22,7 @@ from app.services import episode_tags
 from app.services.downtime import downtime_minutes
 from app.services.failure_summary import stats_cutoff
 from app.services.kpi import registry
+from app.services.kpi.activities import groups_of
 from app.services.kpi.scope import group_filter, in_groups, session_conditions, utc
 from app.services.kpi.window import Bucket, Window, buckets, make_window
 from app.services.runtime_settings import OperatingHours, get_operating_hours
@@ -89,6 +90,16 @@ def reliability(stops: list[Stop], equipment_count: int, span: Window | Bucket, 
             "mtbf_minutes": round((total - down) / failures) if total and failures else None}
 
 
+def group_figures(stops: list[Stop], equipment_count: int, window: Window, cutoff: datetime,
+                   hours: OperatingHours) -> dict:
+    """One group's row of the comparison chart: the same rules as the totals, over its own stops and equipment."""
+    rel = reliability(stops, equipment_count, window, cutoff, hours)
+    restore = stop_to_restore(stops, window, hours)
+    return {**{x: rel[x] for x in ("equipment_count", "failures", "downtime_minutes", "availability")},
+            "failures_per_equipment": round(rel["failures"] / equipment_count, 2) if rel["operating_minutes"] else None,
+            "closed_stops": restore["count"], "mean_restore_minutes": restore["mean_minutes"]}
+
+
 def open_stops(stops: list[Stop], now: datetime, hours: OperatingHours) -> dict:
     """`stops` are the open ones, oldest first."""
     oldest = stops[0] if stops else None
@@ -100,14 +111,18 @@ def open_stops(stops: list[Stop], now: datetime, hours: OperatingHours) -> dict:
 
 async def failure_state(db: AsyncSession, principal: Principal, date_from: date, date_to: date,
                         group_id: int | None = None, period: str = "month") -> dict:
-    registry.require(principal, "failures", "stop_to_restore", "open_stops", "availability", "mtbf")
+    registry.require(principal, "failures", "stop_to_restore", "open_stops", "availability", "mtbf",
+                     "failures_per_equipment")
     window = make_window(date_from, date_to)
     groups = await group_filter(db, principal, group_id)
     hours, now = await get_operating_hours(db), utcnow()
     cutoff = stats_cutoff(now)
     stops = await _stops(db, groups, _touching(window))
-    equipment = (await db.execute(select(func.count()).select_from(Equipment)
-                                  .where(Equipment.is_active.is_(True), in_groups(Equipment.group_id, groups)))).scalar_one()
+    counts = dict((await db.execute(select(Equipment.group_id, func.count())
+                                    .where(Equipment.is_active.is_(True), in_groups(Equipment.group_id, groups))
+                                    .group_by(Equipment.group_id))).all())
+    equipment = sum(counts.values())
+    named = await groups_of(db, groups, {s.group_id for s in stops})
     months = buckets(date_from, date_to, "month")
     return {
         "failures": {"total": sum(_inside(s.started_at, window) for s in stops),
@@ -117,6 +132,8 @@ async def failure_state(db: AsyncSession, principal: Principal, date_from: date,
         "open_stops": open_stops(await _stops(db, groups, Ep.ended_at.is_(None)), now, hours),
         "reliability": {**reliability(stops, equipment, window, cutoff, hours), "until": min(window.end, cutoff),
                         "monthly": [{"key": b.key, **reliability(stops, equipment, b, cutoff, hours)} for b in months]},
+        "by_group": [{"group": g, **group_figures([s for s in stops if s.group_id == g["id"]], counts.get(g["id"], 0),
+                                                  window, cutoff, hours)} for g in named],
     }
 
 

@@ -7,10 +7,8 @@ import { ErrorAlert, Loading, Ltr } from "../../components/common";
 import { formatJalaliDate, parseServerDate } from "../../lib/dates";
 import { durationText } from "../../lib/episodes";
 import { bucketLabel, faNumber, hoursText, percentText } from "../../lib/kpi";
-import { BarList, Figure, Section, SimpleTable, Toggle, type Catalog } from "./parts";
+import { BarList, Figure, PERIODS, Section, SimpleTable, Toggle, type Catalog } from "./parts";
 import { useRangeLoad } from "./useRangeLoad";
-
-const PERIODS: [KpiPeriod, string][] = [["day", "روزانه"], ["month", "ماهانه"], ["year", "سالانه"]];
 
 export function FailureStateTab({ range, catalog }: { range: KpiRange; catalog: Catalog }) {
   const [period, setPeriod] = useState<KpiPeriod>("month");
