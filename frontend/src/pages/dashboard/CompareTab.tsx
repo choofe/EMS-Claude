@@ -20,7 +20,10 @@ export function CompareTab({ range, catalog }: { range: KpiRange; catalog: Catal
   if (!data) return <Loading />;
 
   const [activities, state, labor] = data;
-  const ranked = [...activities.reports.by_group].sort((a, b) => b.total - a.total || a.group.code.localeCompare(b.group.code));
+  // An inactive group with a carried-over stop but no report in the range is known to the failure answer only.
+  const reported = new Set(activities.reports.by_group.map((g) => g.group.id));
+  const silent = state.by_group.filter((g) => !reported.has(g.group.id)).map((g) => ({ group: g.group, total: 0 }));
+  const ranked = [...activities.reports.by_group, ...silent].sort((a, b) => b.total - a.total || a.group.code.localeCompare(b.group.code));
   const rows = shown === "all" ? ranked : ranked.slice(0, TOP);
   if (rows.length === 0) return <Typography color="text.secondary">گروهی برای مقایسه نیست.</Typography>;
 

@@ -218,6 +218,15 @@ describe("group comparison", () => {
     expect(m.calls.filter((c) => c.path.startsWith("/kpi")).every((c) => !c.query.has("group_id"))).toBe(true);
   });
 
+  it("keeps a group that has a carried-over stop but no report in the range", async () => {
+    const carried = { ...byGroup[0], group: ref(9, "قدیمی") };
+    mockFetch({ ...routes(), "GET /kpi/failures/state": () => json(200, { ...state, by_group: [...byGroup, carried] }) });
+    renderApp("/dashboard?tab=compare");
+    await userEvent.click(await screen.findByRole("button", { name: "همهٔ گروه‌ها" }));
+    const table = screen.getByRole("table", { name: "ساعت کار گروه‌ها به تفکیک" });
+    expect(within(table).getAllByRole("row").at(-1)!.firstChild).toHaveTextContent("قدیمی");
+  });
+
   it("is not offered to an EXPERT of one group", async () => {
     const m = mockFetch(routes(expert()));
     renderApp("/dashboard?tab=compare");
