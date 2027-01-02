@@ -52,6 +52,7 @@ def _clock():
 async def _users(db: AsyncSession, people: list[Person], password: str, group_ids: dict) -> tuple[list, dict]:
     """Returns (account rows for the console, principals by role/group)."""
     managers = [p for p in people if "management" in p.role_ids] or [Person("مدیر نمونه", code=9001, mobile="09120000001")]
+    managers.sort(key=lambda p: bool(p.groups))  # `admin` is the manager who belongs to no group
     experts = [p for p in people if "experts" in p.role_ids and p not in managers]
     office = [p for p in people if "administration" in p.role_ids and p not in managers + experts]
     auditors = office[:1] or [Person("بازرس نمونه", code=9002, mobile="09120000002")]
@@ -59,12 +60,10 @@ async def _users(db: AsyncSession, people: list[Person], password: str, group_id
     if not experts:
         experts = [p for p in people if p not in managers + auditors][:1]
     codes = [c for c in catalog.GROUPS if c not in catalog.BORROWED_STAFF]
-    # every group gets an expert; with fewer experts than groups, some hold several
-    covered = {c for p in experts for c in p.groups}
-    for i, code in enumerate(c for c in codes if c not in covered):
-        min(experts, key=lambda p: len(p.groups)).groups.append(code)
-    for i, person in enumerate(p for p in experts if not p.groups):  # more experts than groups: share them
-        person.groups.append(codes[i % len(codes)])
+    # groups given by the file are kept as they are; with none at all, the groups are shared out among the experts
+    if not any(p.groups for p in experts):
+        for i in range(max(len(codes), len(experts))):
+            experts[i % len(experts)].groups.append(codes[i % len(codes)])
 
     accounts, principals = [], {"techs": {c: [] for c in catalog.GROUPS}, "experts": {c: [] for c in catalog.GROUPS}}
     ordered = managers + [p for p in people if p not in managers]  # the manager first: a weak password stops at once
@@ -76,8 +75,8 @@ async def _users(db: AsyncSession, people: list[Person], password: str, group_id
             role, username = "AUDITOR", "auditor"
         elif person in experts:
             role, username = "EXPERT", f"e{person.code}"
-        mine = [] if role in ("MANAGEMENT", "AUDITOR") else list(dict.fromkeys(person.groups))
-        mine += [g for g, source in catalog.BORROWED_STAFF.items() if source in mine]
+        mine = [] if role == "AUDITOR" else list(dict.fromkeys(person.groups))
+        mine += [g for g, source in catalog.BORROWED_STAFF.items() if source in mine and g not in mine]
         user = await user_admin.create_user(
             db, username=username, full_name=person.name, role_code=role, password=password,
             must_change_password=False, group_ids=[group_ids[c] for c in mine])
@@ -127,7 +126,8 @@ async def seed(db: AsyncSession, *, people: list[Person], password: str, days: i
     if errors := validate_password(password, username="admin", min_length=policy.password_min_length, strict=True):
         raise PasswordPolicyError(errors)
     group_ids = {}
-    codes = {g: catalog.equipment_codes(g, n, rng) for g, (_, n, _) in catalog.GROUPS.items()}
+    fixed = random.Random(0)  # the same equipment whatever the seed
+    codes = {g: catalog.equipment_codes(g, n, fixed) for g, (_, n, _) in catalog.GROUPS.items()}
     for code, (name, _, _) in catalog.GROUPS.items():
         group_ids[code] = (await group_admin.create_group(db, actor_id=None, code=code, name=name, description=None))["id"]
     accounts, who = await _users(db, people, password, group_ids)

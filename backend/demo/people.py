@@ -12,7 +12,8 @@ from app.core.normalize import canonical_personnel_code
 MOBILE_PREFIXES = ("0912", "0910", "0919", "0935", "0921")
 # group id in directory.json -> demo group code
 GROUP_IDS = {"escalators": "ESC", "elevators": "ELV", "doors": "DOOR", "spider-lifts": "BMU",
-             "central-workshop": "PA", "vehicle-workshop": "VEH"}
+             "central-workshop": "PA", "vehicle-workshop": "VEH",
+             "fcm": "FCM"}
 ROLE_IDS = ("management", "experts", "administration")
 FIRST = ("علی", "رضا", "حسین", "مهدی", "محمد", "سعید", "امیر", "حمید", "مجید", "وحید", "بهروز", "فرهاد", "نیما")
 LAST = ("احمدی", "محمدی", "رضایی", "کریمی", "موسوی", "جعفری", "صادقی", "رحیمی", "کاظمی", "اکبری", "نوری", "عباسی")

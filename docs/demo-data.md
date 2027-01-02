@@ -18,6 +18,9 @@ To use it, start the backend with the same `DATABASE_URL`, database name `demo_d
 
 Options: `--days` (default 180, up to yesterday), `--seed` (default 1), `--url` (another target).
 
+For a different picture, run again with another `--seed` into an empty database: events change; people, usernames and
+equipment stay.
+
 Again from scratch: drop the database first (`docker compose exec postgres dropdb -U ems_user demo_database`).
 
 ## Safety
@@ -37,8 +40,9 @@ copying with `pg_dump` / `pg_restore` (`--no-owner`) is the better way.
 
 `people[]`: `id`, `name`, `isActive`, `Personnel_ID` (a code that is not a number gets a random one).
 `memberships[]`: `personId`, `groupId` — `escalators`, `elevators`, `doors`, `spider-lifts` (BMU), `central-workshop`
-(PA), `vehicle-workshop` (VEH), and `management`, `experts`, `administration` (the first becomes the auditor).
-Mobile numbers are always random. FCM has no people of its own and borrows the VEH staff.
+(PA), `vehicle-workshop` (VEH), `fcm`, and `management`, `experts`, `administration` (the first becomes the auditor).
+Mobile numbers are always random. VEH members are members of FCM too. An expert's technical
+memberships are the groups he answers for; if no expert has any, the groups are shared out. A manager may have groups.
 
 ## Limits
 

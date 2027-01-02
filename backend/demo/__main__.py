@@ -92,13 +92,14 @@ def main() -> None:
     parser.add_argument("--url", help=f"target database (default: {DEFAULT_NAME} beside DATABASE_URL)")
     parser.add_argument("--names", type=Path, help="local directory.json with people and groups; NEVER commit it")
     parser.add_argument("--days", type=int, default=180, help="days of history, up to yesterday (default 180)")
-    parser.add_argument("--seed", type=int, default=1, help="same seed, day and input = same data")
+    parser.add_argument("--seed", type=int, default=1, help="other history; same seed, day and input = same data")
     args = parser.parse_args()
     if not 7 <= args.days <= 730:
         parser.error("--days must be between 7 and 730")
     url = target_url(args.url, get_settings().database_url)
     rng = random.Random(args.seed)
-    people = load_people(args.names, rng) if args.names else synthetic_people(rng)
+    fixed = random.Random(0)  # people, codes and so usernames do not change with --seed
+    people = load_people(args.names, fixed) if args.names else synthetic_people(fixed)
     print(f"Target: {url.render_as_string(hide_password=True)}")
     password = os.environ.get("DEMO_PASSWORD") or getpass.getpass("Password for all demo accounts: ")
     asyncio.run(ensure_database(url))
