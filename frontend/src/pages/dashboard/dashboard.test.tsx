@@ -186,6 +186,24 @@ describe("activities and hours tabs", () => {
   });
 });
 
+describe("own hours tab", () => {
+  it.each([["EXPERT", expert()], ["MANAGEMENT", makeUser()]])("%s has it, with no person or group sent and no 60-day note", async (_, who) => {
+    const m = mockFetch({ ...routes(who), "GET /kpi/catalog": () => json(200, [metric("my_hours", "ساعت کار من")]) });
+    renderApp("/dashboard?tab=mine");
+    expect(await figure("مجموع ساعت من")).toHaveTextContent("۳ ساعت");
+    expect(screen.queryByText(/حداکثر ۶۰ روز/)).not.toBeInTheDocument();
+    const q = m.calls.find((c) => c.path === "/kpi/labor/me")!.query;
+    expect([...q.keys()].sort()).toEqual(["date_from", "date_to", "period"]);
+  });
+
+  it("is not offered to an AUDITOR, who records no work", async () => {
+    mockFetch(routes(makeUser({ id: 4, username: "aud", role_code: "AUDITOR", role_label_fa: "بازرس" })));
+    renderApp("/dashboard?tab=state");
+    await figure("تعداد خرابی");
+    expect(screen.queryByRole("tab", { name: "ساعت کار من" })).not.toBeInTheDocument();
+  });
+});
+
 describe("group comparison", () => {
   it("orders groups by report count, shows three, then all, without a group filter", async () => {
     const m = mockFetch(routes());

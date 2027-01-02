@@ -13,21 +13,28 @@ import { useRangeLoad } from "./useRangeLoad";
 
 /** A technician's own hours and the reports he created. No figure of any other person is requested or shown. */
 export function MyPanel() {
+  return (
+    <>
+      <PageHeader title="ساعت کار من" />
+      <MyHours limited />
+    </>
+  );
+}
+
+/** The same panel is a tab for an EXPERT and a manager; `limited` = the technician's 60-day window. */
+export function MyHours({ limited = false }: { limited?: boolean }) {
   const [dates, setDates] = useState(() => recentRange());
   const days = useDays(dates, setDates);
   const catalog = useLoad(() => kpiApi.catalog(), []);
   const byKey: Catalog = Object.fromEntries((catalog.data ?? []).map((m) => [m.key, m]));
   return (
-    <>
-      <PageHeader title="ساعت کار من" />
-      <Stack gap={2}>
-        <FilterRow>{days.fields}</FilterRow>
-        <Typography variant="body2" color="text.secondary">بازه حداکثر ۶۰ روز است. سرویس دوره‌ای در این ساعت‌ها نیست.</Typography>
-        <ErrorAlert error={catalog.error} />
-        {days.warning}
-        {days.range && catalog.data && <MyFigures range={days.range} catalog={byKey} />}
-      </Stack>
-    </>
+    <Stack gap={2}>
+      <FilterRow>{days.fields}</FilterRow>
+      <Typography variant="body2" color="text.secondary">{limited && "بازه حداکثر ۶۰ روز است. "}سرویس دوره‌ای در این ساعت‌ها نیست.</Typography>
+      <ErrorAlert error={catalog.error} />
+      {days.warning}
+      {days.range && catalog.data && <MyFigures range={days.range} catalog={byKey} />}
+    </Stack>
   );
 }
 
